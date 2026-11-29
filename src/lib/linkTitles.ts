@@ -48,6 +48,7 @@ export function balanceLinkTitle(value: string, state: LinkTitleState): string |
   const target = parseNavigationURL(url)
   if (!target) return null
   if (target.kind === 'page') return VIEW_TITLES[target.view]
+  if (target.kind === 'pick-projects') return 'Pick projects'
   if (target.kind === 'day') return new Date(`${target.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
   if (target.kind === 'note') return shorten(state.notes.find((note) => note.id === target.id)?.title) || null
   if (target.kind === 'project-sort') {

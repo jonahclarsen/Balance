@@ -4,6 +4,7 @@ export type LinkableView = typeof LINKABLE_VIEWS[number]
 export type NavigationTarget =
   | { kind: 'page'; view: LinkableView }
   | { kind: 'day'; date: string }
+  | { kind: 'pick-projects'; date: string }
   | { kind: 'task' | 'day-template' | 'list-template' | 'list' | 'quiz' | 'goal' | 'idea-group' | 'note' | 'project-sort'; id: string; itemId?: string; date?: string }
 
 const ID = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/
@@ -31,7 +32,7 @@ export function parseNavigationURL(raw: string): NavigationTarget | null {
   const id = url.hostname === 'page' && parts[0] === 'buckets' ? 'ideas' : parts[0]
   const kind = url.hostname === 'bucket' ? 'idea-group' : url.hostname
   if (kind === 'page') return !url.search && LINKABLE_VIEWS.includes(id as LinkableView) ? { kind, view: id as LinkableView } : null
-  if (kind === 'day') {
+  if (kind === 'day' || kind === 'pick-projects') {
     return !url.search && isCalendarDate(id) ? { kind, date: id } : null
   }
   if (!['task', 'day-template', 'list-template', 'list', 'quiz', 'goal', 'idea-group', 'note', 'project-sort'].includes(kind) || !ID.test(id)) return null
@@ -40,7 +41,7 @@ export function parseNavigationURL(raw: string): NavigationTarget | null {
   if (date !== undefined && (kind !== 'quiz' || !isCalendarDate(date) || url.searchParams.getAll('date').length > 1)) return null
   if ([...url.searchParams.keys()].some(key => key !== 'item' && key !== 'date') || url.searchParams.getAll('item').length > 1 || (itemId !== undefined && !ID.test(itemId))) return null
   if (itemId && ['task', 'goal', 'idea-group', 'project-sort'].includes(kind)) return null
-  return { kind: kind as Exclude<NavigationTarget['kind'], 'page' | 'day'>, id, ...(itemId ? { itemId } : {}), ...(date ? { date } : {}) }
+  return { kind: kind as Exclude<NavigationTarget['kind'], 'page' | 'day' | 'pick-projects'>, id, ...(itemId ? { itemId } : {}), ...(date ? { date } : {}) }
 }
 
 // Scan complete tokens so malformed paths never turn into links to a prefix.

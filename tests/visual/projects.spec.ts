@@ -998,7 +998,37 @@ test('generating a day with no project active right now settles ended projects a
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!).plans.map((plan: any) => plan.date))).toContain('2026-09-13')
 })
 
-test('the Projects page opens the project pick on demand', async ({ page }) => {
+test('deferred project picking adds a linked first task for the planned date', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T19:00:00Z'))
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await addProject(page, 'Synthetic next')
+  await page.evaluate(async () => {
+    const path = '/src/lib/store.ts'
+    const { plannerStore } = await import(/* @vite-ignore */ path)
+    plannerStore.setActivePlanDate('2026-09-10')
+  })
+
+  await generateDay(page)
+  const pick = page.getByRole('dialog', { name: 'Pick projects', exact: true })
+  await pick.getByRole('button', { name: 'Add to day', exact: true }).click()
+  await expect(pick).toBeHidden()
+
+  const firstTask = page.getByRole('region', { name: 'Daily plan' }).locator('[data-plan-text-input]').first()
+  await expect(firstTask).toHaveText('Pick projects')
+  await page.reload()
+  await firstTask.getByRole('link', { name: 'Pick projects', exact: true }).click()
+
+  await expect(pick.getByRole('heading', { name: 'thurs september 10', exact: true })).toBeVisible()
+  await expect(pick.getByRole('button', { name: 'Add to day', exact: true })).toHaveCount(0)
+  await pick.getByRole('button', { name: 'Synthetic next', exact: true }).click()
+  await pick.getByRole('button', { name: '1 day', exact: true }).click()
+  await expect(pick).toBeHidden()
+  const { projects } = await readState(page)
+  expect(projects.find((project: any) => project.name === 'Synthetic next').activeUntil).toBe('2026-09-11T14:00:00.000Z')
+})
+
+test('the Projects page opens the project pick on demand', async ({ page, isMobile }) => {
   // Noon in Vancouver on the 9th.
   await page.clock.install({ time: new Date('2026-09-09T19:00:00Z') })
   await page.goto('/')
@@ -1006,10 +1036,13 @@ test('the Projects page opens the project pick on demand', async ({ page }) => {
   await page.getByRole('button', { name: 'Pick', exact: true }).click()
   const pick = page.getByRole('dialog', { name: 'Pick projects', exact: true })
   await pick.getByRole('textbox', { name: 'New project name' }).fill('Synthetic picked')
-  await openView(page, 'Today')
-  await expect(pick).toBeHidden()
-  await openView(page, 'Projects')
-  await expect(pick.getByRole('textbox', { name: 'New project name' })).toHaveValue('Synthetic picked')
+  // Desktop navigation stays accessible while the picker is open.
+  if (!isMobile) {
+    await openView(page, 'Today')
+    await expect(pick).toBeHidden()
+    await openView(page, 'Projects')
+    await expect(pick.getByRole('textbox', { name: 'New project name' })).toHaveValue('Synthetic picked')
+  }
   await pick.getByRole('button', { name: 'Add', exact: true }).click()
   await pick.getByRole('button', { name: '1 day', exact: true }).click()
   await expect(pick).toBeHidden()

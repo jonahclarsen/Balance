@@ -466,7 +466,8 @@
   let goalBurst: GoalBurst | null = null
   let goalDoabilityReviews: GoalDoabilityReview[] = []
   $: projectPickVisible = projectPick?.view === view
-  let projectPick: { date: string; view: View; resolve: (picked: boolean) => void } | null = null
+  type ProjectPickOutcome = 'picked' | 'add-to-day' | 'cancelled'
+  let projectPick: { date: string; view: View; canAddToDay: boolean; resolve: (outcome: ProjectPickOutcome) => void } | null = null
   // Asked first while generating a day; resolves whether to add the calendar task, or null when closed.
   let calendarCheck: { date: string; resolve: (addToDay: boolean | null) => void } | null = null
   // Kept here so typed text survives the sort that a paste opens over the check.
@@ -1956,6 +1957,8 @@ return rows`
       view = target.view
     } else if (target.kind === 'day') {
       openDateInToday(target.date)
+    } else if (target.kind === 'pick-projects') {
+      void askProjectPick(target.date)
     } else if (target.kind === 'project-sort') {
       if (!getProjectSortLayouts($plannerStore).some(sort => sort.id === target.id && sort.savedAt)) return unavailableLink()
       sortLinkId = target.id
@@ -4027,7 +4030,12 @@ return rows`
     }
     const resurfaced = dueResurfacedNote($plannerStore.noteResurfacing, $plannerStore.notes, date)
     if (resurfaced && !(await askResurfacedNote(resurfaced.note.id, date))) return false
-    if (needsProjectPick($plannerStore.projects, date, todayISO()) && !(await askProjectPick(date))) return false
+    let deferProjectPick = false
+    if (needsProjectPick($plannerStore.projects, date, todayISO())) {
+      const outcome = await askProjectPick(date, true)
+      if (outcome === 'cancelled') return false
+      deferProjectPick = outcome === 'add-to-day'
+    }
 
     const steps = templateQuizSteps(
       templateForGeneration(template, $plannerStore.templateItemConditions, $plannerStore.projects, date),
@@ -4040,6 +4048,7 @@ return rows`
 
     // Another device may have generated the day while these dialogs were open.
     if (!replaceExisting && $plannerStore.plans.some((plan) => plan.date === date)) {
+      if (deferProjectPick) addProjectPickTaskToDay(date)
       plannerStore.setActivePlanDate(date)
       view = 'today'
       return true
@@ -4056,6 +4065,7 @@ return rows`
       .flatMap((group) => group.items).filter((item) => item.dayAssignmentDate === date).map((item) => item.id)
     moveIdeasToDay(dayIdeaIds, date)
     if (addCalendarTask) addCalendarTaskToDay(date)
+    if (deferProjectPick) addProjectPickTaskToDay(date)
     view = 'today'
     if (doabilityReviews.length > 0) goalDoabilityReviews = doabilityReviews
     return true
@@ -4143,17 +4153,26 @@ return rows`
     }
   }
 
-  function askProjectPick(date: string): Promise<boolean> {
-    projectPick?.resolve(false)
+  function askProjectPick(date: string, canAddToDay = false): Promise<ProjectPickOutcome> {
+    projectPick?.resolve('cancelled')
     return new Promise((resolve) => {
-      projectPick = { date, view, resolve }
+      projectPick = { date, view, canAddToDay, resolve }
     })
   }
 
-  function finishProjectPick(picked: boolean) {
+  function finishProjectPick(outcome: ProjectPickOutcome) {
     const pick = projectPick
     projectPick = null
-    pick?.resolve(picked)
+    pick?.resolve(outcome)
+  }
+
+  function addProjectPickTaskToDay(date: string) {
+    const plan = $plannerStore.plans.find((candidate) => candidate.date === date)
+    if (!plan) return
+    const href = navigationURL('pick-projects', date)
+    if (plan.items.some((item) => item.html.includes(`href="${href}"`))) return
+    const task = { ...createPlanItem('Pick projects'), html: `<a href="${href}">Pick projects</a>` }
+    plannerStore.pastePlanItems(plan.id, [task], plan.items[0]?.id ?? null, 'before')
   }
 
   function askDayQuiz(title: string, steps: TemplateQuizStep[]): Promise<TemplateQuizAnswers | null> {
@@ -9199,11 +9218,12 @@ return rows`
           date={projectPick.date}
           active={projectPickVisible}
           onAdd={(name) => plannerStore.addProject(name)}
+          onAddToDay={projectPick.canAddToDay ? () => finishProjectPick('add-to-day') : undefined}
           onDone={(endings, activeIds, days) => {
             if (projectPick) plannerStore.reviewProjects(projectPick.date, endings, activeIds, days)
-            finishProjectPick(true)
+            finishProjectPick('picked')
           }}
-          onClose={() => finishProjectPick(false)}
+          onClose={() => finishProjectPick('cancelled')}
           onOpenLink={(link) => openLink(link, null)}
         />
       {/key}
