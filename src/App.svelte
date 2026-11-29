@@ -4004,7 +4004,9 @@ return rows`
 
   async function runDayGeneration(template: DailyTemplate, date: string, replaceExisting: boolean): Promise<boolean> {
     // Ideas pasted here join Proposition Party and are sorted next.
-    const addCalendarTask = await askCalendarCheck(date)
+    // Backdating a day before one already generated skips the calendar check.
+    const backdating = $plannerStore.plans.some((plan) => plan.date > date && plan.generatedFromTemplateId !== null)
+    const addCalendarTask = backdating ? false : await askCalendarCheck(date)
     if (addCalendarTask === null) return false
     // Every proposition must land in a group or the new day before it begins.
     // Keep day reservations on the ideas until generation succeeds, so closing

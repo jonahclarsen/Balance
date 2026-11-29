@@ -65,4 +65,11 @@ test('the calendar check sorts pasted ideas and adds its task at most every othe
   await expect(check(page)).toBeHidden()
   await expect(page.locator('[data-plan-text-input]:visible').filter({ hasText: 'Wake up' })).toBeVisible()
   expect(await topTexts(page)).not.toContain('Empty out your calendar')
+
+  // Backdating a day before one already generated skips the check.
+  await page.locator('.date-input').fill('2026-09-15')
+  await generateDay(page)
+  await expect(page.locator('[data-plan-text-input]:visible').filter({ hasText: 'Wake up' })).toBeVisible()
+  await expect(check(page)).toBeHidden()
+  expect(await topTexts(page)).not.toContain('Empty out your calendar')
 })
