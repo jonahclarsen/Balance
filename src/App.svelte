@@ -7386,6 +7386,9 @@ return rows`
   aria-hidden={$databaseLoadPending || $databaseLoadError || celebrationPreview ? 'true' : undefined}
 >
   {#if isMac && !isMobile}
+    {#if activeTheme.id === 'iridescent'}
+      <div class="iridescent-sidebar-backdrop" aria-hidden="true"></div>
+    {/if}
     <div class="macos-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
   {/if}
   {#if captionVariant === 'windows'}
