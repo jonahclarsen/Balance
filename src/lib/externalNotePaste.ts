@@ -7,7 +7,7 @@ const HEADING = 'h1, h2, h3, h4, h5, h6'
 
 // AppKit exports fonts in local CSS classes; Notesnook exports semantic HTML.
 // Resolve the stylesheet into Balance's own vocabulary (heading, bold, italic,
-// underline) so pasted text never keeps another app's font, size or color.
+// underline, strikethrough) so pasted text never keeps another app's font, size or color.
 export function normalizeNotePasteHTML(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   for (const sheet of doc.querySelectorAll('style')) {
@@ -41,7 +41,7 @@ export function normalizeNotePasteHTML(html: string): string {
       element.replaceWith(...element.childNodes)
       continue
     }
-    const own = ({ B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', U: 'u' } as Record<string, string>)[element.tagName]
+    const own = ({ B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', U: 'u', S: 's', STRIKE: 's', DEL: 's' } as Record<string, string>)[element.tagName]
     for (const mark of textStyleTags(element)) {
       if (mark === own || (mark === 'strong' && inHeading)) continue
       const wrapper = doc.createElement(mark)

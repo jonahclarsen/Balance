@@ -448,7 +448,7 @@ test.describe('P-28 arrow navigation', () => {
 })
 
 test.describe('P-29 inline formatting', () => {
-  test('Mod+B/I/U toggle marks on a selection and are true toggles', async ({ harness }) => {
+  test('Mod+B/I/U and Mod+Shift+S toggle marks on a selection and are true toggles', async ({ harness }) => {
     await harness.boot({ select: 'Simple paragraphs' })
     const note = harness.noteByTitle('Simple paragraphs')
     const target = note.items[0]
@@ -459,9 +459,12 @@ test.describe('P-29 inline formatting', () => {
     await harness.waitForNote(note.id, (stored) => /<(strong|em)><(strong|em)>First<\/(strong|em)><\/(strong|em)> paragraph/.test(stored.items[0].html))
     await harness.page.keyboard.press(`${mod}+u`)
     await harness.waitForNote(note.id, (stored) => stored.items[0].html.includes('<u>'))
+    await harness.page.keyboard.press(`${mod}+Shift+s`)
+    await harness.waitForNote(note.id, (stored) => stored.items[0].html.includes('<s>'))
     await harness.page.keyboard.press(`${mod}+b`)
     await harness.page.keyboard.press(`${mod}+i`)
     await harness.page.keyboard.press(`${mod}+u`)
+    await harness.page.keyboard.press(`${mod}+Shift+s`)
     await harness.waitForNote(note.id, (stored) => stored.items[0].html === target.html)
     // Toolbar state reflects the selection.
     await harness.placeCaret(note.items[1].id, 'Second paragraph with '.length + 1, 'Second paragraph with '.length + 2)

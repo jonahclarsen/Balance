@@ -2029,7 +2029,7 @@ function sanitizeNode(node: Node): string {
   const tag = element.tagName.toLowerCase()
 
   if (['script', 'style', 'iframe', 'object'].includes(tag)) return ''
-  const ownMark = tag === 'b' ? 'strong' : tag === 'i' ? 'em' : tag
+  const ownMark = tag === 'b' ? 'strong' : tag === 'i' ? 'em' : tag === 'strike' || tag === 'del' ? 's' : tag
   if (children) {
     for (const mark of textStyleTags(element).reverse()) {
       if (mark !== ownMark) children = `<${mark}>${children}</${mark}>`
@@ -2046,6 +2046,7 @@ function sanitizeNode(node: Node): string {
   if (tag === 'b' || tag === 'strong') return isUnboldedBold(element) ? children : `<strong>${children}</strong>`
   if (tag === 'i' || tag === 'em') return `<em>${children}</em>`
   if (tag === 'u') return `<u>${children}</u>`
+  if (tag === 's' || tag === 'strike' || tag === 'del') return children ? `<s>${children}</s>` : ''
   if (tag === 'code') return children ? `<code>${children}</code>` : ''
   if (tag === 'p' || tag === 'div') return children ? `${children}<br>` : ''
 

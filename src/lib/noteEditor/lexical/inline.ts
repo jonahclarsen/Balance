@@ -1,6 +1,6 @@
 // Inline content <-> persisted HTML, and plain-text caret offsets.
 //
-// Export writes exactly the allowlisted vocabulary (<strong>, <em>, <u>, <code>,
+// Export writes exactly the allowlisted vocabulary (<strong>, <em>, <u>, <s>, <code>,
 // <br>, <a>, <img data-balance-image>, <time data-balance-time>) straight from the Lexical model — no
 // DOM parsing per keystroke. Import turns sanitized inline HTML into nodes.
 //
@@ -37,6 +37,7 @@ import {
   FORMAT_BOLD,
   FORMAT_CODE,
   FORMAT_ITALIC,
+  FORMAT_STRIKETHROUGH,
   FORMAT_UNDERLINE,
   type NoteContentNode,
 } from './nodes'
@@ -66,6 +67,7 @@ export function $nodesFromInlineHTML(html: string): LexicalNode[] {
       else if (tag === 'STRONG' || tag === 'B') walk(child, format | FORMAT_BOLD, out)
       else if (tag === 'EM' || tag === 'I') walk(child, format | FORMAT_ITALIC, out)
       else if (tag === 'U') walk(child, format | FORMAT_UNDERLINE, out)
+      else if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') walk(child, format | FORMAT_STRIKETHROUGH, out)
       else if (tag === 'CODE') walk(child, format | FORMAT_CODE, out)
       else if (tag === 'A' && child.getAttribute('href')) {
         const link = $createNoteLinkNode(child.getAttribute('href') ?? '')
@@ -98,7 +100,7 @@ export function $nodesFromInlineHTML(html: string): LexicalNode[] {
 // Export
 // ---------------------------------------------------------------------------
 
-const MARKS: Array<[number, string]> = [[FORMAT_BOLD, 'strong'], [FORMAT_ITALIC, 'em'], [FORMAT_UNDERLINE, 'u'], [FORMAT_CODE, 'code']]
+const MARKS: Array<[number, string]> = [[FORMAT_BOLD, 'strong'], [FORMAT_ITALIC, 'em'], [FORMAT_UNDERLINE, 'u'], [FORMAT_STRIKETHROUGH, 's'], [FORMAT_CODE, 'code']]
 
 type Leaf = { node: LexicalNode; start: number; end: number }
 

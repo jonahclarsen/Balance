@@ -16,7 +16,7 @@ export type NoteEditorCaret = {
   end: number
 }
 
-export type NoteInlineMark = 'bold' | 'italic' | 'underline'
+export type NoteInlineMark = 'bold' | 'italic' | 'underline' | 'strikethrough'
 
 export type NoteEditorSelectionState = {
   // Kind of the block that contains the caret / selection anchor.
@@ -91,7 +91,7 @@ export interface NoteEditorView {
   // Serialize the current document. Block `id`s must be the ids the blocks were
   // loaded with; blocks the user created report `id: null` until the adapter
   // calls `adoptIds`. Inline `html` must only use the allowlisted subset:
-  // <strong>, <em>, <u>, <code>, <br>, <a href [target rel]>, <img data-balance-image…>.
+  // <strong>, <em>, <u>, <s>, <code>, <br>, <a href [target rel]>, <img data-balance-image…>.
   readBlocks(): NoteBlock[]
 
   // Give stable ids to blocks created by the user. `blocks` are the exact

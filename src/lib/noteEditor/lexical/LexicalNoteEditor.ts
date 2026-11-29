@@ -195,7 +195,7 @@ type EdgeInfo = NonNullable<ReturnType<typeof $selectionEdges>>
 
 const EMPTY_SELECTION_STATE: NoteEditorSelectionState = {
   activeKind: null,
-  marks: { bold: false, italic: false, underline: false },
+  marks: { bold: false, italic: false, underline: false, strikethrough: false },
   multiBlock: false,
 }
 
@@ -845,7 +845,7 @@ class LexicalNoteEditorView implements NoteEditorView {
         return false
       }, COMMAND_PRIORITY_HIGH),
       editor.registerCommand(FORMAT_TEXT_COMMAND, (format: TextFormatType) => {
-        if (format !== 'bold' && format !== 'italic' && format !== 'underline') return true
+        if (format !== 'bold' && format !== 'italic' && format !== 'underline' && format !== 'strikethrough') return true
         this.pendingSource = 'typing'
         return false
       }, COMMAND_PRIORITY_HIGH),
@@ -1210,24 +1210,26 @@ class LexicalNoteEditorView implements NoteEditorView {
     const edges = $selectionEdges(selection)
     if (!edges) return
     this.lastBlockKey = edges.anchor.block.getKey()
-    const marks = { bold: false, italic: false, underline: false }
+    const marks = { bold: false, italic: false, underline: false, strikethrough: false }
     if (selection.isCollapsed()) {
       marks.bold = selection.hasFormat('bold')
       marks.italic = selection.hasFormat('italic')
       marks.underline = selection.hasFormat('underline')
+      marks.strikethrough = selection.hasFormat('strikethrough')
     } else {
       const texts = selection.getNodes().filter((node) => $isTextNode(node) && node.getTextContentSize() > 0) as NoteTextNode[]
       const all = (flag: number) => texts.length > 0 && texts.every((node) => (node.getFormat() & flag) !== 0)
       marks.bold = all(1)
       marks.italic = all(2)
       marks.underline = all(8)
+      marks.strikethrough = all(4)
     }
     const state: NoteEditorSelectionState = {
       activeKind: edges.anchor.block.getKind(),
       marks,
       multiBlock: !edges.anchor.block.is(edges.focus.block),
     }
-    const signature = `${state.activeKind}|${marks.bold}${marks.italic}${marks.underline}|${state.multiBlock}|${this.getCaretSignature(edges)}`
+    const signature = `${state.activeKind}|${marks.bold}${marks.italic}${marks.underline}${marks.strikethrough}|${state.multiBlock}|${this.getCaretSignature(edges)}`
     this.selectionState = state
     if (signature === this.selectionSignature) return
     this.selectionSignature = signature
@@ -1370,6 +1372,12 @@ class LexicalNoteEditorView implements NoteEditorView {
     const mod = event.metaKey || event.ctrlKey
     const plain = !mod && !event.altKey && !event.shiftKey
     if (!event.isComposing && !this.isComposing()) this.$syncSelectionFromDOM()
+
+    if (mod && !event.altKey && event.shiftKey && event.code === 'KeyS') {
+      event.preventDefault()
+      this.toggleMark('strikethrough')
+      return true
+    }
 
     if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'r') {
       event.preventDefault()

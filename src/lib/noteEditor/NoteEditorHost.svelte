@@ -43,7 +43,7 @@
   let departing = false
   let selection: NoteEditorSelectionState = {
     activeKind: null,
-    marks: { bold: false, italic: false, underline: false },
+    marks: { bold: false, italic: false, underline: false, strikethrough: false },
     multiBlock: false,
   }
   let openedNoteId: Id | null = null
@@ -273,6 +273,7 @@
     <button type="button" disabled={!ready} class:active={selection.marks.bold} aria-label="Bold" aria-pressed={selection.marks.bold ? 'true' : 'false'} title={`Bold (${modifierLabel}B)`} on:mousedown|preventDefault on:click={() => applyMark('bold')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12h6a3 3 0 0 0 0-6H7v12h7a3 3 0 0 0 0-6" /></svg></button>
     <button type="button" disabled={!ready} class:active={selection.marks.italic} aria-label="Italic" aria-pressed={selection.marks.italic ? 'true' : 'false'} title={`Italic (${modifierLabel}I)`} on:mousedown|preventDefault on:click={() => applyMark('italic')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h8M6 18h8M14 6l-4 12" /></svg></button>
     <button type="button" disabled={!ready} class:active={selection.marks.underline} aria-label="Underline" aria-pressed={selection.marks.underline ? 'true' : 'false'} title={`Underline (${modifierLabel}U)`} on:mousedown|preventDefault on:click={() => applyMark('underline')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v7a6 6 0 0 0 12 0V5M5 21h14" /></svg></button>
+    <button type="button" disabled={!ready} class:active={selection.marks.strikethrough} aria-label="Strikethrough" aria-pressed={selection.marks.strikethrough ? 'true' : 'false'} title={`Strikethrough (${modifierLabel}⇧S)`} on:mousedown|preventDefault on:click={() => applyMark('strikethrough')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6.5C15.2 5.3 13.8 4.8 12 4.8c-2.5 0-4.2 1.3-4.2 3.1 0 1.2.7 2 1.9 2.6M4 12h16M8 17.5c.8 1.2 2.2 1.7 4 1.7 2.5 0 4.2-1.3 4.2-3.2 0-.8-.3-1.5-.8-2" /></svg></button>
   </div>
   <div class="note-format-group" aria-label="Insert">
     <button type="button" disabled={!ready} aria-label="Time" title={`Time (${altLabel}⇧T)`} on:mousedown|preventDefault on:click={toggleTime}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.2 4.2 3.8 6.1m14-1.9 2.4 1.9M12 7.5v5l3 1.8M7 20.5l1.2-1.8m8.8 1.8-1.2-1.8M20 12.5a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" /></svg></button>

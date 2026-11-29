@@ -123,6 +123,7 @@
         { keys: ['alt', 'up'], label: 'Move item; hold to repeat (↑ pauses once before checked)', alt: ['alt', 'down'] },
         { keys: ['meta', 'ctrl', 'up'], label: 'Move note line up / down (in Notes)', alt: ['meta', 'ctrl', 'down'] },
         { keys: ['tab'], label: 'Indent', alt: ['shift', 'tab'] },
+        { keys: ['mod', 'shift', 'S'], label: 'Strikethrough' },
         { keys: ['mod', 'C'], label: 'Copy items' },
         { keys: ['mod', 'X'], label: 'Cut items' },
         { keys: ['mod', 'V'], label: 'Paste items; paste text or images into the focused editor' },

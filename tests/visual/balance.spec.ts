@@ -5929,6 +5929,7 @@ test('list template items support rich text formatting shortcuts while over the 
     ['Meta+B', 'b', 'strong'],
     ['Meta+I', 'i', 'em'],
     ['Meta+U', 'u', 'u'],
+    ['Meta+Shift+S', 'strike', 's'],
   ] as const) {
     await page.keyboard.press('Meta+A')
     await page.keyboard.press(shortcut)

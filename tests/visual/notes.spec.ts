@@ -1415,6 +1415,14 @@ test('note inline formatting shortcuts and toolbar buttons are true toggles', as
   await underline.click()
   await expect(editor.locator('u')).toHaveText('Toggle this text')
   await expect(underline).toHaveAttribute('aria-pressed', 'true')
+
+  const strikethrough = toolbar.getByRole('button', { name: 'Strikethrough' })
+  await pressNoteKey(editor, 'Meta+Shift+S')
+  await expect(editor.locator('s')).toHaveText('Toggle this text')
+  await expect(strikethrough).toHaveAttribute('aria-pressed', 'true')
+  await strikethrough.click()
+  await expect(editor.locator('s')).toHaveCount(0)
+  await expect(strikethrough).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('note formatting toolbar stays visible in a wide centered workspace while scrolling', async ({ page }, testInfo) => {

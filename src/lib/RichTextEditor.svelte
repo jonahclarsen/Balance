@@ -25,7 +25,7 @@
   import type { Id, MoveDirection } from './types'
 
   type HorizontalBoundaryDirection = 'left' | 'right'
-  type InlineFormatCommand = 'bold' | 'italic' | 'underline'
+  type InlineFormatCommand = 'bold' | 'italic' | 'underline' | 'strikeThrough'
   type SavedSelection = {
     start: number
     end: number
@@ -269,6 +269,12 @@
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'u') {
       event.preventDefault()
       toggleInlineFormat(activeEditor, 'underline')
+      return
+    }
+
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.shiftKey && event.code === 'KeyS') {
+      event.preventDefault()
+      toggleInlineFormat(activeEditor, 'strikeThrough')
       return
     }
 
@@ -643,7 +649,7 @@
   }
 
   function handleProgrammaticFormat(event: CustomEvent<{ command: InlineFormatCommand }>) {
-    if (!editor || !['bold', 'italic', 'underline'].includes(event.detail.command)) return
+    if (!editor || !['bold', 'italic', 'underline', 'strikeThrough'].includes(event.detail.command)) return
     toggleInlineFormat(editor, event.detail.command)
   }
 
