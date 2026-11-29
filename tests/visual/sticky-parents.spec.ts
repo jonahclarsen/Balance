@@ -122,3 +122,23 @@ test('a collapsed parent no longer pins', async ({ page }) => {
   await toggle.click()
   await expect(row(page, 'Outer project')).not.toHaveClass(/sticky-parent/)
 })
+
+test('dragging a task just below the pinned parents scrolls up', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'Drag auto-scroll is mobile-only')
+
+  await revealRow(page, 'Inner step 18')
+  const inner = await pinState(page, 'Inner phase')
+  expect(inner.pinned).toBe(true)
+  const handle = row(page, 'Inner step 18').getByRole('button', { name: 'Drag to move item' })
+  const box = await handle.boundingBox()
+  if (!box) throw new Error('Missing drag handle geometry')
+  const x = box.x + box.width / 2
+  const startScroll = await page.evaluate(() => document.scrollingElement!.scrollTop)
+
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: box.y + box.height / 2 }] })
+  await expect(handle).toHaveClass(/dragging/)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: inner.bottom + 8 }] })
+  await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBeLessThan(startScroll - 40)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+})
