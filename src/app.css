@@ -7856,6 +7856,10 @@ textarea.note-title {
   justify-content: center;
 }
 
+.idea-sort-actions {
+  position: relative;
+}
+
 .idea-sort .paste-review-hint {
   text-align: center;
 }
