@@ -758,7 +758,17 @@ return rows`
       newGoalName.trim() && matchTerms.length > 0 && !goalNameMatchesAnyTerm(newGoalName, matchTerms),
     )
   }
-  $: if (goals !== goalHistoryGoals) scheduleGoalHistoryUpdate()
+  // The native store holds placeholder goals until the database opens. Show the
+  // loaded goals at once instead of debouncing them like an edit.
+  let goalHistoryAwaitingLoad = isTauri()
+  $: if (goals !== goalHistoryGoals) {
+    if (goalHistoryAwaitingLoad) {
+      goalHistoryGoals = goals
+      if (!$databaseLoadPending) goalHistoryAwaitingLoad = false
+    } else {
+      scheduleGoalHistoryUpdate()
+    }
+  }
   $: displayedPlanDate = celebrationPreview?.previewDate ?? $plannerStore.activePlanDate
   $: activePlan = $plannerStore.plans.find((plan) => plan.date === displayedPlanDate)
   $: currentDayPlan = $plannerStore.plans.find((plan) => plan.date === currentDay)

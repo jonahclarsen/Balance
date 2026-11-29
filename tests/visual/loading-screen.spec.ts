@@ -54,6 +54,8 @@ for (const outcome of ['saved', 'new', 'error'] as const) {
     } else {
       await expect(page.locator('.goal-history-panel')).toBeVisible()
       if (outcome === 'saved') {
+        // The placeholder workspace's starter goal must never flash in.
+        expect(await page.locator('.goal-history-name', { hasText: 'Recommit' }).count()).toBe(0)
         await expect(page.locator('.goal-history-name')).toHaveCount(1)
         await expect(page.locator('.goal-history-name')).toContainText('Synthetic saved goal')
       }
