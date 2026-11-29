@@ -787,6 +787,13 @@
   --iridescent-border-animation: none;
 }
 
+/* Reuse the static border when WebKit repaints the editors underneath it. */
+@media (min-width: 761px) {
+  :root[data-theme='iridescent'] .retained-day > .list-panel::after {
+    will-change: transform;
+  }
+}
+
 /* Keep the ring inside surfaces that clip or scroll their children. */
 :root[data-theme='iridescent'] :is(
   .celebration-option-button,
