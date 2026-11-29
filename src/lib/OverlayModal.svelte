@@ -262,6 +262,7 @@
     flex: 1 1 auto;
     min-height: 0;
     padding: 18px;
+    overflow-x: hidden;
     overflow-y: var(--overlay-body-overflow);
   }
 

@@ -2053,6 +2053,8 @@ body.mobile-checkbox-dragging {
 [data-rich-text-input],
 .item-text-display {
   font-synthesis: style;
+  /* Long URLs and words wrap instead of widening the row. */
+  overflow-wrap: anywhere;
 }
 
 .item-text:focus,

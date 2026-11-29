@@ -115,6 +115,25 @@ async function openThreeItemGroceriesOverlay(page: import('@playwright/test').Pa
   return dialog
 }
 
+test('long unbroken list item text wraps instead of widening the list modal', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 860 })
+  await openGroceriesOverlay(page)
+  const longText = `https://example.com/${'unbrokenpathsegment'.repeat(12)}`
+  await page.evaluate((text) => {
+    const state = JSON.parse(localStorage.getItem('balance.appState.v1')!)
+    const template = state.listTemplates.find((entry: { name: string }) => entry.name === 'Groceries')
+    const list = state.lists.find((entry: { listTemplateId: string }) => entry.listTemplateId === template.id)
+    list.items = [{ ...list.items[0], text, html: text }]
+    localStorage.setItem('balance.appState.v1', JSON.stringify(state))
+  }, longText)
+  await page.reload()
+  const dialog = page.getByRole('dialog', { name: 'Groceries' })
+  await expect(dialog.getByText(longText)).toBeVisible()
+
+  const body = dialog.locator('.overlay-body')
+  expect(await body.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+})
+
 test('Alt+F opens a task linked list from either its caret or item selection', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
