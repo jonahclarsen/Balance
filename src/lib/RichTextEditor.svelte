@@ -511,8 +511,11 @@
   async function applyEnter(activeEditor: HTMLDivElement, forceLineBreak: boolean) {
     if (singleLine) return
     if (forceLineBreak || (usesMobileEnter() && !isCaretAtStart(activeEditor) && !caretFollowsLineBreak(activeEditor))) {
-      document.execCommand('insertLineBreak')
+      if (forceLineBreak || !insertTrailingMobileLineBreak(activeEditor)) {
+        document.execCommand('insertLineBreak')
+      }
       persistEditor(activeEditor, false)
+      lastInteractionSelection = saveSelection(activeEditor)
       return
     }
 
@@ -527,6 +530,27 @@
     activeEditor.innerHTML = source.html
     renderedHTML = source.html
     await onSplit(split.before, split.after, activeEditor)
+  }
+
+  function insertTrailingMobileLineBreak(activeEditor: HTMLDivElement) {
+    const selection = document.getSelection()
+    if (!selection?.isCollapsed || selection.rangeCount === 0) return false
+    const range = selection.getRangeAt(0)
+    if (!rangeIsInside(activeEditor, range)) return false
+
+    const tail = selectionRangeAtEnd(activeEditor)
+    tail.setStart(range.startContainer, range.startOffset)
+    if (selectionLength(tail.cloneContents()) !== 0) return false
+
+    // Give the empty line a caret position using the same trailing placeholder
+    // as renderEditorHTML. WebViews can otherwise insert their own extra break.
+    const lineBreak = document.createElement('br')
+    const breaks = document.createDocumentFragment()
+    breaks.append(lineBreak, document.createElement('br'))
+    range.insertNode(breaks)
+    range.setStartAfter(lineBreak)
+    range.collapse(true)
+    return true
   }
 
   function handleBeforeInput(event: InputEvent) {

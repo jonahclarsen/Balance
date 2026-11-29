@@ -884,6 +884,14 @@ for (const input of ['keyboard', 'beforeinput']) {
     }
 
     await enter()
+    await expect(editor.locator('br')).toHaveCount(2)
+    await expect.poll(() => editor.evaluate((element) => {
+      const selection = getSelection()!
+      const beforeCaret = document.createRange()
+      beforeCaret.selectNodeContents(element)
+      beforeCaret.setEnd(selection.focusNode!, selection.focusOffset)
+      return beforeCaret.cloneContents().querySelectorAll('br').length
+    })).toBe(1)
     await page.keyboard.insertText('second line')
     await expect(taskEditors).toHaveCount(taskCount)
     await expect(editor).toHaveText('Another task used to verify mobile drag selectionsecond line')
