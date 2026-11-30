@@ -141,6 +141,7 @@
   let noteScrollViewportHeight = 0
   let noteScrollSpaceControlVisible = false
   let noteScrollSpaceAdjustmentActive = false
+  let refocusEditorAfterNoteScrollSpaceAdjustment = false
   let noteScrollSpaceMaxShare = DEFAULT_NOTE_SCROLL_SPACE_SHARE
   $: noteScrollSpaceShare = noteScrollSpaceShareForPercent(noteScrollSpacePercent, noteScrollSpaceMaxShare)
   $: noteScrollSpaceHeight = noteScrollViewportHeight * noteScrollSpaceShare / 100
@@ -645,10 +646,18 @@
     if (event.pointerType === 'mouse' && event.button !== 0) return
     noteScrollSpaceAdjustmentActive = true
     noteScrollSpaceControlVisible = true
+    // Dragging the slider takes focus from the editor while its caret stays
+    // painted, so typing still lands but its arrow-key handling stops.
+    const active = document.activeElement
+    refocusEditorAfterNoteScrollSpaceAdjustment = Boolean(active && noteEditorHostElement?.contains(active))
   }
 
   async function finishNoteScrollSpaceAdjustment() {
     if (!noteScrollSpaceAdjustmentActive) return
+    if (refocusEditorAfterNoteScrollSpaceAdjustment) {
+      refocusEditorAfterNoteScrollSpaceAdjustment = false
+      noteEditorHost?.focus()
+    }
 
     const scroller = noteScrollContainer()
     if (scroller) await scrollNoteToBottomAfterLayout(scroller)

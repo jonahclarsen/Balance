@@ -513,6 +513,43 @@ test('note style menu stays visible inside the note scroller and viewport', asyn
   expect(geometry?.menuBottom).toBeLessThanOrEqual(geometry?.noteBottom ?? 0)
 })
 
+test('dragging the bottom writing space keeps the note editor focused for arrow keys', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'the slider drag is a desktop pointer interaction')
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await openView(page, 'Notes')
+  await page.getByRole('button', { name: '+ New note' }).click()
+
+  await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: 'Bulleted list' }).click()
+  const editors = page.locator('.note-text')
+  const first = editors.first()
+  await first.fill('First bullet')
+  await placeCaretAtEnd(first)
+  await pressNoteKey(first, 'Enter')
+  const second = editors.nth(1)
+  await expect(second.locator('xpath=ancestor::*[@data-note-item-id]')).toHaveClass(/note-bullet/)
+
+  const workspace = page.locator('.workspace')
+  const spacing = page.getByLabel('Bottom writing space')
+  await expect(async () => {
+    await workspace.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
+    await expect(spacing).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  const box = await spacing.boundingBox()
+  if (!box) throw new Error('slider has no bounds')
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 4 })
+  await page.mouse.up()
+
+  await expect(page.locator('.lexical-note-editor')).toBeFocused()
+  await expect(second).toHaveAttribute('data-placeholder', 'Type / for styles')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.type('!')
+  await expect(first).toHaveText(/!/)
+})
+
 test('shift arrow keys extend note selection to the matching position on an adjacent block', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
