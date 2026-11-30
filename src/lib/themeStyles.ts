@@ -28,8 +28,10 @@ export function applyThemeStyles(themeId: string) {
     if (!style && enabled) {
       style = document.createElement('style')
       style.id = `balance-theme-${group.id}`
-      style.media = 'not all'
+      style.textContent = group.css
+      style.media = 'all'
       document.head.append(style)
+      continue
     }
     if (!style) continue
     if (style.textContent !== group.css) style.textContent = group.css

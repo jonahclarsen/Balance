@@ -189,18 +189,25 @@ const UTF8_ENCODER = new TextEncoder()
  * this for a platform hash: startup TypeScript and native Rust widgets must
  * keep producing the exact same scores. Golden vectors protect the contract.
  */
-export function stableThemeHash64(value: string): bigint {
-  let hash = FNV_OFFSET_64
+function extendThemeHash(hash: bigint, value: string): bigint {
   for (const byte of UTF8_ENCODER.encode(value)) {
     hash ^= BigInt(byte)
     hash = (hash * FNV_PRIME_64) & MASK_64
   }
+  return hash
+}
+
+function finishThemeHash(hash: bigint): bigint {
   hash ^= hash >> 33n
   hash = (hash * MIX_MULTIPLIER_1) & MASK_64
   hash ^= hash >> 33n
   hash = (hash * MIX_MULTIPLIER_2) & MASK_64
   hash ^= hash >> 33n
   return hash & MASK_64
+}
+
+export function stableThemeHash64(value: string): bigint {
+  return finishThemeHash(extendThemeHash(FNV_OFFSET_64, value))
 }
 
 /**
@@ -214,8 +221,9 @@ export function randomThemeForDate(
 ): PresetThemeId {
   let winner = DEFAULT_PRESET_THEME_ID
   let winningScore = -1n
+  const prefix = extendThemeHash(FNV_OFFSET_64, `${RANDOM_THEME_HASH_NAMESPACE}${date}\0`)
   for (const themeId of themeIds) {
-    const score = stableThemeHash64(`${RANDOM_THEME_HASH_NAMESPACE}${date}\0${themeId}`)
+    const score = finishThemeHash(extendThemeHash(prefix, themeId))
     if (score > winningScore || (score === winningScore && themeId > winner)) {
       winner = themeId
       winningScore = score
