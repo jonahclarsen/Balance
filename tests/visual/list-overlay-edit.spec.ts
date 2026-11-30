@@ -162,8 +162,9 @@ test('Alt+F opens a task linked list from either its caret or item selection', a
 
   await dialog.getByRole('button', { name: 'Close' }).click()
   await page.keyboard.press('Alt+/')
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' }))
-    .toContainText('Open a link from the active task')
+  const shortcut = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    .locator('.shortcut-row').filter({ hasText: 'Open the link at the mouse or cursor' })
+  await expect(shortcut.locator('kbd')).toHaveText([/^(?:⌥|Alt)$/, 'F'])
 })
 
 test('Alt+F and a click open the Next task linked list', async ({ page }, testInfo) => {

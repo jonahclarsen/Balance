@@ -889,7 +889,7 @@ test('every sidebar menu item has a left-hand Alt shortcut', async ({ page }, te
     { key: 's', label: 'Settings' },
   ]
 
-  await expect(page.locator('.primary-nav > button > span')).toHaveText(shortcuts.map(({ label }) => label))
+  await expect(page.locator('.primary-nav > [data-nav-view] > .nav-label')).toHaveText(shortcuts.map(({ label }) => label))
 
   for (const { key, label } of shortcuts) {
     const menuItem = page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: label, exact: true })
@@ -4300,7 +4300,7 @@ test('backspace on a blank task below a blank timed task preserves the timed tas
 
   const timedInput = planTextInput(page, 'item_0')
   const blankInput = planTextInput(page, 'item_1')
-  const timePill = page.locator('[data-plan-item-id="item_0"] .time-range')
+  const timePill = page.locator('[data-plan-item-id="item_0"] :is(.time-range, .mobile-time-summary)')
   await expect(timePill).toBeVisible()
   await blankInput.click()
   await page.keyboard.press('Backspace')
@@ -6369,7 +6369,7 @@ test('archiving a list hides it from Lists and it can be unarchived from List Hi
   await expect(page.getByRole('heading', { name: 'No lists yet' })).toBeVisible()
   await expect(page.locator('[data-list-template-tab-id]')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'View List History →' }).click()
+  await page.getByRole('button', { name: 'View List History', exact: true }).click()
   const historyChip = page.locator('.rail-chip:visible', { hasText: 'Errands' })
   await expect(historyChip).toContainText('Archived')
   await historyChip.click()

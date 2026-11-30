@@ -876,11 +876,11 @@ test.describe('P-40..P-45 clipboard', () => {
     await harness.waitForNote(note.id, (stored) => stored.items[1].html.startsWith('<a href="file:///tmp/synthetic.pdf" target="_blank" rel="noreferrer">file:///tmp/synthetic.pdf</a> '))
     await pasteInto(harness, target.id, 0, { text: 'https://balance.example/link' }, 5)
     await harness.waitForNote(note.id, (stored) => /^<a href="https:\/\/balance.example\/link"[^>]*>First<\/a>/.test(stored.items[0].html))
-    // Foreign bold, italic and underline survive; fonts, colors and other CSS do not.
+    // Keep supported inline marks and strip foreign styles.
     await pasteInto(harness, note.items[3].id, 0, { html: '<span style="color:red;position:fixed;font-family:Georgia;font-size:12px"><b>Bold</b> <s>struck</s> <span style="font-style:italic">slant</span></span>', text: 'Bold struck slant' })
     await harness.waitForNote(note.id, (stored) => stored.items[3].text.startsWith('Bold struck slant'))
     const pastedHtml = (await harness.storedNote(note.id))!.items[3].html
-    expect(pastedHtml).toMatch(/^<strong>Bold<\/strong> struck <em>slant<\/em>/)
+    expect(pastedHtml).toMatch(/^<strong>Bold<\/strong> <s>struck<\/s> <em>slant<\/em>/)
     expect(pastedHtml).not.toContain('style=')
   })
 
