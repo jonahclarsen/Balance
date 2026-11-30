@@ -12,7 +12,7 @@ Only desktop gaps show the dither pattern. Text sits on opaque window surfaces. 
 
 ## Windows XP and Vista
 
-These two themes are drawn from the systems' own files, not recreated in CSS. XP's controls come from SP3's `luna.msstyles` and `shellstyle.dll`, Vista's from RTM's `aero.msstyles` (6.0.6000), plus their icons and cursors. Nine-grid margins, frame order and colors come from the same files: `NORMALBLUE_INI` for Luna, the `VARIANT` property table for Aero. CSS `border-image` is Windows' nine-grid, so a slice value in `src/aero-luna-themes.css` is the theme's `SizingMargins` reordered to top, right, bottom, left. Change one only against the source.
+These two themes are drawn from the systems' own files, not recreated in CSS. XP's controls come from SP3's `luna.msstyles` and `shellstyle.dll`, Vista's from RTM's `aero.msstyles` (6.0.6000), plus their icons and cursors. Nine-grid margins, frame order and colors come from the same files: `NORMALBLUE_INI` for Luna, the `VARIANT` property table for Aero. CSS `border-image` is Windows' nine-grid, so a slice value in `public/themes/styles/aero-luna-themes.css` is the theme's `SizingMargins` reordered to top, right, bottom, left. Change one only against the source.
 
 `aero.msstyles` stores premultiplied alpha, so its PNGs look dark if used directly; the slicer converts them. Windows 10 also ships an `aero.msstyles`. Check a file's version resource before trusting it.
 
