@@ -35,7 +35,7 @@ test('hover cuts the paper, undo restores the whole stroke, the last slip releas
   await startOver.click()
   await expect(page.getByText('0 / 2 cut')).toBeVisible()
   await expect(startOver).toBeDisabled()
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('region', { name: 'Project sort' }).getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByText('0 / 2 placed')).toBeVisible()
 })
 

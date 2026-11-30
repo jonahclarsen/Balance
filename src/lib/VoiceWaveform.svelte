@@ -18,6 +18,17 @@
   let frame = 0
   let drag: { x: number; scrollLeft: number; moved: boolean } | null = null
   let detached = false
+  let lastManualScroll = 0
+
+  function detach() {
+    detached = true
+    lastManualScroll = performance.now()
+  }
+
+  function handleScroll() {
+    if (detached) lastManualScroll = performance.now()
+    schedule()
+  }
 
   $: pixelsPerSecond = width > 0 && durationSeconds > 0 ? Math.max(MIN_PIXELS_PER_SECOND, width / durationSeconds) : MIN_PIXELS_PER_SECOND
   $: totalWidth = Math.max(width, Math.ceil(durationSeconds * pixelsPerSecond))
@@ -70,6 +81,9 @@
   // away to look for a spot; following resumes once the playhead comes back into view.
   export function follow(seconds: number) {
     if (detached) {
+      // Wheel and touch events can precede the first scroll frame. Let the
+      // gesture settle before deciding the playhead is back in view.
+      if (drag?.moved || performance.now() - lastManualScroll < 200) return
       const position = seconds * pixelsPerSecond
       const margin = width * 0.15
       if (!scroller || position < scroller.scrollLeft + margin || position > scroller.scrollLeft + width - margin) return
@@ -93,7 +107,7 @@
     if (!drag) return
     if (Math.abs(event.clientX - drag.x) > 4) drag.moved = true
     if (drag.moved && event.pointerType === 'mouse') {
-      detached = true
+      detach()
       scroller.scrollLeft = drag.scrollLeft - (event.clientX - drag.x)
     }
   }
@@ -119,9 +133,9 @@
 <div
   class="voice-waveform"
   bind:this={scroller}
-  on:scroll={schedule}
-  on:wheel={() => { detached = true }}
-  on:touchmove|passive={() => { detached = true }}
+  on:scroll={handleScroll}
+  on:wheel|passive={detach}
+  on:touchmove|passive={detach}
   on:pointerdown={handlePointerDown}
   on:pointermove={handlePointerMove}
   on:pointerup={handlePointerUp}

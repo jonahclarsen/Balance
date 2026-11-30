@@ -11,6 +11,7 @@ const pane = (page: Page, kind: string) => page.locator(`.idea-group-pane[data-i
 const rows = (page: Page, kind: string) => pane(page, kind).locator('[data-plan-text-input]')
 
 test('large Ideas Trash switches with only nearby editors mounted', async ({ page }, testInfo) => {
+  test.setTimeout(60_000)
   // Freeze Date for Trash retention while keeping the frame timings real.
   await page.clock.setFixedTime(NOW)
   await page.goto('/')

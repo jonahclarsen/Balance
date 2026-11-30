@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 type ThemePerformanceRuntime = typeof globalThis & {
+  __balanceThemeStylesLoadedAt?: Record<string, number>
   __balanceThemeStorageWrites?: Record<string, number>
   __balanceSuppressAppStateWrites?: boolean
 }
@@ -31,6 +32,13 @@ test('device theme bootstrap stays effectively instant across repeated startups'
   test.setTimeout(240_000)
   await useSixTimesCpuSlowdown(page)
   await page.addInitScript(() => {
+    const loaded: Record<string, number> = {}
+    const runtime = globalThis as ThemePerformanceRuntime
+    runtime.__balanceThemeStylesLoadedAt = loaded
+    document.addEventListener('load', event => {
+      const link = event.target
+      if (link instanceof HTMLLinkElement && link.id.startsWith('balance-theme-')) loaded[link.id] = performance.now()
+    }, true)
     localStorage.setItem('balance:deviceAppearance.v1', JSON.stringify({
       version: 1,
       themeId: 'random',
@@ -46,7 +54,13 @@ test('device theme bootstrap stays effectively instant across repeated startups'
     const duration = await page.evaluate(() => {
       const entry = performance.getEntriesByName('balance-device-theme-bootstrap').at(-1)
       if (!entry) throw new Error('Missing device-theme bootstrap performance measure')
-      return entry.duration
+      let ready = entry.startTime + entry.duration
+      const loaded = (globalThis as ThemePerformanceRuntime).__balanceThemeStylesLoadedAt!
+      for (const sheet of document.querySelectorAll<HTMLLinkElement>('link[id^="balance-theme-"][media="all"]')) {
+        if (!sheet.sheet?.cssRules.length || loaded[sheet.id] === undefined) throw new Error('Active theme stylesheet was not ready: ' + sheet.id)
+        ready = Math.max(ready, loaded[sheet.id])
+      }
+      return ready - entry.startTime
     })
     if (index >= STARTUP_WARMUPS) samples.push(duration)
   }

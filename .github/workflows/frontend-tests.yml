@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'public/themes/styles/**'
       - 'tests/**'
       - 'scripts/relay-server*'
       - 'relay-worker/src/**'

@@ -177,6 +177,7 @@ test('regeneration preserves touched tasks above fresh tasks through reload and 
 
 test('editing one generated task deletes one marker without rewriting the rest', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
   const result = await page.evaluate(async () => {
     const path = '/src/lib/store.ts'
     const { plannerStore: store } = await import(/* @vite-ignore */ path)

@@ -420,8 +420,7 @@
     title.setSelectionRange(title.value.length, title.value.length)
   }
 
-  function noteScrollContainer() {
-    const blocksElement = noteEditorHostElement
+  function noteScrollContainer(blocksElement = noteEditorHostElement) {
     const noteDocument = blocksElement?.closest<HTMLElement>('.note-document') ?? null
     if (noteDocument && ['auto', 'scroll'].includes(getComputedStyle(noteDocument).overflowY)) {
       return noteDocument
@@ -445,7 +444,7 @@
   }
 
   function trackNoteScrollSpace(node: HTMLDivElement) {
-    const initialScroller = noteScrollContainer()
+    const initialScroller = noteScrollContainer(node)
     if (!initialScroller) return {}
     let scroller: HTMLElement = initialScroller
     noteScrollViewportHeight = scroller.clientHeight
@@ -459,7 +458,7 @@
       // Crossing the narrow-layout breakpoint moves scrolling between the note
       // pane and the page. The old pane then grows with its content; measuring
       // it as a viewport would grow the writing space on every edit.
-      const nextScroller = noteScrollContainer()
+      const nextScroller = noteScrollContainer(node)
       if (nextScroller && nextScroller !== scroller) {
         cancelNoteBottomFollow()
         scrollEventTarget.removeEventListener('scroll', handleScroll)
@@ -497,6 +496,7 @@
     const handleScroll = () => {
       // WebKit also fires scroll when a new line grows the note under a reader
       // who stayed put; only moving up leaves the bottom.
+      if (scroller.scrollTop < noteRestTop - 1) cancelNoteBottomFollow()
       noteRestsAtBottom = isAtNoteBottom(scroller) || (noteRestsAtBottom && scroller.scrollTop >= noteRestTop - 1)
       noteRestTop = scroller.scrollTop
       noteEditorHost?.noteScrolled()
@@ -539,6 +539,7 @@
 
   async function scrollNoteToBottomAfterLayout(scroller: HTMLElement) {
     const request = ++bottomFollowRequest
+    const initialTop = scroller.scrollTop
     await tick()
     if (request !== bottomFollowRequest || !scroller.isConnected) return
 
@@ -546,6 +547,7 @@
     bottomFollowFrame = window.requestAnimationFrame(() => {
       if (request !== bottomFollowRequest || !scroller.isConnected) return
       bottomFollowFrame = null
+      if (scroller.scrollTop < initialTop - 1) return
       scroller.scrollTop = scroller.scrollHeight
     })
   }

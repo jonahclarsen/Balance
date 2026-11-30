@@ -4382,18 +4382,42 @@ fn apply_latest_history_entry(
     let Some(history) = history else {
         return Ok(None);
     };
-    let (operation_type, operation, undone) = match direction {
-        HistoryDirection::Undo => ("history_undo", &history.undo_operation, true),
-        HistoryDirection::Redo => ("history_redo", &history.redo_operation, false),
-    };
-
-    let opposite = if undone { &history.redo_operation } else { &history.undo_operation };
-    let replay = sync::entities::history_replay(operation, opposite)?;
-    append_history_action_operation(&tx, operation_type, &history.id, &replay)?;
-    apply_operation(&tx, &replay)?;
-    set_history_undone(&tx, &history.id, undone)?;
+    replay_history_entry(&tx, &history, direction)?;
     tx.commit().map_err(|error| error.to_string())?;
     Ok(Some(history))
+}
+
+fn replay_history_entry(
+    tx: &Connection,
+    history: &HistoryEntry,
+    direction: HistoryDirection,
+) -> Result<(), String> {
+    let (operation_type, operation, opposite, undone) = match direction {
+        HistoryDirection::Undo => ("history_undo", &history.undo_operation, &history.redo_operation, true),
+        HistoryDirection::Redo => ("history_redo", &history.redo_operation, &history.undo_operation, false),
+    };
+    let replay = sync::entities::history_replay(operation, opposite)?;
+    if replay["type"] == "apply_entity_changes" && opposite["type"] == "apply_entity_changes"
+        && opposite["payload"]["entityChanges"]["version"] == 2
+    {
+        // Reverse what this replay actually changes. A background edit may have
+        // transcribed a recording or purged an idea since the entry was saved.
+        let mut inverse = sync::entities::inverse(tx, &replay["payload"]["entityChanges"])?;
+        for key in ["upserts", "deletes"] {
+            // Image bytes are retained across undo and can travel with the redo.
+            let images = required_array(&opposite["payload"]["entityChanges"], key)?
+                .iter().filter(|row| row["collection"] == "images").cloned();
+            inverse[key].as_array_mut().unwrap().extend(images);
+        }
+        let sql = match direction {
+            HistoryDirection::Undo => "UPDATE history_entries SET redo_operation_json = json_set(redo_operation_json, '$.payload.entityChanges', json(?1)) WHERE id = ?2",
+            HistoryDirection::Redo => "UPDATE history_entries SET undo_operation_json = json_set(undo_operation_json, '$.payload.entityChanges', json(?1)) WHERE id = ?2",
+        };
+        tx.execute(sql, params![inverse.to_string(), history.id]).map_err(|error| error.to_string())?;
+    }
+    append_history_action_operation(tx, operation_type, &history.id, &replay)?;
+    apply_operation(tx, &replay)?;
+    set_history_undone(tx, &history.id, undone)
 }
 
 fn history_result_for_ui(
@@ -4483,10 +4507,7 @@ fn restore_recovery_entry_in_database(
             return Ok(None);
         };
 
-        let replay = sync::entities::history_replay(&history.undo_operation, &history.redo_operation)?;
-        append_history_action_operation(&tx, "history_undo", &history.id, &replay)?;
-        apply_operation(&tx, &replay)?;
-        set_history_undone(&tx, &history.id, true)?;
+        replay_history_entry(&tx, &history, HistoryDirection::Undo)?;
         tx.commit().map_err(|error| error.to_string())?;
         true
     };
@@ -12715,6 +12736,8 @@ mod tests {
         let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["voiceClips"], json!([]));
         assert!(undo_last_operation_in_database(&mut connection).unwrap().is_none());
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
+        assert_eq!(redone["voiceClips"], json!([transcribed]));
     }
 
     #[test]

@@ -159,12 +159,15 @@
       adapter.open(note.id, note.items, historyRevision, remembered?.caret ?? null)
       void tick().then(() => {
         const scroller = scrollContainer()
-        if (!scroller) return
+        if (!scroller?.isConnected || openedNoteId !== openedId || destroyed) return
         scroller.scrollTop = atBottom ? scroller.scrollHeight : remembered?.scrollTop ?? 0
         // The bottom writing space can settle a frame later.
         if (atBottom) {
+          const restoredTop = scroller.scrollTop
           window.requestAnimationFrame(() => {
-            if (openedNoteId === openedId && scroller.isConnected) scroller.scrollTop = scroller.scrollHeight
+            if (!destroyed && openedNoteId === openedId && scroller.isConnected && scroller.scrollTop === restoredTop) {
+              scroller.scrollTop = scroller.scrollHeight
+            }
           })
         }
       })

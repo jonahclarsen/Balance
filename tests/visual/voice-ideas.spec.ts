@@ -352,8 +352,9 @@ test('the transcript and waveform follow each other', async ({ page }, testInfo)
   await expect(dialog.getByRole('button', { name: 'Pause' })).toBeVisible()
 
   // Scrolling the waveform while it plays stays where it was put.
-  await waveform.evaluate((node) => node.dispatchEvent(new WheelEvent('wheel', { deltaX: -400 })))
-  await waveform.evaluate((node) => { node.scrollLeft = 0 })
+  await waveform.hover()
+  await page.mouse.wheel(-2_000, 0)
+  await expect.poll(() => waveform.evaluate((node) => node.scrollLeft)).toBe(0)
   await page.waitForTimeout(500)
   expect(await waveform.evaluate((node) => node.scrollLeft)).toBe(0)
   await dialog.getByRole('button', { name: 'Pause' }).click()

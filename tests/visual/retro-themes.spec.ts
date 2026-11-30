@@ -87,7 +87,18 @@ for (const [id, name] of [['system1', 'Mac System 1'], ['windowsxp', 'Windows XP
       const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
       await testInfo.attach('rendered-sidebar-fonts', { body: JSON.stringify(fonts), contentType: 'application/json' })
       const expected = id === 'windowsvista' ? /Segoe UI|Selawik/i : /Tahoma|Verdana/i
-      expect(fonts.some(font => expected.test(font.familyName) && font.glyphCount > 0)).toBe(true)
+      // XP uses system fonts. Linux runners can lack both families.
+      const usesSystemFallback = process.platform === 'linux' && id === 'windowsxp' && await page.evaluate(async () => {
+        const available = await Promise.allSettled(['Tahoma', 'Verdana'].map(family =>
+          new FontFace('XP font probe', `local("${family}")`).load()))
+        return available.every(result => result.status === 'rejected')
+      })
+      if (usesSystemFallback) {
+        await expect(page.locator('.sidebar .nav-label').first()).toHaveCSS('font-family', /^Tahoma, Verdana, sans-serif$/i)
+        expect(fonts.some(font => font.glyphCount > 0)).toBe(true)
+      } else {
+        expect(fonts.some(font => expected.test(font.familyName) && font.glyphCount > 0)).toBe(true)
+      }
       await cdp.detach()
     }
     await openView(page, 'Today')
@@ -486,9 +497,9 @@ test('Windows XP keeps the focused text of a highlighted list row readable', asy
     await page.getByTitle('Open Evening reset').first().click({ timeout: 2000 })
     await expect(dialog).toBeVisible({ timeout: 1000 })
   }).toPass()
-  const text = dialog.locator('.plan-row .item-text').filter({ hasText: 'Phone on the charger' })
+  const text = dialog.locator('.plan-row .item-text').filter({ hasText: 'Write tomorrow’s first task' })
   await text.click()
-  await expect(dialog.locator('.plan-row.selected')).toContainText('Phone on the charger')
+  await expect(dialog.locator('.plan-row.selected')).toContainText('Write tomorrow’s first task')
   await expect(text).toBeFocused()
   // Regression: the white edit box kept the highlight's white text.
   const colors = await text.evaluate(el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor])

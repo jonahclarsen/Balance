@@ -4,6 +4,7 @@ import { openView } from '../helpers/navigation'
 test('recent days reuse editors, stay current through edits and undo, and expire', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-10-08T12:00:00') })
   await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
   const fixtures = await page.evaluate(async () => {
     const path = '/src/lib/store.ts'
     const { plannerStore } = await import(/* @vite-ignore */ path)
