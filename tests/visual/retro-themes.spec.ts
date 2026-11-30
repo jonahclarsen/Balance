@@ -87,7 +87,18 @@ for (const [id, name] of [['system1', 'Mac System 1'], ['windowsxp', 'Windows XP
       const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
       await testInfo.attach('rendered-sidebar-fonts', { body: JSON.stringify(fonts), contentType: 'application/json' })
       const expected = id === 'windowsvista' ? /Segoe UI|Selawik/i : /Tahoma|Verdana/i
-      expect(fonts.some(font => expected.test(font.familyName) && font.glyphCount > 0)).toBe(true)
+      // XP uses system fonts. Linux runners can lack both families.
+      const usesSystemFallback = process.platform === 'linux' && id === 'windowsxp' && await page.evaluate(async () => {
+        const available = await Promise.allSettled(['Tahoma', 'Verdana'].map(family =>
+          new FontFace('XP font probe', `local("${family}")`).load()))
+        return available.every(result => result.status === 'rejected')
+      })
+      if (usesSystemFallback) {
+        await expect(page.locator('.sidebar .nav-label').first()).toHaveCSS('font-family', /^Tahoma, Verdana, sans-serif$/i)
+        expect(fonts.some(font => font.glyphCount > 0)).toBe(true)
+      } else {
+        expect(fonts.some(font => expected.test(font.familyName) && font.glyphCount > 0)).toBe(true)
+      }
       await cdp.detach()
     }
     await openView(page, 'Today')

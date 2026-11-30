@@ -585,13 +585,15 @@
   border-radius: 9px;
 }
 :root[data-theme='wiisports'] .primary-nav .nav-child:has(.nav-shortcut) {
-  padding-right: 35px;
+  gap: 4px;
+  justify-content: space-between;
+  padding-right: 6px;
 }
 :root[data-theme='wiisports'] .primary-nav .nav-child .nav-icon {
   left: 9px;
 }
 :root[data-theme='wiisports'] .primary-nav .nav-child .nav-shortcut {
-  right: 8px;
+  position: static;
 }
 @media (hover: hover) {
   :root[data-theme='wiisports'] .primary-nav button:hover:not(.active) {
