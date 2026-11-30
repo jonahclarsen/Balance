@@ -667,6 +667,52 @@
   animation: iridescent-sidebar-breathe 22s ease-in-out infinite alternate;
 }
 
+.iridescent-sidebar-backdrop {
+  display: none;
+}
+
+@media (min-width: 761px) {
+  :root[data-theme='iridescent'] .macos-titlebar-overlay .sidebar {
+    background: transparent;
+    animation: none;
+  }
+
+  .app-shell:not(.sidebar-hidden) > .iridescent-sidebar-backdrop {
+    position: absolute;
+    grid-area: 1 / 1 / 2 / 2;
+    inset: 0;
+    display: block;
+    overflow: clip;
+    pointer-events: none;
+  }
+
+  .iridescent-sidebar-backdrop::before {
+    position: absolute;
+    inset: 0 1px 0 0;
+    content: '';
+    background: var(--iridescent-sidebar-background);
+    transform-origin: top left;
+    animation: iridescent-sidebar-pan 22s ease-in-out infinite alternate;
+  }
+
+  :root[data-theme='iridescent'] .macos-titlebar-overlay :is(
+    .sidebar-brand-heading h1,
+    .sidebar nav button.active,
+    .sidebar .sync-status-dot
+  ),
+  :root[data-theme='iridescent'] .macos-titlebar-overlay .plan-row .item-text:focus::after {
+    will-change: transform;
+  }
+}
+
+/* CSS background-position offsets a gradient by (box size - image size)
+   times progress. Translate either side of the scale to reproduce that
+   path while compositing one painted gradient. */
+@keyframes iridescent-sidebar-pan {
+  from { transform: translate3d(0, 0, 0) scale(1.45) translate(0, 0); }
+  to { transform: translate3d(100%, 100%, 0) scale(1.75) translate(-100%, -100%); }
+}
+
 :root[data-theme='iridescent'] {
   background: var(--iridescent-app-background-base);
 }
