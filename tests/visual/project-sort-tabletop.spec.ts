@@ -6,67 +6,85 @@ async function add(page: Page, title: string) {
   await page.getByRole('button', { name: 'Add', exact: true }).click()
 }
 
-test('hover cuts the paper, undo restores the whole stroke, the last slip releases itself, and start over is undoable', async ({
-  page,
-}) => {
+async function openSort(page: Page) {
+  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  await expect(page.getByLabel('Project sort tabletop')).toHaveAttribute('aria-busy', 'false')
+}
+
+// Scattered slips sit near the centres of a grid of cells; hover finds the
+// paper itself, so the drag grabs a real slip rather than empty table.
+async function findSlip(page: Page, index: number, count: number) {
+  const canvas = page.getByLabel('Project sort tabletop')
+  const box = (await canvas.boundingBox())!
+  const cols = Math.max(1, Math.min(count, Math.round(Math.sqrt((count * box.width) / box.height / 2.6))))
+  const rows = Math.ceil(count / cols)
+  const cx = box.x + (((index % cols) + 0.5) / cols) * box.width,
+    cy = box.y + ((Math.floor(index / cols) + 0.5) / rows) * box.height
+  for (let dy = 0; dy <= 0.16; dy += 0.04)
+    for (let dx = 0; dx <= 0.16; dx += 0.04)
+      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const p = { x: cx + sx * dx * (box.width / cols), y: cy + sy * dy * (box.height / rows) }
+        await page.mouse.move(p.x, p.y)
+        if (await canvas.evaluate((c) => c.classList.contains('over'))) return p
+      }
+  throw new Error('slip not found')
+}
+
+async function topSlip(page: Page) {
+  return page.getByLabel('Project sort tabletop').evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('balance.appState.v1') ?? '{}')
+    const sort = raw.projectSortLayouts?.find((s: { savedAt?: string }) => !s.savedAt)
+    return sort?.slips
+      .filter((s: { position?: unknown }) => s.position)
+      .map((s: { position: { x: number; y: number } }) => s.position)
+  })
+}
+
+test('slips arrive cut, drag one at a time, undo and start over restore the table', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   await add(page, 'Synthetic orchard')
   await add(page, 'Paper cranes')
-  await page.getByRole('button', { name: 'Sort', exact: true }).click()
-  const canvas = page.getByLabel('Project sort tabletop')
-  await expect(page.getByText('0 / 2 cut')).toBeVisible()
-  const box = (await canvas.boundingBox())!
-  const { width, height } = await canvas.evaluate((c) => ({ width: c.clientWidth, height: c.clientHeight }))
-  const ratio = box.width / width,
-    scale = Math.min((width - 38) / 570, 1.28) * ratio
-  const y = box.y + (height < 365 ? 60 : 88) * ratio
-  const x = box.x + (box.width - 570 * scale) / 2 + 280 * scale
-  await page.mouse.move(x, y - 8)
-  await page.mouse.move(x, y + 80 * scale, { steps: 18 })
-  await page.mouse.move(box.x + (box.width - 570 * scale) / 2 - 9, y + 82 * scale, { steps: 28 })
-  await expect(page.getByText('0 / 2 placed')).toBeVisible()
-  await page.keyboard.press('Control+z')
-  await expect(page.getByText('0 / 2 cut')).toBeVisible()
-  await canvas.focus()
-  await page.keyboard.press('Space')
-  await expect(page.getByText('0 / 2 placed')).toBeVisible()
+  await openSort(page)
+  await expect(page.getByRole('list', { name: 'Project slips' }).getByRole('listitem')).toHaveCount(2)
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeEnabled()
   const startOver = page.getByRole('button', { name: 'Start over' })
+  await expect(startOver).toBeDisabled()
+  const box = (await page.getByLabel('Project sort tabletop').boundingBox())!
+  const from = await findSlip(page, 1, 2)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.85, { steps: 10 })
+  await page.mouse.up()
+  await expect(startOver).toBeEnabled()
+  await expect.poll(async () => (await topSlip(page))?.length).toBe(1)
+  const placed = (await topSlip(page))![0]
+  expect(placed.y).toBeGreaterThan(0.6)
+  await page.keyboard.press('Control+z')
+  await expect(startOver).toBeDisabled()
+  await page.keyboard.press('Control+Shift+z')
+  await expect(startOver).toBeEnabled()
   await startOver.click()
-  await expect(page.getByText('0 / 2 cut')).toBeVisible()
   await expect(startOver).toBeDisabled()
   await page.getByRole('region', { name: 'Project sort' }).getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(page.getByText('0 / 2 placed')).toBeVisible()
+  await expect(startOver).toBeEnabled()
 })
 
-test('a singleton starts in the pile, a new title returns to cutting, and history reopens a frozen snapshot', async ({
-  page,
-}) => {
+test('a new title joins the table, and history reopens a frozen snapshot', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   await add(page, 'Synthetic studio')
-  const sort = page.getByRole('button', { name: 'Sort', exact: true })
-  await sort.click()
+  await openSort(page)
   const canvas = page.getByLabel('Project sort tabletop')
-  await expect(page.getByText('0 / 1 placed')).toBeVisible()
-  const box = (await canvas.boundingBox())!
-  const { width, height } = await canvas.evaluate((c) => ({ width: c.clientWidth, height: c.clientHeight }))
-  const ratio = box.width / width
-  await page.mouse.move(
-    box.x + (width < 510 ? Math.min(74, width * 0.24) : 99) * ratio,
-    box.y + (height < 365 ? 30 : 40) * ratio,
-  )
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.62, { steps: 12 })
-  await page.mouse.up()
-  await expect(page.getByText('1 / 1 placed')).toBeVisible()
-  await page.getByRole('button', { name: 'Back to Projects' }).click()
-  await add(page, 'A long synthetic project title that wraps over several handwritten lines')
-  await sort.click()
-  await expect(page.getByText('1 / 2 cut')).toBeVisible()
   await canvas.focus()
   await page.keyboard.press('Space')
-  await expect(page.getByText('1 / 2 placed')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('button', { name: 'Start over' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Back to Projects' }).click()
+  await add(page, 'A long synthetic project title that wraps over several handwritten lines')
+  await openSort(page)
+  await expect(page.getByRole('list', { name: 'Project slips' }).getByRole('listitem')).toHaveCount(2)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Saved tabletop' })).toBeVisible()
   await page.getByRole('button', { name: 'Copy to history' }).click()

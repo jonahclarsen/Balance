@@ -5,21 +5,7 @@
   import { plannerStore } from './store'
   import { createId } from './planner'
   import { navigationURL } from './navigationLinks'
-  import {
-    FONT,
-    detachWithStroke,
-    distance,
-    keyboardCut,
-    layoutSheet,
-    meetEdge,
-    sheetSegments,
-    standardOutline,
-    syncSortProjects,
-    type Point,
-    type ProjectSort,
-    type ProjectSortSlip,
-    type Segment,
-  } from './projectSort'
+  import { FONT, distance, syncSortProjects, type Point, type ProjectSort, type ProjectSortSlip } from './projectSort'
   import { SortScene, clamp } from './projectSortScene'
 
   export let linkedId = ''
@@ -30,27 +16,16 @@
   let observedLink: string | undefined
   let library = false
   let message = ''
-  let priorPointer: Point | null = null
   let contact: number | null = null
-  let gesture: ProjectSort | undefined
-  let contactStart: ProjectSort | undefined
-  let drawing = false
   let before: ProjectSort[] = []
   let after: ProjectSort[] = []
   let lastWritten: ProjectSort | undefined
-  let segmentCache: Segment[] = []
-  let contactEdges: Segment[] = []
-  let atEdge = false
-  let suspendUntilMove = false
   let selectedTitle = ''
+  let over = false
   $: sorts = getProjectSortLayouts($plannerStore)
   $: saved = sorts.filter((s) => s.savedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   $: current = sorts.find((s) => s.id === selectedId)
-  $: pending = current?.slips.filter((s) => !s.outline).length ?? 0
-  $: started =
-    !!current &&
-    (!!current.strokes.length ||
-      current.slips.some((s) => s.position || (s.outline && current.slips.length > 1)))
+  $: started = !!current?.slips.some((s) => s.position)
   $: if (scene && observedLink !== linkedId) {
     observedLink = linkedId
     if (linkedId) select(linkedId)
@@ -67,28 +42,19 @@
     if (lastWritten !== record) {
       before = []
       after = []
-      clearGesture()
+      dropDrag()
     }
     table.update(record)
-    segmentCache = table.cutting ? sheetSegments(record, table.sheet) : []
   }
-  function clearGesture() {
-    if (scene) {
-      scene.line = []
+  function dropDrag() {
+    contact = null
+    if (scene?.drag) {
       scene.drag = null
-      scene.cursor = null
       scene.render()
     }
-    gesture = undefined
-    drawing = false
-    contactStart = undefined
-    contact = null
-    priorPointer = null
-    contactEdges = []
   }
   function select(id: string) {
-    finishLine()
-    clearGesture()
+    dropDrag()
     before = []
     after = []
     selectedTitle = ''
@@ -108,41 +74,32 @@
       return
     }
     if (!scene) return
-    const next = freshSheet(createId('sort'), scene)
+    const next = freshTable(createId('sort'), scene)
     select(next.id)
     write(next)
   }
-  function freshSheet(id: string, table: SortScene): ProjectSort {
+  function freshTable(id: string, table: SortScene): ProjectSort {
     const seed: ProjectSort = { id, startedAt: new Date().toISOString(), slips: [], strokes: [] }
-    const next = syncSortProjects(seed, $plannerStore.projects, table.measure)
-    if (next.slips.length === 1) {
-      const block = layoutSheet(next.slips, table.measure).blocks[0]
-      next.slips = [{ ...next.slips[0], outline: standardOutline(block) }]
-    }
-    return next
+    return syncSortProjects(seed, $plannerStore.projects, table.measure)
   }
   function startOver() {
     const t = scene
     if (!t?.sort || t.sort.savedAt) return
-    finishLine()
-    clearGesture()
+    dropDrag()
     const old = t.sort
     checkpoint(old)
-    write(freshSheet(old.id, t), old)
+    write(freshTable(old.id, t), old)
     message = ''
   }
   function write(next: ProjectSort, prev?: ProjectSort) {
     lastWritten = next
     plannerStore.putProjectSort(next, prev)
-    // The next coalesced pointer sample may arrive before Svelte flushes.
     if (
       scene &&
       selectedId === next.id &&
       getProjectSortLayouts($plannerStore).find((s) => s.id === next.id) === next
-    ) {
+    )
       scene.update(next)
-      segmentCache = scene.cutting ? sheetSegments(next, scene.sheet) : []
-    }
   }
   function checkpoint(record: ProjectSort) {
     before = [...before.slice(-39), record]
@@ -151,11 +108,9 @@
   function stepHistory(redo: boolean) {
     const table = scene
     if (!table?.sort || table.sort.savedAt) return
-    if (table.line.length) {
-      const alreadyCheckpointed = !!contactStart && before.at(-1) === contactStart
-      clearGesture()
-      suspendUntilMove = true
-      if (!alreadyCheckpointed || redo) return
+    if (table.drag) {
+      dropDrag()
+      return
     }
     const stack = redo ? after : before,
       next = stack.at(-1)
@@ -167,9 +122,7 @@
       before = before.slice(0, -1)
       after = [...after, table.sort]
     }
-    clearGesture()
     write(next, table.sort)
-    suspendUntilMove = true
   }
   onMount(() => {
     let disposed = false
@@ -183,18 +136,11 @@
         scene.resize(canvas.clientWidth, canvas.clientHeight)
         observer.observe(canvas)
       })
-    const flush = () => {
-      finishLine()
-      clearGesture()
-    }
-    window.addEventListener('pagehide', flush)
-    window.addEventListener('blur', flush)
+    window.addEventListener('blur', dropDrag)
     return () => {
       disposed = true
-      finishLine()
       observer.disconnect()
-      window.removeEventListener('pagehide', flush)
-      window.removeEventListener('blur', flush)
+      window.removeEventListener('blur', dropDrag)
       scene?.destroy()
     }
   })
@@ -205,135 +151,11 @@
       ((event.clientY - b.top) * canvas.clientHeight) / b.height,
     ]
   }
-  function endCut(next: ProjectSort, old: ProjectSort) {
-    const start = contactStart ?? gesture ?? old
-    if (before.at(-1) !== start) checkpoint(start)
-    gesture = undefined
-    drawing = false
-    if (scene) scene.line = []
-    contactEdges = []
-    write(next, old)
-  }
-  function finishLine() {
-    const table = scene
-    if (!table || !gesture) return
-    const points = table.line
-    if (table.sort === gesture && points.length >= 2) {
-      endCut(detachWithStroke(table.sort, table.sheet, points, createId('cut')), table.sort)
-    } else {
-      table.line = []
-      gesture = undefined
-      drawing = false
-      contactEdges = []
-    }
-    table.render()
-  }
-  function follow(p: Point) {
-    const t = scene
-    if (!t?.sort || !t.cutting || t.sort.savedAt) return
-    const prev = priorPointer
-    priorPointer = p
-    const d = prev ? distance(p, prev) : 0
-    const cursor = t.cursor ?? { p, angle: -2.45, travel: 0 }
-    if (prev && d > 1) {
-      const angle = Math.atan2(p[1] - prev[1], p[0] - prev[0])
-      const diff = Math.atan2(Math.sin(angle - cursor.angle), Math.cos(angle - cursor.angle))
-      cursor.angle += diff * Math.min(0.72, d / 16)
-      cursor.travel += Math.min(d, 32)
-    }
-    cursor.p = p
-    t.cursor = cursor
-    t.render()
-    const paper = t.toPaper(p)
-    if (suspendUntilMove) {
-      suspendUntilMove = false
-      return
-    }
-    const ink = t.onPaper(paper)
-    if (!gesture) {
-      if (!ink) {
-        contactStart = undefined
-        return
-      }
-      contactStart ??= t.sort
-      gesture = t.sort
-      drawing = true
-      const entry =
-        prev && !t.onPaper(t.toPaper(prev)) ? meetEdge(t.toPaper(prev), paper, segmentCache) : null
-      t.line = [entry ?? paper]
-      contactEdges = []
-      atEdge = !!entry
-      if (!entry || distance(entry, paper) < 1.2) return
-    }
-    const last = t.line.at(-1)
-    if (!last || distance(last, paper) < 1.2) return
-    const near =
-      meetEdge(last, paper, segmentCache, ink ? 2.5 : 0) ?? meetEdge(last, paper, contactEdges.slice(0, -5))
-    const point = near ?? paper
-    if (!ink && !near) {
-      finishLine()
-      contactStart = undefined
-      return
-    }
-    if (distance(last, point) > 0.1) {
-      // Collapse nearly straight samples at sub-pixel tolerance, preserving
-      // hand movement without accumulating thousands of redundant vertices.
-      const prior = t.line.at(-2)
-      const bend = prior
-        ? Math.abs(
-            (last[0] - prior[0]) * (point[1] - prior[1]) - (last[1] - prior[1]) * (point[0] - prior[0]),
-          ) / (distance(prior, point) || 1)
-        : 1
-      if (prior && bend < 0.18 && distance(prior, point) < 13) {
-        t.line.pop()
-        contactEdges.pop()
-      }
-      contactEdges.push({ a: t.line.at(-1)!, b: point })
-      t.line.push(point)
-    }
-    const reconnected = near && !atEdge
-    atEdge = !!near
-    if (reconnected && t.line.length > 2) {
-      const next = detachWithStroke(t.sort, t.sheet, t.line, createId('cut'))
-      if (next.slips.some((s, i) => s.outline && !t.sort.slips[i].outline)) {
-        endCut(next, t.sort)
-        if (!ink) contactStart = undefined
-        priorPointer = null
-        suspendUntilMove = true
-        return
-      }
-    }
-    if (!ink) {
-      finishLine()
-      contactStart = undefined
-    }
-  }
-  function move(event: PointerEvent) {
-    const t = scene
-    if (!t || !event.isPrimary || (contact !== null && contact !== event.pointerId)) return
-    const p = local(event)
-    if (t.drag) {
-      t.drag.cursor = p
-      t.render()
-      return
-    }
-    if (event.pointerType !== 'mouse' && contact === null) return
-    const samples = event.getCoalescedEvents?.()
-    if (samples?.length) for (const sample of samples) follow(local(sample))
-    else follow(p)
-  }
   function down(event: PointerEvent) {
     const t = scene
-    if (!t?.sort || !event.isPrimary || event.button !== 0 || t.sort.savedAt) return
+    if (!t?.sort || !event.isPrimary || event.button !== 0 || t.sort.savedAt || contact !== null) return
     canvas.focus({ preventScroll: true })
     const p = local(event)
-    if (t.cutting) {
-      if (event.pointerType === 'mouse') return
-      contact = event.pointerId
-      canvas.setPointerCapture(contact)
-      follow(p)
-      return
-    }
     const slip = t.hit(p)
     if (!slip) return
     contact = event.pointerId
@@ -345,9 +167,20 @@
       id: slip.id,
       origin: p,
       cursor: p,
-      fromPile: !slip.position,
-      offset: slip.position ? [(pose.x - p[0]) / pose.scale, (pose.y - p[1]) / pose.scale] : [0, 0],
+      offset: [(pose.x - p[0]) / pose.scale, (pose.y - p[1]) / pose.scale],
+      start: performance.now(),
     }
+    t.render()
+  }
+  function move(event: PointerEvent) {
+    const t = scene
+    if (!t?.sort) return
+    if (!t.drag) {
+      over = !t.sort.savedAt && event.pointerType === 'mouse' && !!t.hit(local(event))
+      return
+    }
+    if (contact !== event.pointerId) return
+    t.drag.cursor = local(event)
     t.render()
   }
   function place(s: ProjectSortSlip, x: number, y: number) {
@@ -365,30 +198,24 @@
     )
   }
   function up(event: PointerEvent) {
-    if (contact !== event.pointerId || !scene) return
-    if (scene.drag) {
-      scene.drag.cursor = local(event)
-      const slip = scene.sort.slips.find((s) => s.id === scene!.drag!.id)!
-      const pose = scene.position(slip),
-        moved = distance(scene.drag.origin, local(event))
-      scene.drag = null
-      if (moved > 3) place(slip, pose.x / scene.w, pose.y / scene.h)
-    } else finishLine()
+    const t = scene
+    if (contact !== event.pointerId || !t?.drag) return
+    t.drag.cursor = local(event)
+    const slip = t.sort.slips.find((s) => s.id === t.drag!.id)
+    const moved = distance(t.drag.origin, t.drag.cursor)
+    // Settle at the resting size, keeping the grabbed point under the pointer.
+    const { offset, cursor } = t.drag
+    t.drag = null
     contact = null
-    contactStart = undefined
-    priorPointer = null
-    scene.cursor = null
-    scene.render()
-  }
-  function leave() {
-    if (contact !== null) return
-    finishLine()
-    contactStart = undefined
-    priorPointer = null
-    if (scene) {
-      scene.cursor = null
-      scene.render()
+    if (slip) {
+      const resting = t.position(slip).scale
+      if (moved > 3) place(slip, (cursor[0] + offset[0] * resting) / t.w, (cursor[1] + offset[1] * resting) / t.h)
+      else if ((slip.position?.z ?? -1) < Math.max(0, ...t.sort.slips.map((s) => s.position?.z ?? 0))) {
+        const pose = t.position(slip)
+        place(slip, pose.x / t.w, pose.y / t.h)
+      }
     }
+    t.render()
   }
   export function handleKey(event: KeyboardEvent) {
     const t = scene
@@ -399,30 +226,24 @@
       return true
     }
     if (event.target !== canvas || event.metaKey || event.ctrlKey || event.altKey) return false
-    if (event.code === 'Space' || event.key === 'Enter') {
+    if ((event.code === 'Space' || event.key === 'Enter') && t.sort.slips.length) {
       event.preventDefault()
-      if (t.cutting) {
-        finishLine()
-        checkpoint(t.sort)
-        write(keyboardCut(t.sort, t.sheet), t.sort)
-      } else if (t.sort.slips.length) {
-        const i = t.sort.slips.findIndex((s) => s.id === t.selected)
-        const slip = t.sort.slips[(i + 1) % t.sort.slips.length]
-        t.selected = slip.id
-        selectedTitle = slip.title
-        t.render()
-      }
+      const i = t.sort.slips.findIndex((s) => s.id === t.selected)
+      const slip = t.sort.slips[(i + 1) % t.sort.slips.length]
+      t.selected = slip.id
+      selectedTitle = slip.title
+      t.render()
       return true
     }
-    if (event.key.startsWith('Arrow') && !t.cutting && t.sort.slips.length) {
+    if (event.key.startsWith('Arrow') && t.sort.slips.length) {
       event.preventDefault()
       const s = t.sort.slips.find((s) => s.id === t.selected) ?? t.sort.slips[0],
-        pos = s.position ?? { x: 0.5, y: 0.5 }
+        pose = t.position(s)
       const step = event.shiftKey ? 0.08 : 0.025
       place(
         s,
-        pos.x + ({ ArrowLeft: -step, ArrowRight: step }[event.key] ?? 0),
-        pos.y + ({ ArrowUp: -step, ArrowDown: step }[event.key] ?? 0),
+        pose.x / t.w + ({ ArrowLeft: -step, ArrowRight: step }[event.key] ?? 0),
+        pose.y / t.h + ({ ArrowUp: -step, ArrowDown: step }[event.key] ?? 0),
       )
       t.selected = s.id
       selectedTitle = s.title
@@ -431,7 +252,7 @@
     return false
   }
   function save() {
-    if (!scene?.sort || scene.cutting || scene.sort.savedAt || !scene.sort.slips.length) return
+    if (!scene?.sort || scene.drag || scene.sort.savedAt || !scene.sort.slips.length) return
     const current = scene.sort
     write({ ...current, savedAt: new Date().toISOString(), preview: scene.capture(), strokes: [] }, current)
     before = []
@@ -491,10 +312,7 @@
           type="button"
           class="ghost"
           aria-expanded={library}
-          on:click={() => {
-            finishLine()
-            library = !library
-          }}
+          on:click={() => (library = !library)}
         >
           Saved sorts
         </button>{/if}
@@ -516,7 +334,7 @@
   <div class="sort-content" hidden={library}>
     <div class="caption">
       <div>
-        <h3>{current?.savedAt ? 'Saved tabletop' : pending ? 'Cut the paper' : 'Arrange the slips'}</h3>
+        <h3>{current?.savedAt ? 'Saved tabletop' : 'Arrange the slips'}</h3>
         {#if current}<time datetime={current.startedAt}>{date(current.startedAt)}</time>{/if}
       </div>
       {#if current?.savedAt}
@@ -531,19 +349,19 @@
         </div>
       {:else}
         <div class="tools">
-          <button type="button" class="ghost" disabled={!started && !drawing} on:click={startOver}>
+          <button type="button" class="ghost" disabled={!started} on:click={startOver}>
             Start over
           </button><button
             type="button"
             class="ghost"
-            disabled={!before.length && !drawing}
+            disabled={!before.length}
             on:click={() => stepHistory(false)}
           >
             Undo
           </button><button
             type="button"
             class="primary"
-            disabled={!current?.slips.length || !!pending}
+            disabled={!current?.slips.length}
             on:click={save}
           >
             Save
@@ -551,28 +369,21 @@
         </div>
       {/if}
     </div>
-    <div class="mat" class:cutting={!!pending} class:readonly={!!current?.savedAt}>
+    <div class="mat">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <canvas
         bind:this={canvas}
         tabindex="0"
+        class:over
+        class:held={contact !== null}
         aria-label="Project sort tabletop"
         aria-describedby="sort-help"
+        aria-busy={!scene}
         on:pointerdown={down}
         on:pointermove={move}
         on:pointerup={up}
-        on:pointerleave={leave}
-        on:pointercancel={() => {
-          finishLine()
-          clearGesture()
-        }}
-        on:wheel|nonpassive={(e) => {
-          if (scene?.cutting) {
-            e.preventDefault()
-            finishLine()
-            scene.pan(e.deltaY)
-          }
-        }}
+        on:pointerleave={() => (over = false)}
+        on:pointercancel={dropDrag}
       ></canvas>
       {#if current && !current.slips.length}<span class="empty">
           Add an open project to start sorting.
@@ -580,23 +391,14 @@
     </div>
     <footer>
       <p id="sort-help">
-        {current?.savedAt
-          ? 'Saved ' + date(current.savedAt)
-          : pending
-            ? 'Trace around a title with the scissors. On touchscreens, drag to cut.'
-            : 'Drag slips from the pile and arrange them on the table.'}
+        {current?.savedAt ? 'Saved ' + date(current.savedAt) : 'Drag slips to arrange them.'}
       </p>
-      {#if current && !current.savedAt}<span class="count">
-          {pending
-            ? `${current.slips.length - pending} / ${current.slips.length} cut`
-            : `${current.slips.filter((s) => s.position).length} / ${current.slips.length} placed`}
-        </span>{/if}
     </footer>
     <span role="status">{message}</span>
     <span class="sr-only" aria-live="polite">{selectedTitle}</span>
     <ul class="sr-only" aria-label="Project slips">
       {#each current?.slips ?? [] as s (s.id)}<li>
-          {s.title} · {s.position ? 'placed' : s.outline ? 'in pile' : 'on sheet'}
+          {s.title}
         </li>{/each}
     </ul>
   </div>
@@ -632,8 +434,7 @@
     margin: 0;
   }
   .sort-header .tools,
-  .caption .tools,
-  .count {
+  .caption .tools {
     margin-left: auto;
   }
   .sort-page button {
@@ -658,10 +459,6 @@
     color: var(--muted);
     font-size: 13px;
   }
-  .count {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
   .mat {
     position: relative;
     border-radius: 10px;
@@ -675,14 +472,13 @@
     width: 100%;
     height: clamp(310px, 64dvh, 790px);
     touch-action: none;
-    cursor: grab;
     outline-offset: -3px;
   }
-  .cutting canvas {
-    cursor: none;
+  canvas.over {
+    cursor: grab;
   }
-  .readonly canvas {
-    cursor: default;
+  canvas.held {
+    cursor: grabbing;
   }
   .empty {
     position: absolute;
