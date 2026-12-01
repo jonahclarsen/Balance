@@ -103,3 +103,38 @@ test('moving up from a child to its pinned parent in the list overlay shows the 
   await expect(page.locator(inner)).not.toHaveAttribute('style', /--tree-sticky-clip:/)
   await expect.poll(() => hiddenBehindParents(page, inner)).toBeLessThanOrEqual(0)
 })
+
+// How far the caret in the focused template row sits outside the visible part
+// of the page: behind the sticky rail or pinned parents, or below the bottom.
+async function caretHidden(page: Page) {
+  return page.evaluate(() => {
+    const editor = document.activeElement as HTMLElement
+    const range = document.getSelection()?.getRangeAt(0)
+    const caret = range?.getBoundingClientRect()
+    const rect = caret && caret.height > 0 ? caret : editor.getBoundingClientRect()
+    let top = editor.closest('.workspace')?.querySelector('.list-template-rail')?.getBoundingClientRect().bottom ?? 0
+    for (let shell = editor.closest('.template-item')?.parentElement?.closest('.template-item'); shell; shell = shell.parentElement?.closest('.template-item')) {
+      const parent = shell.firstElementChild as HTMLElement | null
+      if (!parent?.classList.contains('sticky-parent')) continue
+      const rect = parent.getBoundingClientRect()
+      const clip = parseFloat(parent.style.getPropertyValue('--tree-sticky-clip')) || 0
+      top = Math.max(top, rect.bottom - clip * rect.height / parent.offsetHeight)
+    }
+    return Math.round(Math.max(top - rect.top, rect.bottom - window.innerHeight, 0))
+  })
+}
+
+test('moving between list template rows by keyboard keeps the caret clear of the rail and pinned parents', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop keyboard navigation')
+  test.setTimeout(60_000)
+  await seed(page)
+  await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('button', { name: 'Lists', exact: true }).click()
+  await page.locator('[data-list-template-text-input]').filter({ hasText: /^Before 1$/ }).click()
+  const rows = await page.locator('[data-list-template-text-input]').count()
+  for (const key of ['Meta+ArrowDown', 'Meta+ArrowUp']) {
+    for (let step = 0; step < rows - 1; step += 1) {
+      await page.keyboard.press(key)
+      expect(await caretHidden(page), `${key} step ${step}`).toBe(0)
+    }
+  }
+})

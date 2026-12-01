@@ -62,6 +62,14 @@ export function pinnedParentsLine(element: Element): number | null {
   return edge + (parseFloat(getComputedStyle(outermost).top) + heights) * scale
 }
 
+// The bottom of the Days/Lists template rail while it is pinned over the top
+// of the scroll area, or null when it isn't covering anything.
+function stickyRailBottom(element: Element, viewportTop: number): number | null {
+  const rail = element.closest('.workspace')?.querySelector<HTMLElement>('.list-template-rail')
+  const rect = rail?.getBoundingClientRect()
+  return rect && rect.top <= viewportTop + 1 && rect.bottom > viewportTop ? rect.bottom : null
+}
+
 // Nudges a just-revealed element out from behind the parents pinned above it.
 export function keepBelowPinnedParents(element: HTMLElement, gap = 8) {
   const line = pinnedParentsLine(element)
@@ -99,13 +107,7 @@ export function scrollMovedItemsIntoView(kind: ItemRowKind, itemIds: Id[], direc
   const viewport = scrollContainer?.getBoundingClientRect()
   let viewportTop = viewport?.top ?? 0
   const viewportBottom = viewport?.bottom ?? window.innerHeight
-  const stickyRail = kind === 'list-template'
-    ? rows[firstIndex].closest('.workspace')?.querySelector<HTMLElement>('.list-template-rail')
-    : null
-  const stickyRailRect = stickyRail?.getBoundingClientRect()
-  if (stickyRailRect && stickyRailRect.top <= viewportTop && stickyRailRect.bottom > viewportTop) {
-    viewportTop = stickyRailRect.bottom
-  }
+  if (kind === 'list-template') viewportTop = Math.max(viewportTop, stickyRailBottom(rows[firstIndex], viewportTop) ?? viewportTop)
   viewportTop = Math.max(viewportTop, pinnedParentsBottom(visibleStart) ?? viewportTop)
   const requiredTop = visibleStart.getBoundingClientRect().top
   const requiredBottom = visibleEnd.getBoundingClientRect().bottom
@@ -131,7 +133,8 @@ export function revealCaret(editor: HTMLElement, margin = 24) {
   const rect = caret && caret.height > 0 ? caret : editor.getBoundingClientRect()
   const scrollContainer = scrollContainerFor(editor)
   const viewport = scrollContainer?.getBoundingClientRect()
-  const viewportTop = Math.max(viewport?.top ?? 0, pinnedParentsBottom(editor) ?? 0) + margin
+  const scrollTop = viewport?.top ?? 0
+  const viewportTop = Math.max(scrollTop, stickyRailBottom(editor, scrollTop) ?? 0, pinnedParentsLine(editor) ?? 0) + margin
   const viewportBottom = (viewport?.bottom ?? window.innerHeight) - margin
   const delta = rect.bottom > viewportBottom ? rect.bottom - viewportBottom
     : rect.top < viewportTop ? rect.top - viewportTop : 0

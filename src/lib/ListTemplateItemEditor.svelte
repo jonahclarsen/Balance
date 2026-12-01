@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { htmlToPlainText, linkifyItemText, listItemAppearanceChance, listItemPrimaryShare, listItemVariants, MIN_LIST_ITEM_PROBABILITY, type ItemLink, listItemWordCount } from './planner'
-  import { scrollMovedItemsIntoView } from './itemScroll'
+  import { revealCaret, scrollMovedItemsIntoView } from './itemScroll'
   import { formatDuration } from './listTiming'
   import ProbabilitySlider from './ProbabilitySlider.svelte'
   import RichTextEditor from './RichTextEditor.svelte'
@@ -392,18 +392,21 @@
     if (input) focusTextInputAtOffset(input, offset)
   }
 
+  // Focus without the browser's edge-hugging scroll, then reveal the caret
+  // clear of the sticky rail and pinned parents.
   function focusTextInput(input: HTMLDivElement, position: 'start' | 'end' = 'end') {
-    input.focus()
+    input.focus({ preventScroll: true })
     const range = document.createRange()
     range.selectNodeContents(input)
     range.collapse(position === 'start')
     const selection = document.getSelection()
     selection?.removeAllRanges()
     selection?.addRange(range)
+    revealCaret(input)
   }
 
   function focusTextInputAtOffset(input: HTMLDivElement, offset: number) {
-    input.focus()
+    input.focus({ preventScroll: true })
     const walker = document.createTreeWalker(input, NodeFilter.SHOW_TEXT)
     let remaining = offset
     let targetNode: Node = input
@@ -432,6 +435,7 @@
     const selection = document.getSelection()
     selection?.removeAllRanges()
     selection?.addRange(range)
+    revealCaret(input)
   }
 </script>
 
