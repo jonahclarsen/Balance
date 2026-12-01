@@ -1,7 +1,7 @@
 import { getProjectSortLayouts } from './legacyProjectSort'
 import type { ProjectSort } from './projectSort'
 import { navigationURL } from './navigationLinks'
-import { projectHistoryNoteDay, projectHistoryNoteId, projectHistoryPeriods, PROJECT_BACKSTORY_NOTE_ID } from './projects'
+import { projectHistoryNoteId } from './projects'
 import { entityPatch, jsonEqual, type EntityPatch } from './entityPatch'
 import { parseBrowserState, serializeBrowserState } from './browserState'
 import { generatedItemMarkers, preservedPlanItems, reconcileUneditedPlanItems } from './planGeneration'
@@ -2311,12 +2311,7 @@ function createPlannerStore() {
       commitEntities('add_sort_to_project_history', { sortId }, (state) => {
         const sort = getProjectSortLayouts(state).find(s => s.id === sortId)
         if (!sort?.savedAt) return state
-        const notedDays = state.projectHistoryNotes.flatMap(note => {
-          const day = projectHistoryNoteDay(note.id)
-          return day && note.items.some(item => item.text.trim() || item.kind !== 'paragraph' || item.children.length) ? [day] : []
-        })
-        const latest = projectHistoryPeriods(state.projects, notedDays)[0]
-        const noteId = latest ? projectHistoryNoteId(latest.day) : PROJECT_BACKSTORY_NOTE_ID
+        const noteId = projectHistoryNoteId(todayISO())
         const existing = state.projectHistoryNotes.find(note => note.id === noteId)
         const url = navigationURL('project-sort', sortId)
         const timestamp = nowISO()
