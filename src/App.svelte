@@ -5551,6 +5551,7 @@ return rows`
     selectedItemContext = activeItemContextKey()
     releaseTextEditingFocus()
 
+    if (event.shiftKey && extendSelectionTo(itemId)) return
     if (event.shiftKey && selectionAnchorId) {
       selectItemRange(selectionAnchorId, itemId, event.metaKey || event.ctrlKey)
       return
@@ -5610,6 +5611,23 @@ return rows`
     selectedItemContext = activeItemContextKey()
     selectionFocusId = toId
     releaseTextEditingFocus()
+  }
+
+  // Shift-click with items already selected adds every item between the
+  // nearest selected item and the clicked one, keeping the rest selected.
+  function extendSelectionTo(itemId: Id) {
+    if (selectedItemIds.length === 0 || selectedItemContext !== activeItemContextKey()) return false
+    const itemIds = flattenItemIds(activeItemTree())
+    const targetIndex = itemIds.indexOf(itemId)
+    const selectedIndexes = selectedItemIds.map((id) => itemIds.indexOf(id)).filter((index) => index !== -1)
+    if (targetIndex === -1 || selectedIndexes.length === 0) return false
+    const nearestIndex = selectedIndexes.reduce((nearest, index) =>
+      Math.abs(index - targetIndex) < Math.abs(nearest - targetIndex) ? index : nearest)
+    const [start, end] = nearestIndex < targetIndex ? [nearestIndex, targetIndex] : [targetIndex, nearestIndex]
+    selectedItemIds = [...new Set([...selectedItemIds, ...itemIds.slice(start, end + 1)])]
+    selectionFocusId = itemId
+    releaseTextEditingFocus()
+    return true
   }
 
   function extendItemSelection(itemId: Id) {
@@ -5696,6 +5714,12 @@ return rows`
     const itemId = row ? rowItemId(row) : null
 
     if (event.shiftKey && input && itemId) {
+      if (extendSelectionTo(itemId)) {
+        event.preventDefault()
+        event.stopPropagation()
+        itemTextDragOrigin = null
+        return
+      }
       const focusedItemId = activeFocusedItemId()
 
       if (focusedItemId && focusedItemId !== itemId) {

@@ -3433,6 +3433,22 @@ test('holding command-shift keeps extending whole-item selection in either direc
   await expect(page.locator('[data-plan-item-id].selected, [data-list-template-item-id].selected')).toHaveCount(4)
 })
 
+test('shift-clicking a task extends an existing whole-item selection to it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Shift-click selection is a desktop interaction')
+  const texts = ['First', 'Second', 'Third', 'Fourth', 'Fifth']
+  await seedPlanItems(page, texts)
+  const selectedRows = page.locator('[data-plan-item-id].selected')
+
+  await focusInputByValue(page, texts[2])
+  await setCaretOffsetInFocusedEditor(page, 0)
+  await page.keyboard.press('Shift+ArrowUp')
+  await expect(selectedRows).toHaveCount(2)
+
+  await page.locator('[data-rich-text-input]').filter({ hasText: texts[4] }).click({ modifiers: ['Shift'] })
+  await expect(selectedRows).toHaveCount(4)
+  await expect(page.locator('[data-plan-item-id].selected [data-rich-text-input]')).toHaveText(texts.slice(1))
+})
+
 test('shift vertical arrows scroll the moving end of a whole-item selection into view', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Whole-item keyboard range selection is a desktop interaction')
   const texts = Array.from({ length: 30 }, (_, index) => `Task ${index + 1}`)
