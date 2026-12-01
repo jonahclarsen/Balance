@@ -7,9 +7,12 @@
   import { navigationURL } from './navigationLinks'
   import { FONT, distance, syncSortProjects, type Point, type ProjectSort, type ProjectSortSlip } from './projectSort'
   import { SortScene, clamp } from './projectSortScene'
+  import ImaxButton from './ImaxButton.svelte'
 
   export let linkedId = ''
   export let onBack: () => void
+  export let maximized = false
+  export let onToggleImax: (event: MouseEvent) => void
   let canvas: HTMLCanvasElement
   let scene: SortScene | undefined
   let selectedId = ''
@@ -48,6 +51,7 @@
   }
   function dropDrag() {
     contact = null
+    swallowNextClick = false
     if (scene?.drag) {
       scene.drag = null
       scene.render()
@@ -124,26 +128,76 @@
     }
     write(next, table.sort)
   }
+  // The table is the whole workspace: a transparent canvas laid over it that
+  // takes the pointer only where a slip is, so the controls beneath still work.
+  function fitTable() {
+    const ws = canvas?.closest<HTMLElement>('.workspace')
+    if (!ws) return
+    const r = ws.getBoundingClientRect()
+    const top = Math.max(0, r.top + ws.clientTop),
+      bottom = Math.min(window.innerHeight, r.bottom)
+    Object.assign(canvas.style, {
+      left: `${r.left + ws.clientLeft}px`,
+      top: `${top}px`,
+      width: `${ws.clientWidth}px`,
+      height: `${Math.max(1, bottom - top)}px`,
+    })
+    scene?.resize(ws.clientWidth, Math.max(1, bottom - top))
+  }
   onMount(() => {
     let disposed = false
-    const observer = new ResizeObserver(() => scene?.resize(canvas.clientWidth, canvas.clientHeight))
+    const ws = canvas.closest<HTMLElement>('.workspace')
+    const observer = new ResizeObserver(fitTable)
+    fitTable()
     void document.fonts
       .load(FONT)
       .catch(() => {})
       .then(() => {
         if (disposed) return
         scene = new SortScene(canvas)
-        scene.resize(canvas.clientWidth, canvas.clientHeight)
-        observer.observe(canvas)
+        fitTable()
+        if (ws) observer.observe(ws)
       })
-    window.addEventListener('blur', dropDrag)
+    const listeners: [string, (e: never) => void, boolean][] = [
+      ['pointerdown', down, true],
+      ['pointermove', move, true],
+      ['pointerup', up, true],
+      ['pointercancel', dropDrag, true],
+      ['click', swallowClick, true],
+      ['resize', fitTable, false],
+      ['blur', dropDrag, false],
+    ]
+    for (const [type, fn, capture] of listeners) window.addEventListener(type, fn as EventListener, capture)
     return () => {
       disposed = true
       observer.disconnect()
-      window.removeEventListener('blur', dropDrag)
+      for (const [type, fn, capture] of listeners) window.removeEventListener(type, fn as EventListener, capture)
+      document.documentElement.classList.remove('sort-slip-over', 'sort-slip-held')
       scene?.destroy()
     }
   })
+  $: if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('sort-slip-over', over && contact === null)
+    document.documentElement.classList.toggle('sort-slip-held', contact !== null)
+  }
+  // Pointer events reach the slips only inside the workspace, never through
+  // the sidebar, a dialog or a menu laid over it.
+  function onTable(event: PointerEvent) {
+    const target = event.target as Element | null
+    return (
+      !library &&
+      !!target?.closest('.workspace') &&
+      !target.closest('[role="dialog"], [role="menu"]') &&
+      !document.querySelector('[role="dialog"]')
+    )
+  }
+  let swallowNextClick = false
+  function swallowClick(event: MouseEvent) {
+    if (!swallowNextClick) return
+    swallowNextClick = false
+    event.preventDefault()
+    event.stopPropagation()
+  }
   function local(event: PointerEvent): Point {
     const b = canvas.getBoundingClientRect()
     return [
@@ -154,12 +208,15 @@
   function down(event: PointerEvent) {
     const t = scene
     if (!t?.sort || !event.isPrimary || event.button !== 0 || t.sort.savedAt || contact !== null) return
-    canvas.focus({ preventScroll: true })
+    if (!onTable(event)) return
     const p = local(event)
     const slip = t.hit(p)
     if (!slip) return
+    event.preventDefault()
+    event.stopPropagation()
+    swallowNextClick = true
+    canvas.focus({ preventScroll: true })
     contact = event.pointerId
-    canvas.setPointerCapture(contact)
     t.selected = slip.id
     selectedTitle = slip.title
     const pose = t.position(slip)
@@ -176,10 +233,11 @@
     const t = scene
     if (!t?.sort) return
     if (!t.drag) {
-      over = !t.sort.savedAt && event.pointerType === 'mouse' && !!t.hit(local(event))
+      over = !t.sort.savedAt && event.pointerType === 'mouse' && onTable(event) && !!t.hit(local(event))
       return
     }
     if (contact !== event.pointerId) return
+    event.preventDefault()
     t.drag.cursor = local(event)
     t.render()
   }
@@ -289,6 +347,16 @@
     })
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<canvas
+  bind:this={canvas}
+  class="table"
+  tabindex="0"
+  hidden={library}
+  aria-label="Project sort tabletop"
+  aria-describedby="sort-help"
+  aria-busy={!scene}
+></canvas>
 <section
   class="sort-page"
   aria-label="Project sort"
@@ -308,6 +376,7 @@
     </button>
     <h2>Project sort</h2>
     <div class="tools">
+      <ImaxButton active={maximized} onToggle={onToggleImax} />
       {#if saved.length}<button
           type="button"
           class="ghost"
@@ -335,7 +404,7 @@
     <div class="caption">
       <div>
         <h3>{current?.savedAt ? 'Saved tabletop' : 'Arrange the slips'}</h3>
-        {#if current}<time datetime={current.startedAt}>{date(current.startedAt)}</time>{/if}
+        {#if current}<time datetime={current.savedAt ?? current.startedAt}>{date(current.savedAt ?? current.startedAt)}</time>{/if}
       </div>
       {#if current?.savedAt}
         <div class="tools">
@@ -369,31 +438,8 @@
         </div>
       {/if}
     </div>
-    <div class="mat">
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <canvas
-        bind:this={canvas}
-        tabindex="0"
-        class:over
-        class:held={contact !== null}
-        aria-label="Project sort tabletop"
-        aria-describedby="sort-help"
-        aria-busy={!scene}
-        on:pointerdown={down}
-        on:pointermove={move}
-        on:pointerup={up}
-        on:pointerleave={() => (over = false)}
-        on:pointercancel={dropDrag}
-      ></canvas>
-      {#if current && !current.slips.length}<span class="empty">
-          Add an open project to start sorting.
-        </span>{/if}
-    </div>
-    <footer>
-      <p id="sort-help">
-        {current?.savedAt ? 'Saved ' + date(current.savedAt) : 'Drag slips to arrange them.'}
-      </p>
-    </footer>
+    {#if current && !current.slips.length}<p class="empty">Add an open project to start sorting.</p>{/if}
+    <p id="sort-help" class="sr-only">Drag slips to arrange them.</p>
     <span role="status">{message}</span>
     <span class="sr-only" aria-live="polite">{selectedTitle}</span>
     <ul class="sr-only" aria-label="Project slips">
@@ -418,8 +464,7 @@
   }
   .sort-header,
   .caption,
-  .tools,
-  footer {
+  .tools {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -429,8 +474,7 @@
     margin-bottom: 16px;
   }
   .sort-header h2,
-  .caption h3,
-  footer p {
+  .caption h3 {
     margin: 0;
   }
   .sort-header .tools,
@@ -454,42 +498,33 @@
     font-weight: 600;
   }
   time,
-  footer,
   .sort-page [role='status'] {
     color: var(--muted);
     font-size: 13px;
   }
-  .mat {
-    position: relative;
-    border-radius: 10px;
-    overflow: hidden;
-    background: #40574e;
-    box-shadow: inset 0 0 0 1px #263b32;
-    isolation: isolate;
-  }
-  canvas {
+  .table {
+    position: fixed;
+    z-index: 4;
     display: block;
-    width: 100%;
-    height: clamp(310px, 64dvh, 790px);
+    pointer-events: none;
     touch-action: none;
+    outline: none;
+  }
+  .table:focus-visible {
+    outline: 2px solid var(--accent);
     outline-offset: -3px;
   }
-  canvas.over {
-    cursor: grab;
+  :global(html.sort-slip-over),
+  :global(html.sort-slip-over *) {
+    cursor: grab !important;
   }
-  canvas.held {
-    cursor: grabbing;
+  :global(html.sort-slip-held),
+  :global(html.sort-slip-held *) {
+    cursor: grabbing !important;
+    user-select: none;
   }
   .empty {
-    position: absolute;
-    inset: 45% 0 auto;
-    text-align: center;
-    color: #f8f0dc;
-    pointer-events: none;
-  }
-  footer {
-    align-items: baseline;
-    margin-top: 8px;
+    color: var(--muted);
   }
   .library {
     display: grid;
@@ -530,9 +565,6 @@
     }
     .caption {
       align-items: end;
-    }
-    canvas {
-      height: clamp(280px, 57dvh, 660px);
     }
   }
 </style>

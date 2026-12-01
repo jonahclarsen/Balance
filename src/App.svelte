@@ -3178,7 +3178,7 @@ return rows`
   }
 
   function viewSupportsImax(targetView: View) {
-    return targetView === 'today' || targetView === 'notes'
+    return targetView === 'today' || targetView === 'notes' || targetView === 'projectSort'
   }
 
   function switchViewFromShortcut(nextView: View) {
@@ -8502,7 +8502,13 @@ return rows`
     {/if}
 
     {#if view === 'projectSort' && !$databaseLoadPending && !$databaseLoadError}
-      <ProjectSortPage bind:this={sortPage} linkedId={sortLinkId} onBack={openProjects} />
+      <ProjectSortPage
+        bind:this={sortPage}
+        linkedId={sortLinkId}
+        onBack={openProjects}
+        maximized={viewMaximized}
+        onToggleImax={(event) => toggleViewMaximized('projectSort', event)}
+      />
     {/if}
 
     {#if view === 'projects' || view === 'projectHistory'}

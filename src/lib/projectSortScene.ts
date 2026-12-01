@@ -93,12 +93,11 @@ export class SortScene {
   drag: Drag | null = null
   selected = ''
   private paper: CanvasPattern
-  private cloth: CanvasPattern
   private frame = 0
+  private scale = 0.5
   constructor(readonly canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext('2d', { alpha: false })!
+    this.ctx = canvas.getContext('2d')!
     this.paper = this.ctx.createPattern(surface([247, 240, 219], 8), 'repeat')!
-    this.cloth = this.ctx.createPattern(surface([61, 86, 78], 15), 'repeat')!
   }
   measure = (s: string) => {
     this.ctx.font = FONT
@@ -112,6 +111,7 @@ export class SortScene {
     this.dpr = clamp((window.devicePixelRatio || 1) * zoom, 1, 3)
     this.canvas.width = Math.round(w * this.dpr)
     this.canvas.height = Math.round(h * this.dpr)
+    this.fit()
     this.render()
   }
   update(sort: ProjectSort) {
@@ -140,13 +140,27 @@ export class SortScene {
       })
     }
     this.pieces = pieces
+    this.fit()
     this.render()
   }
-  private deskScale(s: ProjectSortSlip) {
-    const b = this.pieces.get(s.id)!.bounds
-    const count = Math.max(1, this.sort.slips.length)
-    const resting = clamp(Math.sqrt((this.w * this.h) / (count * 15600)), 0.27, 0.88)
-    return Math.min(resting, (this.w - 12) / (b.r - b.x), (this.h - 12) / (b.b - b.y))
+  // One size for every slip, small enough that all of them spread out fit
+  // on the table with room to spare.
+  private fit() {
+    if (!this.sort) return
+    let area = 0,
+      widest = 1,
+      tallest = 1
+    for (const { bounds: b } of this.pieces.values()) {
+      area += (b.r - b.x + 24) * (b.b - b.y + 24)
+      widest = Math.max(widest, b.r - b.x)
+      tallest = Math.max(tallest, b.b - b.y)
+    }
+    this.scale = Math.min(
+      0.72,
+      Math.sqrt((0.3 * this.w * this.h) / (area || 1)),
+      (this.w - 24) / widest,
+      (this.h - 24) / tallest,
+    )
   }
   private constrain(x: number, y: number, scale: number, b: Piece['bounds']): Point {
     return [
@@ -154,20 +168,19 @@ export class SortScene {
       clamp(y, 5 - b.y * scale, this.h - 5 - b.b * scale),
     ]
   }
-  // Slips nobody has moved yet lie loosely scattered across the table.
-  private scattered(s: ProjectSortSlip) {
-    const n = this.sort.slips.length,
-      i = this.sort.slips.indexOf(s),
-      h = hash(s.id)
-    const cols = clamp(Math.round(Math.sqrt((n * this.w) / this.h / 2.6)), 1, n),
-      rows = Math.ceil(n / cols)
-    const jx = ((h % 89) / 89 - 0.5) * 0.3,
-      jy = (((h >>> 8) % 83) / 83 - 0.5) * 0.3
-    return { x: ((i % cols) + 0.5 + jx) / cols, y: (Math.floor(i / cols) + 0.5 + jy) / rows }
+  // Slips nobody has moved yet wait in one loose pile at the left.
+  private piled(s: ProjectSortSlip): Point {
+    let widest = 0
+    for (const { bounds: b } of this.pieces.values()) widest = Math.max(widest, b.r - b.x)
+    const h = hash(s.id)
+    return [
+      Math.min(this.w / 2, 20 + (widest * this.scale) / 2) + ((h % 9) - 4),
+      this.h * 0.55 + (((h >>> 5) % 9) - 4),
+    ]
   }
   position(s: ProjectSortSlip, now = performance.now()): Pose {
     const piece = this.pieces.get(s.id)!,
-      resting = this.deskScale(s),
+      resting = this.scale,
       d = this.drag
     if (d?.id === s.id) {
       const t = ease(clamp((now - d.start) / LIFT_MS, 0, 1))
@@ -180,8 +193,11 @@ export class SortScene {
       )
       return { x, y, scale, angle: piece.angle * blend(1, 0.4, t) }
     }
-    const spot = s.position ?? this.scattered(s)
-    const [x, y] = this.constrain(spot.x * this.w, spot.y * this.h, resting, piece.bounds)
+    if (!s.position) {
+      const [x, y] = this.piled(s)
+      return { x, y, scale: resting, angle: ((hash(s.id) % 101) / 101 - 0.5) * 0.16 }
+    }
+    const [x, y] = this.constrain(s.position.x * this.w, s.position.y * this.h, resting, piece.bounds)
     return { x, y, scale: resting, angle: piece.angle }
   }
   ordered() {
@@ -234,20 +250,7 @@ export class SortScene {
     if (!this.sort) return
     const ctx = this.ctx
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
-    ctx.fillStyle = this.cloth
-    ctx.fillRect(0, 0, this.w, this.h)
-    const lighting = ctx.createRadialGradient(
-      this.w * 0.42,
-      0,
-      0,
-      this.w * 0.4,
-      this.h * 0.2,
-      Math.max(this.w, this.h) * 0.86,
-    )
-    lighting.addColorStop(0, 'rgba(210,226,198,.11)')
-    lighting.addColorStop(1, 'rgba(9,26,22,.26)')
-    ctx.fillStyle = lighting
-    ctx.fillRect(0, 0, this.w, this.h)
+    ctx.clearRect(0, 0, this.w, this.h)
     for (const s of this.ordered()) {
       if (this.drag?.id !== s.id) this.drawSlip(ctx, s, this.position(s, now), 0)
     }
@@ -268,6 +271,9 @@ export class SortScene {
     out.width = Math.min(400, Math.ceil(this.w))
     out.height = Math.max(1, Math.round((out.width * this.h) / this.w))
     const ctx = out.getContext('2d')!
+    // JPEG has no transparency: put the slips on the page's own paper colour.
+    ctx.fillStyle = getComputedStyle(this.canvas).getPropertyValue('--paper').trim() || '#f6f3ec'
+    ctx.fillRect(0, 0, out.width, out.height)
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(this.canvas, 0, 0, out.width, out.height)
     return out.toDataURL('image/jpeg', 0.76)

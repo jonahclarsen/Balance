@@ -11,23 +11,16 @@ async function openSort(page: Page) {
   await expect(page.getByLabel('Project sort tabletop')).toHaveAttribute('aria-busy', 'false')
 }
 
-// Scattered slips sit near the centres of a grid of cells; hover finds the
+// Unsorted slips wait in one pile at the left of the table; hover finds the
 // paper itself, so the drag grabs a real slip rather than empty table.
-async function findSlip(page: Page, index: number, count: number) {
-  const canvas = page.getByLabel('Project sort tabletop')
-  const box = (await canvas.boundingBox())!
-  const cols = Math.max(1, Math.min(count, Math.round(Math.sqrt((count * box.width) / box.height / 2.6))))
-  const rows = Math.ceil(count / cols)
-  const cx = box.x + (((index % cols) + 0.5) / cols) * box.width,
-    cy = box.y + ((Math.floor(index / cols) + 0.5) / rows) * box.height
-  for (let dy = 0; dy <= 0.16; dy += 0.04)
-    for (let dx = 0; dx <= 0.16; dx += 0.04)
-      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-        const p = { x: cx + sx * dx * (box.width / cols), y: cy + sy * dy * (box.height / rows) }
-        await page.mouse.move(p.x, p.y)
-        if (await canvas.evaluate((c) => c.classList.contains('over'))) return p
-      }
-  throw new Error('slip not found')
+async function findPile(page: Page) {
+  const box = (await page.getByLabel('Project sort tabletop').boundingBox())!
+  for (let x = box.x + 10; x < box.x + box.width / 2; x += 10) {
+    const p = { x, y: box.y + box.height * 0.55 }
+    await page.mouse.move(p.x, p.y)
+    if (await page.evaluate(() => document.documentElement.classList.contains('sort-slip-over'))) return p
+  }
+  throw new Error('pile not found')
 }
 
 async function topSlip(page: Page) {
@@ -52,10 +45,11 @@ test('slips arrive cut, drag one at a time, undo and start over restore the tabl
   const startOver = page.getByRole('button', { name: 'Start over' })
   await expect(startOver).toBeDisabled()
   const box = (await page.getByLabel('Project sort tabletop').boundingBox())!
-  const from = await findSlip(page, 1, 2)
+  const from = await findPile(page)
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.85, { steps: 10 })
+  await expect(page.locator('html')).toHaveClass(/sort-slip-held/)
   await page.mouse.up()
   await expect(startOver).toBeEnabled()
   await expect.poll(async () => (await topSlip(page))?.length).toBe(1)
@@ -69,6 +63,26 @@ test('slips arrive cut, drag one at a time, undo and start over restore the tabl
   await expect(startOver).toBeDisabled()
   await page.getByRole('region', { name: 'Project sort' }).getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(startOver).toBeEnabled()
+})
+
+test('IMAX widens the table to the whole window and a slip still drags', async ({ page }) => {
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await add(page, 'Synthetic studio')
+  await openSort(page)
+  const canvas = page.getByLabel('Project sort tabletop')
+  const narrow = (await canvas.boundingBox())!.width
+  await page.getByRole('button', { name: 'Enter IMAX mode' }).click()
+  await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(narrow + 100)
+  const from = await findPile(page)
+  const box = (await canvas.boundingBox())!
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await topSlip(page))?.[0]?.x).toBeGreaterThan(0.6)
+  await page.getByRole('button', { name: 'Exit IMAX mode' }).click()
+  await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(narrow + 2)
 })
 
 test('a new title joins the table, and history reopens a frozen snapshot', async ({ page }) => {
