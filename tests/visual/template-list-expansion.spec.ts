@@ -123,3 +123,12 @@ test('expansion controls sit inside the editor immediately after short and wrapp
   await checkbox.check()
   await expect(editor).toHaveText('Synthetic routine ' + 'more synthetic text '.repeat(20))
 })
+
+test('Days and Lists views do not scroll sideways', async ({ page }) => {
+  for (const view of ['Days', 'Lists']) {
+    await openView(page, view)
+    const workspace = page.locator('.workspace.list-template-workspace')
+    await expect(workspace).toBeVisible()
+    expect(await workspace.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+  }
+})

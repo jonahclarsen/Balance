@@ -5743,8 +5743,9 @@ time[data-balance-time]:not(.note-time) {
   z-index: 10;
   height: 56px;
   gap: 16px;
-  margin: 0 -28px 18px;
-  padding: 10px 28px;
+  /* Bleed only across the workspace's side padding; more makes it scroll sideways. */
+  margin: 0 -22px 18px;
+  padding: 10px 22px;
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
