@@ -58,7 +58,8 @@ test('active projects last whole days from 7 a.m., lead the list and sidebar, an
   await page.clock.fastForward('01:01:00')
   await expect(preview).toHaveCount(0)
   await expect(page.locator('.project-card.active')).toHaveCount(0)
-  await expect(names).toHaveText(['Synthetic first', 'Synthetic second'])
+  // Marking it active was its latest edit, so it still leads Open.
+  await expect(names).toHaveText(['Synthetic second', 'Synthetic first'])
 })
 
 test('completed and archived projects move to dated sections and support undo, restore and deletion', async ({ page }) => {
@@ -361,68 +362,31 @@ for (const destination of ['page', 'project'] as const) {
   })
 }
 
-test('project rows reorder by dragging, open on a tap, and retain order through undo and reload', async ({ page }) => {
+test('open projects are ordered by their last edit and open on a tap', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   for (const name of ['Third project', 'Second project', 'First project']) await addProject(page, name)
   const cards = page.locator('.project-list .project-card')
   const names = cards.locator('.project-name')
   await expect(names).toHaveText(['First project', 'Second project', 'Third project'])
-  const first = cards.filter({ hasText: 'First project' })
-  const second = cards.filter({ hasText: 'Second project' })
-  async function drag(source: ReturnType<Page['locator']>, destination: ReturnType<Page['locator']>, placement: 'before' | 'after' = 'after') {
-    await source.scrollIntoViewIfNeeded()
-    const start = (await source.boundingBox())!
-    const end = (await destination.boundingBox())!
-    const x = end.x + end.width / 2
-    const y = placement === 'before' ? end.y - 3 : end.y + end.height + 3
-    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(x, y, { steps: 12 })
-    const carried = (await source.boundingBox())!
-    expect(Math.hypot(carried.x - start.x, carried.y - start.y)).toBeGreaterThan(20)
-    const indicator = page.locator('.project-drop-indicator')
-    await expect(indicator).toBeVisible()
-    await page.mouse.up()
-    await expect(indicator).toHaveCount(0)
-  }
-  await drag(first, second)
-  await expect(names).toHaveText(['Second project', 'First project', 'Third project'])
-  // A drag never also opens the project.
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  const operation = await page.evaluate(async () => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
-    let operation: any
-    const unsubscribe = plannerStore.subscribe((state: any) => { operation = state.operations.at(-1) })
-    unsubscribe()
-    await plannerStore.undo()
-    return operation
-  })
-  expect(operation.type).toBe('apply_entity_changes')
-  expect(operation.payload.action).toBe('move_project')
-  expect(operation.payload.entityChanges.version).toBe(2)
-  await expect(names).toHaveText(['First project', 'Second project', 'Third project'])
   await page.evaluate(async () => {
     const path = '/src/lib/store.ts'
     const { plannerStore } = await import(/* @vite-ignore */ path)
-    await plannerStore.redo()
+    let projects: any[] = []
+    plannerStore.subscribe((state: any) => { projects = state.projects })()
+    plannerStore.updateProject(projects.find((project) => project.name === 'Third project').id, { name: 'Third project edited', nameHtml: 'Third project edited' })
   })
-  await expect(names).toHaveText(['Second project', 'First project', 'Third project'])
+  await expect(names).toHaveText(['Third project edited', 'First project', 'Second project'])
   await page.reload()
   await openView(page, 'Projects')
-  await expect(names).toHaveText(['Second project', 'First project', 'Third project'])
-  await drag(cards.filter({ hasText: 'First project' }), cards.first(), 'before')
-  await expect(names).toHaveText(['First project', 'Second project', 'Third project'])
-  await expect(page.locator('.project-dragging, .project-drop-indicator')).toHaveCount(0)
-  await expect(cards.first()).not.toHaveAttribute('style', /transform/)
+  await expect(names).toHaveText(['Third project edited', 'First project', 'Second project'])
 
   await cards.nth(1).click()
-  await expect(page.getByRole('dialog', { name: 'Second project details', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'First project details', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await cards.first().focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog', { name: 'First project details', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Third project edited details', exact: true })).toBeVisible()
 })
 
 test('a new project joins the top of Open, stays there through a reload, and undo removes it', async ({ page }) => {
@@ -460,129 +424,6 @@ test('the tap that opens a project cannot also press a control in its details', 
   await expect(details.getByRole('group', { name: 'Days active' })).toHaveCount(0)
   await markActive.click()
   await expect(details.getByRole('group', { name: 'Days active' })).toBeVisible()
-})
-
-test('dragging a project row to the window edge scrolls the page and keeps the row under the pointer', async ({ page }) => {
-  await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 })
-  await page.goto('/')
-  await openView(page, 'Projects')
-  const names = Array.from({ length: 24 }, (_, index) => `Project ${index + 1}`)
-  for (const name of names.toReversed()) await addProject(page, name)
-  const cards = page.locator('.project-list .project-card')
-  await expect(cards.locator('.project-name')).toHaveText(names)
-  const source = cards.first()
-  await source.scrollIntoViewIfNeeded()
-  const scrollTop = () => source.evaluate((card) => {
-    for (let element = card.parentElement; element; element = element.parentElement) {
-      if (element.scrollTop > 0) return element.scrollTop
-    }
-    return document.scrollingElement?.scrollTop ?? 0
-  })
-  const before = await scrollTop()
-  const start = (await source.boundingBox())!
-  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
-  await page.mouse.down()
-  const edge = { x: start.x + start.width / 2, y: 596 }
-  await page.mouse.move(edge.x, edge.y, { steps: 12 })
-  await expect.poll(scrollTop).toBeGreaterThan(before + 200)
-  // The carried row follows the pointer while the content scrolls beneath it.
-  const carried = (await source.boundingBox())!
-  expect(edge.y).toBeGreaterThan(carried.y)
-  expect(edge.y).toBeLessThan(carried.y + carried.height)
-  // Stop edge scrolling and finish over a visible row.
-  await page.mouse.move(edge.x, page.viewportSize()!.height / 2)
-  const destination = await cards.evaluateAll((elements) => {
-    for (const card of elements.slice(1).reverse()) {
-      const rect = card.getBoundingClientRect()
-      const y = rect.top + rect.height / 2
-      if (y > 56 && y < window.innerHeight - 56) return { x: rect.left + rect.width / 2, y }
-    }
-    return null
-  })
-  expect(destination).not.toBeNull()
-  await page.mouse.move(destination!.x, destination!.y)
-  await expect(page.locator('.project-drop-indicator')).toBeVisible()
-  await page.mouse.up()
-  await expect(page.locator('.project-dragging, .project-drop-indicator')).toHaveCount(0)
-  await expect(cards.locator('.project-name').first()).not.toHaveText('Project 1')
-})
-
-test.describe('touch', () => {
-  test.use({ hasTouch: true })
-
-  test('project rows scroll under a swipe and move only after a hold, without a link menu', async ({ page }) => {
-    await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 })
-    await page.goto('/')
-    await openView(page, 'Projects')
-    const names = Array.from({ length: 16 }, (_, index) => `Project ${index + 1}`)
-    for (const name of names.toReversed()) await addProject(page, name)
-    const cards = page.locator('.project-list .project-card')
-    await expect(cards.locator('.project-name')).toHaveText(names)
-    const scrollTop = () => page.evaluate(() => {
-      for (let element = document.querySelector('.project-card')?.parentElement; element; element = element.parentElement) {
-        if (element.scrollTop > 0) return element.scrollTop
-      }
-      return document.scrollingElement?.scrollTop ?? 0
-    })
-    const cdp = await page.context().newCDPSession(page)
-    const touch = (type: string, x?: number, y?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] })
-    const center = async (index: number) => {
-      const box = (await cards.nth(index).boundingBox())!
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    }
-
-    // Holding lifts the card; then dragging moves it instead of scrolling.
-    await cards.nth(3).evaluate((card) => card.scrollIntoView({ block: 'center' }))
-    // Let the scroll settle; a press that stops a fling never lifts a card.
-    await page.waitForTimeout(300)
-    const from = await center(3)
-    const to = await center(5)
-    await touch('touchStart', from.x, from.y)
-    await expect(page.locator('.project-dragging')).toHaveCount(1)
-    const held = await scrollTop()
-    for (let step = 1; step <= 12; step += 1) await touch('touchMove', from.x, from.y + (to.y + 10 - from.y) * step / 12)
-    await expect(page.locator('.project-drop-indicator')).toBeVisible()
-    expect(await scrollTop()).toBe(held)
-    // The held press carries the card rather than selecting the text it passes over.
-    expect(await page.evaluate(() => document.querySelector('.project-section h3')!.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })))).toBe(false)
-    expect(await page.evaluate(() => document.getSelection()?.toString())).toBe('')
-    await touch('touchEnd')
-    await expect(cards.locator('.project-name').nth(5)).toHaveText('Project 4')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.locator('.link-context-menu')).toHaveCount(0)
-    // Let the displaced cards glide into place before tapping one.
-    await cards.evaluateAll((elements) => Promise.all(elements.flatMap((card) => card.getAnimations().map((animation) => animation.finished))))
-
-    // A quick tap still opens the project.
-    const tap = await center(3)
-    await touch('touchStart', tap.x, tap.y)
-    await touch('touchEnd')
-    await expect(page.getByRole('dialog', { name: 'Project 5 details', exact: true })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-
-    // A vertical swipe scrolls straight away and leaves the order alone.
-    const swipe = await center(4)
-    const before = await scrollTop()
-    await touch('touchStart', swipe.x, swipe.y)
-    for (let step = 1; step <= 10; step += 1) await touch('touchMove', swipe.x, swipe.y - step * 15)
-    await touch('touchEnd')
-    await expect.poll(scrollTop).toBeGreaterThan(before + 40)
-    await expect(page.locator('.project-dragging')).toHaveCount(0)
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(cards.locator('.project-name').nth(5)).toHaveText('Project 4')
-
-    // A touch long press never opens the link menu; a right-click still does.
-    // Scrolling closes the menu, so wait for the swipe's fling to stop first.
-    await expect.poll(async () => { const top = await scrollTop(); await page.waitForTimeout(150); return top === await scrollTop() }).toBe(true)
-    await cards.nth(3).evaluate((card) => card.dispatchEvent(new PointerEvent('contextmenu', { pointerType: 'touch', bubbles: true, cancelable: true })))
-    await expect(page.locator('.link-context-menu')).toHaveCount(0)
-    // Bringing the card into view can scroll again, so the right-click retries.
-    await expect(async () => {
-      await cards.nth(3).click({ button: 'right' })
-      await expect(page.locator('.link-context-menu')).toBeVisible({ timeout: 1000 })
-    }).toPass()
-  })
 })
 
 async function pasteLinkOverText(editor: import('@playwright/test').Locator, link: string, start: number, end: number) {
@@ -646,7 +487,7 @@ test('rapid adding keeps the cursor in place, and the name field opens at its en
   await editName.focus()
   await editName.press('Enter')
   await expect(details).toHaveCount(0)
-  await expect(page.locator('.project-card .project-name')).toHaveText(['Synthetic two', 'Synthetic one plan:'])
+  await expect(page.locator('.project-card .project-name')).toHaveText(['Synthetic one plan:', 'Synthetic two'])
   await expect(page.locator('.project-card .project-description')).toHaveText(['Synthetic notes…'])
   const { projects } = await readState(page)
   expect(projects.find((project: any) => project.name.startsWith('Synthetic one')).name).toBe('Synthetic one plan')

@@ -40,16 +40,8 @@
     const href = anchor.getAttribute('href') ?? ''
     if (isURL(href)) void openExternalURL(href)
   }
-  // Holding a card on touch lifts it for reordering instead of opening the link menu.
-  function contextMenu(event: MouseEvent) {
-    const touch = (event as PointerEvent).pointerType === 'touch' || (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
-    if (!touch) return
-    event.preventDefault()
-    event.stopPropagation()
-  }
 </script>
 
-<!-- Reorderable lists capture the pointer, so they open taps through projectReordering instead of this click. -->
 <div
   data-balance-link={`balance://projects/${project.id}`}
   class="project-card"
@@ -61,7 +53,6 @@
   tabindex="0"
   aria-haspopup="dialog"
   on:click={click}
-  on:contextmenu={contextMenu}
   on:keydown={(event) => {
     if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
     event.preventDefault()

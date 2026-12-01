@@ -7,7 +7,6 @@
   import ProjectCard from './ProjectCard.svelte'
   import ProjectHistory from './ProjectHistory.svelte'
   import OverlayModal from './OverlayModal.svelte'
-  import { projectReordering } from './projectReordering'
   import { mountInContentShell } from './contentShellOverlay'
   import RichTextEditor from './RichTextEditor.svelte'
   import ProjectDescriptionEditor from './ProjectDescriptionEditor.svelte'
@@ -42,7 +41,8 @@
   }
   $: searching = Boolean(search.trim())
   $: shown = filterProjectsByPhrase(projects, search)
-  $: open = shown.filter(isProjectOpen)
+  // Open projects lead with the most recently edited.
+  $: open = shown.filter(isProjectOpen).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   $: active = open.filter((project) => isProjectActive(project, now))
   $: inactive = open.filter((project) => !active.includes(project))
   $: completed = shown.filter((project) => !project.archived && project.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))
@@ -179,13 +179,13 @@
   {#if active.length}
     <section class="project-section" aria-labelledby="active-projects-title">
       <h3 id="active-projects-title">Active <span class="count">{active.length}</span></h3>
-      <div class="project-list" use:projectReordering={openProject}>{#each active as project (project.id)}<ProjectCard {project} {search} active note={`until ${weekday(project.activeUntil!)}`} highlighted={highlightedId === project.id} onOpen={openProject} />{/each}</div>
+      <div class="project-list">{#each active as project (project.id)}<ProjectCard {project} {search} active note={`until ${weekday(project.activeUntil!)}`} highlighted={highlightedId === project.id} onOpen={openProject} />{/each}</div>
     </section>
   {/if}
   {#if inactive.length || (!active.length && !searching)}
     <section class="project-section" aria-labelledby="open-projects-title">
       <h3 id="open-projects-title">Open <span class="count">{inactive.length}</span></h3>
-      <div class="project-list" use:projectReordering={openProject}>{#each inactive as project (project.id)}<ProjectCard {project} {search} highlighted={highlightedId === project.id} onOpen={openProject} />{/each}</div>
+      <div class="project-list">{#each inactive as project (project.id)}<ProjectCard {project} {search} highlighted={highlightedId === project.id} onOpen={openProject} />{/each}</div>
       {#if !open.length}<p class="muted">None.</p>{/if}
     </section>
   {/if}
@@ -298,10 +298,7 @@
   .project-section h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
   .project-section h3 .count { margin-left: 4px; font-weight: 400; font-variant-numeric: tabular-nums; }
   .project-list { position: relative; display: grid; gap: 6px; }
-  .project-list :global(.project-card) { cursor: pointer; touch-action: pan-y; }
-  .project-list :global(.project-card.project-dragging) { position: relative; z-index: 2; cursor: grabbing; box-shadow: 0 12px 32px rgba(0, 0, 0, .22); pointer-events: none; }
-  .project-list :global(.project-card.project-settling) { position: relative; z-index: 2; }
-  .project-list :global(.project-drop-indicator) { position: absolute; background: var(--accent); border-radius: 2px; pointer-events: none; z-index: 1; }
+  .project-list :global(.project-card) { cursor: pointer; }
   /* The description grows with its text and only scrolls once the card hits its max height. */
   /* The inset keeps focus rings inside the scroll clip. */
   .project-details { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; margin: -4px; padding: 4px; }
