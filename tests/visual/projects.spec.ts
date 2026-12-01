@@ -1052,6 +1052,17 @@ test('the Projects page opens the project pick on demand', async ({ page, isMobi
   await expect(page.locator('.project-card.active')).toHaveText(/Synthetic picked/)
 })
 
+test('the project pick opens Project sort', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-09-09T19:00:00Z') })
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  const pick = page.getByRole('dialog', { name: 'Pick projects', exact: true })
+  await pick.getByRole('button', { name: 'Sort', exact: true }).click()
+  await expect(pick).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Project sort' })).toBeVisible()
+})
+
 test('searching projects filters every section by name or description', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')

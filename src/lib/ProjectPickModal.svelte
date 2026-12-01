@@ -12,6 +12,7 @@
   export let active = true
   export let onAdd: (name: string) => Id | null
   export let onAddToDay: (() => void) | undefined = undefined
+  export let onSort: (() => void) | undefined = undefined
   export let onDone: (endings: Record<Id, 'completed' | 'archived' | 'open'>, activeIds: Id[], days: number) => void
   export let onClose: () => void
   export let onOpenLink: (link: ItemLink) => void = () => {}
@@ -54,8 +55,15 @@
 
 <OverlayModal title="Pick projects" z={68} maxWidth={480} {active} {onClose}>
   <div class="project-pick">
-    {#if onAddToDay}
-      <button class="add-to-day" type="button" on:click={onAddToDay}>Add to day</button>
+    {#if onAddToDay || onSort}
+      <div class="tools">
+        {#if onAddToDay}
+          <button type="button" on:click={onAddToDay}>Add to day</button>
+        {/if}
+        {#if onSort}
+          <button type="button" on:click={onSort}>Sort</button>
+        {/if}
+      </div>
     {/if}
     {#each noteDays as day (day)}
       <section class="session" aria-label={historyDayHeading(day)}>
@@ -108,7 +116,7 @@
 
 <style>
   .project-pick { display: grid; gap: 14px; }
-  .add-to-day { justify-self: start; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; }
   .session { display: grid; gap: 10px; min-width: 0; }
   ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
   li { display: flex; align-items: center; gap: 6px; min-width: 0; }

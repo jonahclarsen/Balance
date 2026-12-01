@@ -9232,6 +9232,7 @@ return rows`
           active={projectPickVisible}
           onAdd={(name) => plannerStore.addProject(name)}
           onAddToDay={projectPick.canAddToDay ? () => finishProjectPick('add-to-day') : undefined}
+          onSort={() => { finishProjectPick('cancelled'); sortLinkId = ''; view = 'projectSort' }}
           onDone={(endings, activeIds, days) => {
             if (projectPick) plannerStore.reviewProjects(projectPick.date, endings, activeIds, days)
             finishProjectPick('picked')
