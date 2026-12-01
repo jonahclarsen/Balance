@@ -49,6 +49,11 @@ test('the calendar check sorts pasted ideas and adds its task at most every othe
   await expect(check(page)).toBeVisible()
   await page.keyboard.press('d')
   await expect(sorter).toContainText('Renew passport')
+  // Stopping after answering resumes without asking again.
+  await sorter.getByRole('button', { name: 'Close' }).first().click()
+  await generateDay(page)
+  await expect(sorter).toContainText('Renew passport')
+  await expect(check(page)).toBeHidden()
   await page.keyboard.press('n')
   await page.keyboard.press('t')
   await expect(sorter).toBeHidden()

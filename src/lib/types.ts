@@ -438,6 +438,9 @@ export type DayGeneration = {
   // Every idea its "Sort new ideas" passes have shown, so progress keeps
   // counting sorted ideas when sorting resumes.
   shownIdeaIds: Id[]
+  // The calendar check's answer (add the calendar task or not), so resuming
+  // doesn't ask again.
+  calendarAnswer?: boolean
 }
 
 export type AppState = {

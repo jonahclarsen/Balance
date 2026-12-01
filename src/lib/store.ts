@@ -2507,6 +2507,14 @@ function createPlannerStore() {
       }, { undoable: false, reconcileGoals: false })
     },
 
+    answerDayGenerationCalendarCheck(date: string, addToDay: boolean) {
+      commitEntities('answer_day_generation_calendar_check', { date }, (state) => {
+        const existing = state.dayGenerations.find(({ id }) => id === date)
+        if (!existing || existing.calendarAnswer === addToDay) return state
+        return { ...state, dayGenerations: state.dayGenerations.map((record) => record === existing ? { ...record, calendarAnswer: addToDay } : record) }
+      }, { undoable: false, reconcileGoals: false })
+    },
+
     // Returns how many ideas earlier passes for the date showed that are no
     // longer waiting.
     showDayGenerationIdeas(date: string, ideaIds: Id[]): number {

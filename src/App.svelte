@@ -4019,8 +4019,11 @@ return rows`
     // Ideas pasted here join Proposition Party and are sorted next.
     // Backdating a day before one already generated skips the calendar check.
     const backdating = $plannerStore.plans.some((plan) => plan.date > date && plan.generatedFromTemplateId !== null)
-    const addCalendarTask = backdating ? false : await askCalendarCheck(date)
+    // Answered once per generation; resuming it doesn't ask again.
+    const answered = $plannerStore.dayGenerations.find(({ id }) => id === date)?.calendarAnswer
+    const addCalendarTask = backdating ? false : answered ?? await askCalendarCheck(date)
     if (addCalendarTask === null) return false
+    if (!backdating && answered === undefined) plannerStore.answerDayGenerationCalendarCheck(date, addCalendarTask)
     // Every proposition must land in a group or the new day before it begins.
     // Keep day reservations on the ideas until generation succeeds, so closing
     // either the sorter or the quiz preserves choices for this specific date.
