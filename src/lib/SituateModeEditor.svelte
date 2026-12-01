@@ -67,7 +67,7 @@
       <h3>Basics</h3>
       <div class="basics">
         <label class="field">Name<input bind:value={draft.name} maxlength="100" /></label>
-        <label class="field description">Description<textarea bind:value={draft.description} maxlength="300" rows="1" placeholder="Shown when it turns on" use:autoGrow={draft.description}></textarea></label>
+        <label class="field description">Description<textarea bind:value={draft.description} maxlength="450" rows="1" placeholder="Shown when it turns on" use:autoGrow={draft.description}></textarea></label>
         <div class="field"><span>Color</span><div class="swatches" role="group" aria-label="Color">{#each MODE_COLORS as color}<button type="button" class="swatch" style:--swatch={color} aria-label={color} aria-pressed={draft.color === color} on:click={() => draft.color = color}></button>{/each}</div></div>
         <div class="field"><span>Devices</span><div class="devices" role="group" aria-label="Devices">{#each DEVICES as device}{@const on = draft.platforms.includes(device.id)}<button type="button" aria-pressed={on} disabled={on && draft.platforms.length === 1} title={on && draft.platforms.length === 1 ? 'A mode needs at least one device' : undefined} on:click={() => toggleDevice(device.id)}><SituateIcon name={device.id} />{device.label}</button>{/each}</div></div>
       </div>

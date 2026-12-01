@@ -51,7 +51,7 @@ export const CATEGORIES: { id: Category; label: string; color: string }[] = [
   { id: 'custom', label: 'Other', color: '#5f7d8c' },
 ]
 const target = (category: Category, kind: Target['kind'], value: string): Target => ({ id: `${kind}:${value}`, category, kind, value })
-const PRESETS = 14
+const PRESETS = 15
 /** Lengths offered for an entertainment pass, chosen after its quiz. */
 export const ACCESS_MINUTES = [5, 15, 60]
 const emergency: Question = { ...q('emergency', 'Is this an emergency?'), when: { id: 'planned', answer: false }, minutes: 5 }
@@ -81,7 +81,8 @@ export function defaults(now = Date.now()): Document {
       { id: 'dolo', name: 'Dolo', description: 'Social and messaging apps, plus entertainment.', color: PRESET_COLORS.dolo, platforms: ['mac', 'android'], scheduled: true, dayQuiz: thrust, nightQuiz: thrust, targets: targets.filter(t => t.category !== 'ai') },
       { id: 'touch-grass', name: 'Touch grass', description: 'AI chats and entertainment.', color: PRESET_COLORS['touch-grass'], platforms: ['mac', 'android'], scheduled: true, eveningOnly: true, headsUp: [15, 5], dayQuiz: [q('planned', 'Have you planned tomorrow?'), emergency], nightQuiz: [q('peed', 'Have you just peed?'), q('bed', 'Have you spent one minute in bed with the lights off and Herdr muted?')], targets: targets.filter(t => t.category !== 'social') },
       reminder('active-projects', 'Active Projects', 'Time for your active projects.', MODE_COLORS[5], { from: 420, until: 1170, untilSunset: 120 }),
-      reminder('no-active-project', 'No Active Project', 'Leave projects for tomorrow.', MODE_COLORS[6], { from: 1110, until: 420, fromSunset: 180 }),
+      reminder('high-friction-project', 'High-Friction Project', 'During this time, I can only work on a high-friction project, and no other projects.', MODE_COLORS[4], { from: 1170, until: 1230, fromSunset: 120, untilSunset: 180 }),
+      reminder('no-active-project', 'No Active Project', 'Leave projects for tomorrow.', MODE_COLORS[6], { from: 1230, until: 420, fromSunset: 180 }),
       { id: 'discord', name: 'Discord', description: 'Discord on your phone.', color: PRESET_COLORS.discord, platforms: ['android'], scheduled: false, dayQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], nightQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], targets: [target('custom', 'app', 'com.discord'), target('custom', 'domain', 'discord.com')] },
     ],
   }
@@ -100,7 +101,8 @@ export function upgradePresets(doc: Document): Document {
   // entertainment pass for its length instead of a fixed one; v12 shortens untouched night
   // passes from 60 and 30 minutes to 50 and 25; v13 moves untouched reminder times to
   // Active Projects ending and No Active Project starting at a clock time or after sunset;
-  // v14 adds VLC V2.0 to modes that block entertainment.
+  // v14 adds VLC V2.0 to modes that block entertainment; v15 adds High-Friction Project after
+  // Active Projects and starts an untouched No Active Project when it ends.
   const preset = defaults(doc.generatedAt).modes
   const legacy = doc.modes as (Mode & Legacy)[]
   const accessQuiz = doc.accessQuiz ?? [legacy.find(m => m.id === 'dolo'), ...legacy].find(m => m?.accessQuiz?.length)?.accessQuiz ?? entertainment
@@ -111,9 +113,9 @@ export function upgradePresets(doc: Document): Document {
     const fallback = preset.find(p => p.id === m.id)
     const dayQuiz = version < 8 && m.id === 'touch-grass' && m.dayQuiz.some(q => q.id === 'planned') && !m.dayQuiz.some(q => q.id === emergency.id) ? [...m.dayQuiz, emergency] : m.dayQuiz
     const evening = version < 9 && m.id === 'touch-grass' && m.scheduled ? { eveningOnly: true, headsUp: m.headsUp ?? [15, 5] } : {}
-    const hours = version >= 13 ? {}
-      : m.id === 'active-projects' && m.reminder?.until === 1200 ? { reminder: { ...m.reminder, until: 1170, untilSunset: 120 } }
-      : m.id === 'no-active-project' && m.reminder?.from === 1260 ? { reminder: { ...m.reminder, from: 1110, fromSunset: 180 } }
+    const hours = version >= 15 ? {}
+      : m.id === 'active-projects' && version < 13 && m.reminder?.until === 1200 ? { reminder: { ...m.reminder, until: 1170, untilSunset: 120 } }
+      : m.id === 'no-active-project' && (version < 13 ? m.reminder?.from === 1260 : m.reminder?.from === 1110 && m.reminder.fromSunset === 180) && m.reminder ? { reminder: { ...m.reminder, from: 1230, fromSunset: 180 } }
       : {}
     return { ...mode, ...evening, ...hours, dayQuiz, color: m.color ?? PRESET_COLORS[m.id] ?? MODE_COLORS[i % MODE_COLORS.length], description: m.description ?? fallback?.description ?? '', targets }
   })
@@ -121,8 +123,11 @@ export function upgradePresets(doc: Document): Document {
   const { latitude: _latitude, longitude: _longitude, accessMinutes: _accessMinutes, ...kept } = doc.settings as Settings & Legacy
   const settings = version < 12 && kept.nightMinutes === 60 && kept.lateNightMinutes === 30 ? { ...kept, nightMinutes: 50, lateNightMinutes: 25 } : kept
   const grants = doc.grants.map(g => ({ ...g, target: g.target ?? '' }))
-  const reminders = version < 7 ? preset.filter(p => p.reminder && !modes.some(m => m.id === p.id)) : []
-  return { ...rest, presets: PRESETS, accessQuiz, settings, modes: [...modes, ...reminders], grants, windows: doc.windows ?? [] }
+  const reminders = version < 7 ? preset.filter(p => p.reminder && p.id !== 'high-friction-project' && !modes.some(m => m.id === p.id)) : []
+  const all = [...modes, ...reminders]
+  const highFriction = preset.find(p => p.id === 'high-friction-project')!
+  if (version < 15 && !all.some(m => m.id === highFriction.id)) all.splice(all.findIndex(m => m.id === 'active-projects') + 1 || all.length, 0, highFriction)
+  return { ...rest, presets: PRESETS, accessQuiz, settings, modes: all, grants, windows: doc.windows ?? [] }
 }
 // NOAA solar geometry. Calculate locally; coordinates never leave this device.
 export function sunset(date: Date, latitude: number, longitude: number): number | null {
@@ -364,7 +369,7 @@ export function validate(doc: Document): void {
     if (!/^[a-z0-9-]{1,64}$/.test(m.id) || ids.has(m.id) || !m.name.trim() || m.name.length > 100) throw new Error('Modes need unique IDs and a name')
     ids.add(m.id)
     if (!/^#[0-9a-f]{6}$/i.test(m.color)) throw new Error('Choose a mode color')
-    if (typeof m.description !== 'string' || m.description.length > 300) throw new Error('Keep descriptions under 300 characters')
+    if (typeof m.description !== 'string' || m.description.length > 450) throw new Error('Keep descriptions under 450 characters')
     if (!m.platforms.length || m.platforms.some(p => !['mac', 'android', 'windows'].includes(p))) throw new Error('Choose at least one device')
     validateQuiz(m.dayQuiz); validateQuiz(m.nightQuiz)
     if (m.headsUp && (m.headsUp.length > 5 || m.headsUp.some(t => !Number.isInteger(t) || t < 1 || t > 240))) throw new Error('Heads-ups must be between 1 and 240 minutes')

@@ -233,11 +233,17 @@ test('older rules gain messaging apps and colors once, keeping Dolo\'s entertain
 })
 test('reminder modes follow their daily hours, block nothing and cannot be passed or turned on', () => {
   const d=fixture();const active=d.modes.find(m=>m.id==='active-projects')!;const none=d.modes.find(m=>m.id==='no-active-project')!
+  const friction=d.modes.find(m=>m.id==='high-friction-project')!
+  expect(d.modes.map(m=>m.id).indexOf('high-friction-project')).toBe(d.modes.map(m=>m.id).indexOf('active-projects')+1)
   expect(isActive(d,active,'mac',date(0,12))).toBe(true)
   expect(isActive(d,active,'mac',date(0,19,29))).toBe(true)
   expect(isActive(d,active,'mac',date(0,19,30))).toBe(false)
-  expect(isActive(d,none,'mac',date(0,18,29))).toBe(false)
-  expect(isActive(d,none,'mac',date(0,18,30))).toBe(true)
+  expect(isActive(d,friction,'mac',date(0,19,29))).toBe(false)
+  expect(isActive(d,friction,'mac',date(0,19,30))).toBe(true)
+  expect(isActive(d,friction,'mac',date(0,20,29))).toBe(true)
+  expect(isActive(d,friction,'mac',date(0,20,30))).toBe(false)
+  expect(isActive(d,none,'mac',date(0,20,29))).toBe(false)
+  expect(isActive(d,none,'mac',date(0,20,30))).toBe(true)
   expect(isActive(d,none,'mac',date(0,23))).toBe(true)
   expect(isActive(d,none,'mac',date(1,6,59))).toBe(true)
   expect(isActive(d,none,'mac',date(1,7))).toBe(false)
@@ -245,8 +251,8 @@ test('reminder modes follow their daily hours, block nothing and cannot be passe
   expect(() => enableMode(d,'active-projects')).toThrow('hours')
   const legacy={ ...d, presets:6, modes:d.modes.filter(m=>!m.reminder) }
   const upgraded=upgradePresets(legacy)
-  expect(upgraded.modes.filter(m=>m.reminder).map(m=>m.id)).toEqual(['active-projects','no-active-project'])
-  expect(upgradePresets({ ...upgraded, presets:6 }).modes.filter(m=>m.reminder)).toHaveLength(2)
+  expect(upgraded.modes.filter(m=>m.reminder).map(m=>m.id)).toEqual(['active-projects','high-friction-project','no-active-project'])
+  expect(upgradePresets({ ...upgraded, presets:6 }).modes.filter(m=>m.reminder)).toHaveLength(3)
 })
 test('reminder times follow sunset when it is later, across midnight', () => {
   const vancouver=timeZoneLocation('America/Vancouver')!
@@ -284,11 +290,19 @@ test('untouched reminder hours upgrade; edited ones stay', () => {
   const old=(active:object,none:object)=>({ ...d, presets:12, modes:d.modes.map(m=>m.id==='active-projects' ? { ...m, reminder:active as never } : m.id==='no-active-project' ? { ...m, reminder:none as never } : m) })
   const upgraded=upgradePresets(old({ from:420,until:1200 },{ from:1260,until:420 })).modes
   expect(upgraded.find(m=>m.id==='active-projects')!.reminder).toEqual({ from:420,until:1170,untilSunset:120 })
-  expect(upgraded.find(m=>m.id==='no-active-project')!.reminder).toEqual({ from:1110,until:420,fromSunset:180 })
+  expect(upgraded.find(m=>m.id==='no-active-project')!.reminder).toEqual({ from:1230,until:420,fromSunset:180 })
   const edited=upgradePresets(old({ from:480,until:1080 },{ from:1320,until:360 })).modes
   expect(edited.find(m=>m.id==='active-projects')!.reminder).toEqual({ from:480,until:1080 })
   expect(edited.find(m=>m.id==='no-active-project')!.reminder).toEqual({ from:1320,until:360 })
   validate(upgradePresets(old({ from:420,until:1200 },{ from:1260,until:420 })))
+  // v15 inserts High-Friction Project after Active Projects and moves only an untouched No Active Project.
+  const v14=(none:object)=>({ ...d, presets:14, modes:d.modes.filter(m=>m.id!=='high-friction-project').map(m=>m.id==='no-active-project' ? { ...m, reminder:none as never } : m) })
+  const added=upgradePresets(v14({ from:1110,until:420,fromSunset:180 })).modes
+  expect(added.map(m=>m.id).slice(2,5)).toEqual(['active-projects','high-friction-project','no-active-project'])
+  expect(added.find(m=>m.id==='no-active-project')!.reminder).toEqual({ from:1230,until:420,fromSunset:180 })
+  expect(upgradePresets(v14({ from:1320,until:360 })).modes.find(m=>m.id==='no-active-project')!.reminder).toEqual({ from:1320,until:360 })
+  expect(() => validate({ ...d, modes:d.modes.map(m=>({ ...m, description:'x'.repeat(450) })) })).not.toThrow()
+  expect(() => validate({ ...d, modes:d.modes.map(m=>({ ...m, description:'x'.repeat(451) })) })).toThrow('450')
   expect(() => validate({ ...d, modes:d.modes.map(m=>m.reminder ? { ...m, reminder:{ ...m.reminder, fromSunset:-5 } } : m) })).toThrow('Sunset offsets')
 })
 const sharedFixture = () => { const d=fixture(); return {...d, syncBase: sharedRules(d)} }
