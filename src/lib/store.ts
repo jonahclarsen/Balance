@@ -8,6 +8,7 @@ import { generatedItemMarkers, preservedPlanItems, reconcileUneditedPlanItems } 
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { noteItemsEqual } from './noteEditor/noteItems'
 import { pickerColorToHex } from './colors'
+import { projectRootTask, projectTasks, withProjectTasks } from './projectTasks'
 import { isProjectActive, projectActiveUntil, projectActiveUntilOn, projectStartOn, templateForGeneration, withActiveUntil } from './projects'
 import { get, writable, type Writable } from 'svelte/store'
 import {
@@ -142,6 +143,7 @@ import type {
   ListTemplateItem,
   ListTemplateItemAlternative,
   Metric,
+  Project,
   ProjectCheckIn,
   ProjectHistoryNote,
   MetricEntry,
@@ -979,6 +981,11 @@ function createPlannerStore() {
       }
       return next
     }, { ...options, entityOnly: true })
+  }
+
+  function editTaskTree(action: string, projectId: Id, payload: object, edit: (items: PlanItem[]) => PlanItem[]) {
+    commitEntities(action, { projectId, ...payload }, (state) =>
+      updateProjectRecord(state, projectId, (project) => withEditedTasks(project, edit(projectTasks(project)))))
   }
 
   let imageMoveEdits: { type: string; payload: unknown; mutate: Mutator }[] | null = null
@@ -2327,36 +2334,186 @@ function createPlannerStore() {
     addProject(name: string, nameHtml?: string) {
       if (!name.trim()) return null
       const timestamp = nowISO()
-      const project = { id: createId('project'), name: name.trim(), nameHtml: sanitizeInlineHTML(nameHtml ?? escapeHTML(name.trim())), description: '', color: pickerColorToHex({ hue: Math.floor(Math.random() * 360), lightness: 50 }), archived: false, createdAt: timestamp, updatedAt: timestamp }
+      const project = { id: createId('project'), name: name.trim(), nameHtml: sanitizeInlineHTML(nameHtml ?? escapeHTML(name.trim())), description: '', items: [], color: pickerColorToHex({ hue: Math.floor(Math.random() * 360), lightness: 50 }), archived: false, createdAt: timestamp, updatedAt: timestamp }
       commitEntities('add_project', { projectId: project.id }, (state) => ({ ...state, projects: [project, ...state.projects] }))
       return project.id
     },
 
-    updateProject(projectId: Id, patch: Partial<Pick<import('./types').Project, 'name' | 'nameHtml' | 'description' | 'descriptionHtml'>>) {
-      if (patch.name !== undefined && !patch.name.trim()) return
-      commitEntities('update_project', { projectId }, (state) => ({
-        ...state,
-        projects: state.projects.map((project) => project.id === projectId ? { ...project, ...patch, updatedAt: nowISO() } : project),
-      }), patch.description !== undefined ? { mergeKey: `project-description:${projectId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS } : {})
+    // Completing or archiving ends an active stretch; reopening clears both.
+    setProjectStatus(projectId: Id, status: ProjectStatus) {
+      commitEntities('set_project_status', { projectId, status }, (state) =>
+        updateProjectRecord(state, projectId, (project) => withProjectStatus(project, status, nowISO())))
     },
 
-    // Completing or archiving ends an active stretch; reopening clears both.
-    setProjectStatus(projectId: Id, status: 'open' | 'completed' | 'archived') {
-      const timestamp = nowISO()
-      commitEntities('set_project_status', { projectId, status }, (state) => ({
-        ...state,
-        projects: state.projects.map((project) => {
-          if (project.id !== projectId) return project
-          const { completedAt: _completedAt, archivedAt: _archivedAt, ...rest } = withActiveUntil(project, null, new Date(timestamp), () => createId('project-period'))
-          return {
-            ...rest,
-            archived: status === 'archived',
-            ...(status === 'completed' ? { completedAt: timestamp } : {}),
-            ...(status === 'archived' ? { archivedAt: timestamp } : {}),
-            updatedAt: timestamp,
-          }
-        }),
-      }))
+    // Today's task actions for a project's tree. Its name is the one top-level
+    // task: it can be renamed and checked but not moved, removed or joined by
+    // another, so anything put beside it becomes its first task.
+    projectTasks: {
+      patchPlanItem(projectId: Id, itemId: Id, patch: Partial<Omit<PlanItem, 'id' | 'children'>>, options: TextChangeOptions = {}) {
+        const isTextPatch = 'text' in patch || 'html' in patch
+        const mergeOptions =
+          options.mergeKey && options.mergeHistory !== false
+            ? { mergeKey: options.mergeKey, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
+            : isTextPatch && options.mergeHistory !== false
+              ? { mergeKey: `project-task-text:${projectId}:${itemId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS }
+              : {}
+        commitEntities('patch_project_task', { projectId, itemId, patch }, (state) =>
+          updateProjectRecord(state, projectId, (project) => {
+            if (itemId !== projectId) {
+              const items = updatePlanItem(projectTasks(project), itemId, (item) => applyPatch(item, patch))
+              return withEditedTasks(project, patch.done ? completeTasks(items, [itemId]) : items)
+            }
+            const name = patch.text?.trim()
+            const renamed = name ? applyPatch(project, { name, nameHtml: patch.html ?? escapeHTML(name) }) : project
+            const touched = renamed === project ? project : { ...renamed, updatedAt: nowISO() }
+            return patch.done === undefined ? touched : withProjectDone(touched, patch.done)
+          }), mergeOptions)
+      },
+
+      patchPlanItemsDone(projectId: Id, itemIds: Id[], done: boolean) {
+        if (itemIds.length === 0) return
+        commitEntities('patch_project_tasks_done', { projectId, itemIds, done }, (state) =>
+          updateProjectRecord(state, projectId, (project) => {
+            const items = itemIds.reduce((current, itemId) => updatePlanItem(current, itemId, (item) => applyPatch(item, { done })), projectTasks(project))
+            const next = withEditedTasks(project, done ? completeTasks(items, itemIds) : items)
+            return itemIds.includes(projectId) ? withProjectDone(next, done) : next
+          }))
+      },
+
+      splitPlanItem(
+        projectId: Id,
+        itemId: Id,
+        before: Partial<Omit<PlanItem, 'id' | 'children'>>,
+        after: { html: string; text: string },
+        preserveChildren = false,
+      ) {
+        const emptyItem = !(before.text ?? '').trim() && !after.text.trim()
+        const placement = emptyItem ? 'after' : splitPlacementForBeforeText(before)
+        const patch = placement === 'before' ? after : before
+        const inserted = placement === 'before' ? before : after
+        const newItem = { ...createPlanItem(inserted.text ?? ''), html: inserted.html ?? '' }
+        commitEntities('split_project_task', { projectId, itemId, newItem }, (state) =>
+          updateProjectRecord(state, projectId, (project) => {
+            if (itemId === projectId) {
+              const name = patch.text?.trim()
+              const renamed = name ? { ...project, name, nameHtml: patch.html ?? escapeHTML(name) } : project
+              return withEditedTasks(renamed, [newItem, ...projectTasks(project)])
+            }
+            const moveChildren = !preserveChildren && shouldMoveChildrenToSplitItem(before, after)
+            return withEditedTasks(project, splitPlanItem(projectTasks(project), itemId, patch, newItem, placement, moveChildren))
+          }))
+        return newItem.id
+      },
+
+      addRootPlanItem(projectId: Id) {
+        const item = createPlanItem()
+        commitEntities('add_project_task', { projectId, item }, (state) =>
+          updateProjectRecord(state, projectId, (project) => withEditedTasks(project, [...projectTasks(project), item])))
+        return item.id
+      },
+
+      deletePlanItem(projectId: Id, itemId: Id) {
+        plannerStore.projectTasks.deletePlanItems(projectId, [itemId])
+      },
+
+      deletePlanItemPreservingChildren(projectId: Id, itemId: Id) {
+        if (itemId === projectId) return
+        commitEntities('delete_project_task_preserving_children', { projectId, itemId }, (state) =>
+          updateProjectRecord(state, projectId, (project) => {
+            const items = projectTasks(project)
+            return withEditedTasks(project, completeParentsAfterPlanItemRemoval(items, deletePlanItemPreservingChildren(items, itemId), [itemId], []))
+          }))
+      },
+
+      backspacePlanItemAtStart(projectId: Id, itemId: Id) {
+        if (deferHistoryAction(() => plannerStore.projectTasks.backspacePlanItemAtStart(projectId, itemId))) return null
+        const project = get(store).projects.find(({ id }) => id === projectId)
+        if (!project || itemId === projectId) return null
+        const result = backspacePlanItemAtStartInTree([projectRootTask(project)], itemId)
+        const root = result?.items[0]
+        if (!result || root?.id !== projectId) return null
+        const removedId = result.operation.action === 'delete_previous' ? result.operation.previousId : itemId
+        commitEntities('backspace_project_task', { projectId, itemId }, (state) =>
+          updateProjectRecord(state, projectId, (current) => {
+            const items = completeParentsAfterPlanItemRemoval(projectTasks(project), root.children, [removedId], [])
+            return withEditedTasks(applyPatch(current, { name: root.text, nameHtml: root.html }), items)
+          }))
+        return { focusItemId: result.focusItemId, focusOffset: result.focusOffset }
+      },
+
+      copyPlanItems(projectId: Id, itemIds: Id[]) {
+        const project = get(store).projects.find(({ id }) => id === projectId)
+        return project ? copyPlanItemsFromTree([projectRootTask(project)], itemIds) : []
+      },
+
+      cutPlanItems(projectId: Id, itemIds: Id[]) {
+        const copied = plannerStore.projectTasks.copyPlanItems(projectId, itemIds.filter((id) => id !== projectId))
+        plannerStore.projectTasks.deletePlanItems(projectId, copied.map(({ id }) => id))
+        return copied
+      },
+
+      deletePlanItems(projectId: Id, itemIds: Id[]) {
+        const ids = plannerStore.projectTasks.copyPlanItems(projectId, itemIds.filter((id) => id !== projectId)).map(({ id }) => id)
+        if (ids.length === 0) return []
+        commitEntities('delete_project_tasks', { projectId, itemIds: ids }, (state) =>
+          updateProjectRecord(state, projectId, (project) => {
+            const items = projectTasks(project)
+            return withEditedTasks(project, completeParentsAfterPlanItemRemoval(items, deletePlanItems(items, ids), ids, []))
+          }))
+        return ids
+      },
+
+      pastePlanItems(projectId: Id, itemsToPaste: PlanItem[], targetId: Id | null, placement: MovePlacement | 'replace') {
+        if (itemsToPaste.length === 0) return []
+        const pasted = clonePlanItemsForPaste(itemsToPaste)
+        commitEntities('paste_project_tasks', { projectId, targetId, placement, itemIds: pasted.map(({ id }) => id) }, (state) =>
+          updateProjectRecord(state, projectId, (project) => {
+            const items = projectTasks(project)
+            return withEditedTasks(project, targetId === projectId
+              ? [...pasted, ...items]
+              : pastePlanItemsIntoTree(items, pasted, targetId, placement))
+          }))
+        return pasted.map(({ id }) => id)
+      },
+
+      movePlanItem(projectId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) {
+        plannerStore.projectTasks.movePlanItems(projectId, [sourceId], targetId, placement)
+      },
+
+      movePlanItems(projectId: Id, sourceIds: Id[], targetId: Id, placement: MovePlacement) {
+        if (sourceIds.length === 0 || sourceIds.includes(targetId) || sourceIds.includes(projectId)) return
+        commitEntities('move_project_tasks', { projectId, sourceIds, targetId, placement }, (state) =>
+          updateProjectRecord(state, projectId, (project) => {
+            let items = projectTasks(project)
+            sourceIds.forEach((sourceId, index) => {
+              if (index > 0) items = movePlanItem(items, sourceId, sourceIds[index - 1]!, 'after')
+              else if (targetId !== projectId) items = movePlanItem(items, sourceId, targetId, placement)
+              else if (placement === 'inside') items = movePlanItem([{ ...projectRootTask(project), children: items }], sourceId, projectId, 'inside')[0]!.children
+              else if (items[0] && items[0].id !== sourceId) items = movePlanItem(items, sourceId, items[0].id, 'before')
+            })
+            return withEditedTasks(project, items)
+          }))
+      },
+
+      movePlanItemWithinLevel(projectId: Id, itemId: Id, direction: MoveDirection) {
+        editTaskTree('move_project_task_within_level', projectId, { itemId, direction }, (items) => movePlanItemWithinLevel(items, itemId, direction))
+      },
+
+      movePlanItemsWithinLevel(projectId: Id, itemIds: Id[], direction: MoveDirection) {
+        editTaskTree('move_project_tasks_within_level', projectId, { itemIds, direction }, (items) => movePlanItemsWithinLevel(items, itemIds, direction))
+      },
+
+      outdentPlanItem(projectId: Id, itemId: Id) {
+        editTaskTree('outdent_project_task', projectId, { itemId }, (items) => outdentPlanItemInTree(items, itemId))
+      },
+
+      indentPlanItems(projectId: Id, itemIds: Id[]) {
+        editTaskTree('indent_project_tasks', projectId, { itemIds }, (items) => indentPlanItemsInTree(items, itemIds))
+      },
+
+      outdentPlanItems(projectId: Id, itemIds: Id[]) {
+        editTaskTree('outdent_project_tasks', projectId, { itemIds }, (items) => outdentPlanItemsInTree(items, itemIds))
+      },
     },
 
     // Zero days ends the active stretch now.
@@ -4013,6 +4170,43 @@ function recordHistory(
 
   redoStack = []
   redoAvailableState.set(false)
+}
+
+type ProjectStatus = 'open' | 'completed' | 'archived'
+
+function updateProjectRecord(state: AppState, projectId: Id, updater: (project: Project) => Project): AppState {
+  const project = state.projects.find(({ id }) => id === projectId)
+  if (!project) return state
+  const next = updater(project)
+  return next === project ? state : { ...state, projects: state.projects.map((candidate) => candidate === project ? next : candidate) }
+}
+
+function withEditedTasks(project: Project, items: PlanItem[]): Project {
+  return items === projectTasks(project) ? project : { ...withProjectTasks(project, items), updatedAt: nowISO() }
+}
+
+// Like Today: finishing a task finishes its subtasks, and a parent whose
+// subtasks are all done is done. The project itself is only finished by hand.
+function completeTasks(items: PlanItem[], itemIds: Id[]): PlanItem[] {
+  return completePlanItemAncestors(completePlanItemDescendants(items, itemIds).items, itemIds).items
+}
+
+function withProjectDone(project: Project, done: boolean): Project {
+  if (done === Boolean(project.completedAt)) return project
+  const items = projectTasks(project)
+  const tasks = done ? withEditedTasks(project, completePlanItemDescendants([{ ...projectRootTask(project), children: items }], [project.id]).items[0]!.children) : project
+  return withProjectStatus(tasks, done ? 'completed' : 'open', nowISO())
+}
+
+function withProjectStatus(project: Project, status: ProjectStatus, timestamp: string): Project {
+  const { completedAt: _completedAt, archivedAt: _archivedAt, ...rest } = withActiveUntil(project, null, new Date(timestamp), () => createId('project-period'))
+  return {
+    ...rest,
+    archived: status === 'archived',
+    ...(status === 'completed' ? { completedAt: timestamp } : {}),
+    ...(status === 'archived' ? { archivedAt: timestamp } : {}),
+    updatedAt: timestamp,
+  }
 }
 
 function updatePlan(state: AppState, planId: Id, updater: (plan: DailyPlan) => DailyPlan): AppState {

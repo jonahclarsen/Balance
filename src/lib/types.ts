@@ -350,8 +350,11 @@ export type Project = {
   name: string
   // Formatted name with inline links; absent on projects created before it existed.
   nameHtml?: string
+  // The tasks under the name; absent until a project from before tasks is edited.
+  items?: PlanItem[]
+  // Text from before projects had tasks, or from an older version of the app.
+  // Read it through projectTasks, which turns it into tasks.
   description: string
-  // Formatted description with inline links; absent on descriptions written before it existed.
   descriptionHtml?: string
   color: string
   archived: boolean

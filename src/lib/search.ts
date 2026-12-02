@@ -3,6 +3,7 @@ import { isNoteTrashed } from './noteTrash'
 import { noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
 import { IDEA_GROUPS } from './ideas'
 import { navigationURL } from './navigationLinks'
+import { projectTasksText } from './projectTasks'
 import { historyDayHeading, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay } from './projects'
 import type { RecoverySearchMatch } from './store'
 
@@ -211,14 +212,14 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
   })
 
   const projectResults: SearchResult[] = state.projects.flatMap((project) => {
-    if (!matchesTerms(`${project.name} ${project.description}`, terms)) return []
+    if (!matchesTerms(`${project.name} ${projectTasksText(project)}`, terms)) return []
     const status = project.archived ? ' · Archived' : project.completedAt ? ' · Completed' : ''
     return [{
       kind: 'project' as const,
       id: project.id,
       title: project.name || 'Untitled project',
       meta: `Project${status}`,
-      preview: previewText(project.description),
+      preview: previewText(projectTasksText(project)),
       target: { kind: 'project' as const, projectId: project.id },
     }]
   })

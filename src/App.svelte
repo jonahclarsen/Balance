@@ -62,6 +62,7 @@
   import IdeaImportModal from './lib/IdeaImportModal.svelte'
   import CalendarCheckModal from './lib/CalendarCheckModal.svelte'
   import { calendarTaskAddedYesterday, createCalendarTask } from './lib/calendarCheck'
+  import { projectRootTask, projectTasks } from './lib/projectTasks'
   import { countIdeas, dueIdeaReviews, ideaGroupItems, findIdea, IDEA_GROUPS, readActiveIdeaGroup, saveActiveIdeaGroup, noteIdeasSeen, ideasSeenRecently } from './lib/ideas'
   import { canTranscribe, transcribeClips, transcriptionStatus } from './lib/voiceTranscription'
   import { IDEA_REVIEW_LABELS, type IdeaReviewKind } from './lib/ideaLinks'
@@ -338,6 +339,7 @@
     ? 'today'
     : (resumesLastView && storedWorkspaceViewState?.view) || 'next'
   let linkedProjectId = ''
+  let openProjectId = ''
 
   function applyDefaultZoom(zoom = APP_DEFAULT_ZOOM) {
     if (!isTauri()) {
@@ -620,6 +622,7 @@ return rows`
   let dailyReminderDraft = ''
   let dailyReminderInput: HTMLInputElement | null = null
   let dailyReminderHistoryRevision = 0
+  type TaskContainer = Pick<DailyPlan, 'id' | 'date' | 'items'>
   type ItemSurface = 'plan' | 'day-template' | 'list-template'
   type TreeNode = { id: Id; children: TreeNode[] }
   type ItemSelectionState = {
@@ -1046,8 +1049,18 @@ return rows`
   $: followViewWithImax(view)
   $: viewMaximized = maximizedView === view
   // Derived rather than computed on demand so switching surfaces retriggers the guard below.
+  $: if (view !== 'projects' && view !== 'projectHistory') openProjectId = ''
+  $: openProject = view === 'projects' || view === 'projectHistory'
+    ? $plannerStore.projects.find((project) => project.id === openProjectId)
+    : undefined
+  // The task tree being edited: the open project's, or the displayed day's.
+  $: activeTasks = (openProject
+    ? { id: openProject.id, date: '', items: [projectRootTask(openProject)] }
+    : activePlan) as TaskContainer | undefined
   $: activeItemContext =
-    view === 'today' && activePlan
+    openProject
+      ? `project:${openProject.id}`
+      : view === 'today' && activePlan
       ? `plan:${activePlan.id}`
       : view === 'templates' && selectedTemplate
         ? `day-template:${selectedTemplate.id}`
@@ -1409,7 +1422,7 @@ return rows`
     } else if (nextView === 'metrics') selectedMetricId = entityId
     else if (nextView === 'goals') goalSearch = ''
     // Undoing an add removes the project, so there is nothing to reveal.
-    else if (nextView === 'projects') linkedProjectId = destination.removed || view === 'projectHistory' ? '' : entityId
+    else if (nextView === 'projects') linkedProjectId = !$plannerStore.projects.some((project) => project.id === entityId) || view === 'projectHistory' ? '' : entityId
     // Project History shows stretches, so undoing one stays there.
     openMobileDrawerView(nextView === 'projects' && view === 'projectHistory' ? 'projectHistory' : nextView)
     await tick()
@@ -1422,7 +1435,7 @@ return rows`
     const attribute = {
       today: 'data-plan-item-id', lists: 'data-plan-item-id', templates: 'data-template-item-id',
       listTemplates: 'data-list-template-item-id', notes: 'data-note-item-id',
-      projects: 'data-project-id', ideas: 'data-plan-item-id', metrics: 'data-metric-question-id', goals: 'data-goal-id',
+      projects: 'data-plan-item-id', ideas: 'data-plan-item-id', metrics: 'data-metric-question-id', goals: 'data-goal-id',
     }[nextView]
     const targetId = nextView === 'goals' ? entityId : itemId
     // Goals have no container, and a note's rows only belong to the open note.
@@ -1978,6 +1991,7 @@ return rows`
       const plan = $plannerStore.plans.find(plan => findPlanItem(plan.items, target.id))
       const list = !plan && $plannerStore.lists.find(list => findPlanItem(list.items, target.id))
       const idea = !plan && !list && $plannerStore.ideaBuckets.find(group => findPlanItem(group.items, target.id))
+      const project = !plan && !list && !idea && $plannerStore.projects.find(project => findPlanItem(projectTasks(project), target.id))
       if (plan) { revealTaskParents(plan.items, target.id); openDateInToday(plan.date) }
       else if (list) {
         revealTaskParents(list.items, target.id)
@@ -1985,7 +1999,13 @@ return rows`
         listViewTemplateId = list.listTemplateId
         openListHistory()
       } else if (idea) { revealTaskParents(idea.items, target.id); showIdeaGroup(idea.kind); view = 'ideas' }
-      else return unavailableLink()
+      else if (project) {
+        revealTaskParents(projectTasks(project), target.id)
+        await openActiveProject(project.id)
+        // The modal opens a moment after its page shows.
+        await tick()
+        await tick()
+      } else return unavailableLink()
       selector = `[data-plan-item-id="${CSS.escape(target.id)}"]`
     } else if (target.kind === 'note') {
       const note = allNotes.find(note => note.id === target.id)
@@ -2051,17 +2071,17 @@ return rows`
         ? openItemLinkFromShortcut(currentDayPlan, nextTask.item, currentDay)
         : false
     }
-    if (activeItemSurface() !== 'plan' || !activePlan) return false
+    if (activeItemSurface() !== 'plan' || !activeTasks) return false
 
     const itemId = selectedItemIds.length > 0
       ? (selectionFocusId ?? selectedItemIds.at(-1) ?? null)
       : activeFocusedItemId()
-    const item = itemId ? findPlanItem(activePlan.items, itemId) : null
+    const item = itemId ? findPlanItem(activeTasks.items, itemId) : null
     if (!item) return false
-    return openItemLinkFromShortcut(activePlan, item)
+    return openItemLinkFromShortcut(activeTasks, item)
   }
 
-  function openItemLinkFromShortcut(plan: DailyPlan, item: PlanItem, date?: string): boolean {
+  function openItemLinkFromShortcut(plan: Pick<DailyPlan, 'id'>, item: PlanItem, date?: string): boolean {
     return openRenderedLinkFromShortcut(
       renderItemDisplayHTML(item.html, item.text, linkifyItemText(item.text, listTemplates, metrics, notes)),
       (link) => openLink(link, { container: 'plan', containerId: plan.id, itemId: item.id }, date),
@@ -4989,16 +5009,16 @@ return rows`
       return
     }
 
-    if (activeItemSurface() === 'plan' && activePlan && key === 'd' && !event.shiftKey && selectedItemIds.length > 0) {
+    if (activeItemSurface() === 'plan' && activeTasks && key === 'd' && !event.shiftKey && selectedItemIds.length > 0) {
       event.preventDefault()
-      toggleSelectedPlanItemsDone(activePlan.id)
+      toggleSelectedPlanItemsDone(activeTasks.id)
       return
     }
 
-    if (activeItemSurface() === 'plan' && activePlan && key === 'r' && !event.shiftKey) {
+    if (activeItemSurface() === 'plan' && activeTasks && key === 'r' && !event.shiftKey) {
       // Always claim Cmd+R on Today so it never reloads the window mid-edit.
       event.preventDefault()
-      if (!event.repeat) void togglePlanItemChildrenFromKeyboard(activePlan.items)
+      if (!event.repeat) void togglePlanItemChildrenFromKeyboard(activeTasks.items)
       return
     }
 
@@ -5043,7 +5063,7 @@ return rows`
 
       event.preventDefault()
       const done = !item.done
-      plannerStore.patchPlanItem(plan.id, item.id, { done })
+      taskActions(plan.id).patchPlanItem(plan.id, item.id, { done })
       if (done) void focusTaskBelow(plan.id, [item.id])
       return
     }
@@ -5208,7 +5228,7 @@ return rows`
     const surface = activeItemSurface()
     const selectedIds = new Set(itemIds)
 
-    if (surface === 'plan') return collectSelectedTimeItems(activePlan?.items ?? [], selectedIds)
+    if (surface === 'plan') return collectSelectedTimeItems(activeTasks?.items ?? [], selectedIds)
     if (surface === 'day-template') return collectSelectedTimeItems(selectedTemplate?.items ?? [], selectedIds)
 
     return []
@@ -5234,7 +5254,7 @@ return rows`
     const surface = activeItemSurface()
     const selectedIds = new Set(itemIds)
 
-    if (surface === 'plan') return [...collectTimedTargetItems(activePlan?.items ?? [], selectedIds)]
+    if (surface === 'plan') return [...collectTimedTargetItems(activeTasks?.items ?? [], selectedIds)]
     if (surface === 'day-template') return [...collectTimedTargetItems(selectedTemplate?.items ?? [], selectedIds)]
 
     return []
@@ -5262,7 +5282,7 @@ return rows`
       ? { mergeKey, mergeWindowMs: TIME_KEYBOARD_MERGE_WINDOW_MS }
       : undefined
 
-    if (surface === 'plan') plannerStore.patchPlanItem(containerId, itemId, patch, options)
+    if (surface === 'plan') taskActions(containerId).patchPlanItem(containerId, itemId, patch, options)
     else if (surface === 'day-template') plannerStore.patchTemplateItem(containerId, itemId, patch, options)
   }
 
@@ -5278,7 +5298,7 @@ return rows`
         patchSelectedTimeItem(item.id, { startMinutes: null, endMinutes: null, timeHidden: null })
       } else if (!hasActiveTimeRange(item)) {
         const range = surface === 'plan'
-          ? defaultPlanItemTimeRange(activePlan?.items ?? [], item.id, activePlan?.date)
+          ? defaultPlanItemTimeRange(activeTasks?.items ?? [], item.id, activeTasks?.date)
           : defaultTemplateItemTimeRange(selectedTemplate?.items ?? [], item.id)
         patchSelectedTimeItem(item.id, { ...range, timeHidden: null })
       }
@@ -5358,11 +5378,24 @@ return rows`
     }
   }
 
-  function planContainingItem(itemId: Id): DailyPlan | undefined {
-    return activePlan && findPlanItem(activePlan.items, itemId) ? activePlan : undefined
+  function planContainingItem(itemId: Id): TaskContainer | undefined {
+    return activeTasks && findPlanItem(activeTasks.items, itemId) ? activeTasks : undefined
+  }
+
+  // A project's tasks take the same actions as a day's.
+  function taskActions(containerId: Id) {
+    return $plannerStore.projects.some((project) => project.id === containerId) ? plannerStore.projectTasks : plannerStore
+  }
+
+  function taskContainer(containerId: Id): TaskContainer | undefined {
+    const project = $plannerStore.projects.find((candidate) => candidate.id === containerId)
+    return project
+      ? { id: project.id, date: '', items: [projectRootTask(project)] }
+      : $plannerStore.plans.find((plan) => plan.id === containerId)
   }
 
   function activeItemSurface(): ItemSurface | null {
+    if (openProject) return 'plan'
     if (view === 'today' && activePlan) return 'plan'
     if (view === 'templates' && selectedTemplate) return 'day-template'
     if (view === 'listTemplates' && selectedListTemplate) return 'list-template'
@@ -5371,7 +5404,7 @@ return rows`
 
   function activeItemContainerId(): Id | null {
     const surface = activeItemSurface()
-    if (surface === 'plan') return activePlan?.id ?? null
+    if (surface === 'plan') return activeTasks?.id ?? null
     if (surface === 'day-template') return selectedTemplate?.id ?? null
     if (surface === 'list-template') return selectedListTemplate?.id ?? null
     return null
@@ -5379,7 +5412,7 @@ return rows`
 
   function activeItemTree(): TreeNode[] {
     const surface = activeItemSurface()
-    if (surface === 'plan') return (activePlan?.items ?? []) as TreeNode[]
+    if (surface === 'plan') return (activeTasks?.items ?? []) as TreeNode[]
     if (surface === 'day-template') return (selectedTemplate?.items ?? []) as TreeNode[]
     if (surface === 'list-template') return (selectedListTemplate?.items ?? []) as TreeNode[]
     return []
@@ -5880,14 +5913,14 @@ return rows`
     const surface = activeItemSurface()
     const containerId = activeItemContainerId()
     if (!surface || !containerId) return []
-    if (surface === 'plan') return plannerStore.copyPlanItems(containerId, selectedItemIds).map((item) => item.id)
+    if (surface === 'plan') return taskActions(containerId).copyPlanItems(containerId, selectedItemIds).map((item) => item.id)
     if (surface === 'day-template') return plannerStore.copyTemplateItems(containerId, selectedItemIds).map((item) => item.id)
     return plannerStore.copyListTemplateItems(containerId, selectedItemIds).map((item) => item.id)
   }
 
   function selectedPlanItems() {
-    if (!activePlan) return []
-    const plan = activePlan
+    if (!activeTasks) return []
+    const plan = activeTasks
     return selectedItemIds
       .map((itemId) => findPlanItem(plan.items, itemId))
       .filter((item): item is PlanItem => item !== null)
@@ -5895,24 +5928,24 @@ return rows`
 
   // Dragging one selected task carries the whole selection with it.
   function movePlanItemFromDrag(planId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) {
-    const selectedRoots = activeItemSurface() === 'plan' && activePlan?.id === planId && selectedItemIdSet.has(sourceId)
-      ? plannerStore.copyPlanItems(planId, selectedItemIds)
+    const selectedRoots = activeItemSurface() === 'plan' && activeTasks?.id === planId && selectedItemIdSet.has(sourceId)
+      ? taskActions(planId).copyPlanItems(planId, selectedItemIds)
       : []
     if (selectedRoots.length < 2) {
-      plannerStore.movePlanItem(planId, sourceId, targetId, placement)
+      taskActions(planId).movePlanItem(planId, sourceId, targetId, placement)
       return
     }
     // A drop onto the selection itself has nowhere to go.
     if (selectedRoots.some((root) => root.id === targetId || findPlanItem(root.children, targetId))) return
-    plannerStore.movePlanItems(planId, selectedRoots.map((root) => root.id), targetId, placement)
+    taskActions(planId).movePlanItems(planId, selectedRoots.map((root) => root.id), targetId, placement)
   }
 
   function toggleSelectedPlanItemsDone(planId: Id): boolean | null {
-    if (activeItemSurface() !== 'plan' || activePlan?.id !== planId) return null
+    if (activeItemSurface() !== 'plan' || activeTasks?.id !== planId) return null
     const items = selectedPlanItems()
     if (items.length === 0) return null
     const done = !items.every((item) => item.done)
-    plannerStore.patchPlanItemsDone(planId, items.map((item) => item.id), done)
+    taskActions(planId).patchPlanItemsDone(planId, items.map((item) => item.id), done)
     return done
   }
 
@@ -5926,14 +5959,14 @@ return rows`
   }
 
   async function addPlanItemAfterSelection() {
-    if (activeItemSurface() !== 'plan' || !activePlan) return
+    if (activeItemSurface() !== 'plan' || !activeTasks) return
 
     const selectedIds = new Set(selectedItemIds)
-    const finalSelectedId = flattenItemIds(activePlan.items).filter((itemId) => selectedIds.has(itemId)).at(-1)
+    const finalSelectedId = flattenItemIds(activeTasks.items).filter((itemId) => selectedIds.has(itemId)).at(-1)
     if (!finalSelectedId) return
 
-    const newItemId = plannerStore.splitPlanItem(
-      activePlan.id,
+    const newItemId = taskActions(activeTasks.id).splitPlanItem(
+      activeTasks.id,
       finalSelectedId,
       {},
       { html: '', text: '' },
@@ -5948,9 +5981,9 @@ return rows`
     const surface = activeItemSurface()
     const containerId = activeItemContainerId()
     if (!surface || !containerId || selectedItemIds.length === 0) return
-    if (surface === 'plan' && activePlan) {
-      const items = plannerStore.copyPlanItems(containerId, selectedItemIds)
-      if (items.length > 0) writePlanItemsToSystemClipboard({ items, cut: false, sourceDate: activePlan.date, portable: selectedItemIds.length > 1 })
+    if (surface === 'plan' && activeTasks) {
+      const items = taskActions(containerId).copyPlanItems(containerId, selectedItemIds)
+      if (items.length > 0) writePlanItemsToSystemClipboard({ items, cut: false, sourceDate: activeTasks.date, portable: selectedItemIds.length > 1 })
       return
     }
     if (surface === 'day-template') {
@@ -5968,10 +6001,10 @@ return rows`
   }
 
   function copyPlanItemFromMenu(planId: Id, itemId: Id) {
-    const plan = $plannerStore.plans.find((candidate) => candidate.id === planId)
+    const plan = taskContainer(planId)
     if (!plan) return
 
-    const items = plannerStore.copyPlanItems(planId, [itemId])
+    const items = taskActions(planId).copyPlanItems(planId, [itemId])
     if (items.length > 0) writePlanItemsToSystemClipboard({ items, cut: false, sourceDate: plan.date })
   }
 
@@ -5987,10 +6020,10 @@ return rows`
   }
 
   function cutPlanItemFromMenu(planId: Id, itemId: Id) {
-    const plan = $plannerStore.plans.find((candidate) => candidate.id === planId)
+    const plan = taskContainer(planId)
     if (!plan) return
 
-    const items = plannerStore.cutPlanItems(planId, [itemId])
+    const items = taskActions(planId).cutPlanItems(planId, [itemId])
     if (items.length > 0) writePlanItemsToSystemClipboard({ items, cut: true, sourceDate: plan.date })
   }
 
@@ -5999,9 +6032,9 @@ return rows`
     const containerId = activeItemContainerId()
     if (!surface || !containerId || selectedItemIds.length === 0) return
     const orderedIds = flattenItemIds(activeItemTree())
-    if (surface === 'plan' && activePlan) {
-      const items = plannerStore.cutPlanItems(containerId, selectedItemIds)
-      if (items.length > 0) writePlanItemsToSystemClipboard({ items, cut: true, sourceDate: activePlan.date, portable: selectedItemIds.length > 1 })
+    if (surface === 'plan' && activeTasks) {
+      const items = taskActions(containerId).cutPlanItems(containerId, selectedItemIds)
+      if (items.length > 0) writePlanItemsToSystemClipboard({ items, cut: true, sourceDate: activeTasks.date, portable: selectedItemIds.length > 1 })
       await finishCut(orderedIds, items)
       return
     }
@@ -6041,7 +6074,7 @@ return rows`
     const containerId = activeItemContainerId()
     if (!surface || !containerId || selectedItemIds.length === 0) return
     const deletedIds = surface === 'plan'
-      ? plannerStore.deletePlanItems(containerId, selectedItemIds)
+      ? taskActions(containerId).deletePlanItems(containerId, selectedItemIds)
       : surface === 'day-template'
         ? plannerStore.deleteTemplateItems(containerId, selectedItemIds)
         : plannerStore.deleteListTemplateItems(containerId, selectedItemIds)
@@ -6053,8 +6086,8 @@ return rows`
     const containerId = activeItemContainerId()
     if (!surface || !containerId) return
     if (surface === 'plan') {
-      if (direction === 'in') plannerStore.indentPlanItems(containerId, rootIds)
-      else plannerStore.outdentPlanItems(containerId, rootIds)
+      if (direction === 'in') taskActions(containerId).indentPlanItems(containerId, rootIds)
+      else taskActions(containerId).outdentPlanItems(containerId, rootIds)
     } else if (surface === 'day-template') {
       if (direction === 'in') plannerStore.indentTemplateItems(containerId, rootIds)
       else plannerStore.outdentTemplateItems(containerId, rootIds)
@@ -6081,7 +6114,7 @@ return rows`
     itemId: Id,
     direction: MoveDirection,
   ) {
-    const plan = $plannerStore.plans.find((candidate) => candidate.id === planId)
+    const plan = taskContainer(planId)
     if (!plan) return false
 
     const previousSibling = direction === 'up' ? previousPlanItemSibling(plan.items, itemId) : null
@@ -6108,7 +6141,7 @@ return rows`
     direction: MoveDirection,
   ) {
     if (!canMovePlanItemFromKeyboard(planId, itemId, direction)) return false
-    plannerStore.movePlanItemWithinLevel(planId, itemId, direction)
+    taskActions(planId).movePlanItemWithinLevel(planId, itemId, direction)
     return true
   }
 
@@ -6119,7 +6152,7 @@ return rows`
     if (surface === 'plan' && rootIds.length === 1) {
       if (!movePlanItemWithinLevelFromKeyboard(containerId, rootIds[0], direction)) return
     } else if (surface === 'plan') {
-      plannerStore.movePlanItemsWithinLevel(containerId, rootIds, direction)
+      taskActions(containerId).movePlanItemsWithinLevel(containerId, rootIds, direction)
     } else if (surface === 'day-template') plannerStore.moveTemplateItemsWithinLevel(containerId, rootIds, direction)
     else plannerStore.moveListTemplateItemsWithinLevel(containerId, rootIds, direction)
     await tick()
@@ -6281,8 +6314,8 @@ return rows`
     destination?: { planId: Id; targetId: Id; placement: 'after' },
   ) {
     const destinationPlan = destination
-      ? $plannerStore.plans.find((plan) => plan.id === destination.planId)
-      : activePlan
+      ? taskContainer(destination.planId)
+      : activeTasks
     if (!destinationPlan) return
 
     const targetId = destination?.targetId ?? pasteTargetPlanItemId()
@@ -6294,8 +6327,9 @@ return rows`
           : 'after'
     )
 
-    if (countIdeas(planItemClipboard.items) >= PASTE_REVIEW_THRESHOLD && planItemClipboard.sourceDate !== destinationPlan.date) {
-      void sortPastedPlanItems(destinationPlan, planItemClipboard.items, targetId, placement, planItemClipboard.cut)
+    const destinationDay = $plannerStore.plans.find((plan) => plan.id === destinationPlan.id)
+    if (destinationDay && countIdeas(planItemClipboard.items) >= PASTE_REVIEW_THRESHOLD && planItemClipboard.sourceDate !== destinationDay.date) {
+      void sortPastedPlanItems(destinationDay, planItemClipboard.items, targetId, placement, planItemClipboard.cut)
       return
     }
 
@@ -6370,10 +6404,10 @@ return rows`
     placement: 'before' | 'after' | 'replace',
     cut: boolean,
   ) {
-    const plan = $plannerStore.plans.find((candidate) => candidate.id === planId)
+    const plan = taskContainer(planId)
     if (!plan) return
 
-    const pastedRootIds = plannerStore.pastePlanItems(plan.id, items, targetId, placement)
+    const pastedRootIds = taskActions(planId).pastePlanItems(plan.id, items, targetId, placement)
     if (pastedRootIds.length === 0) return
 
     selectedItemIds = pastedRootIds
@@ -6758,10 +6792,10 @@ return rows`
   }
 
   function shouldReplaceFocusedPlanItemOnPaste(targetId: Id | null) {
-    if (!activePlan || !targetId) return false
+    if (!activeTasks || !targetId) return false
     if (!(document.activeElement instanceof HTMLElement) || !document.activeElement.matches('[data-plan-text-input]')) return false
 
-    const item = findPlanItem(activePlan.items, targetId)
+    const item = findPlanItem(activeTasks.items, targetId)
     // Only replace a genuinely empty leaf. Replacing an empty-titled item that still has
     // children would cascade-delete the whole subtree (data loss on paste).
     return Boolean(
@@ -8520,6 +8554,27 @@ return rows`
         searchShortcutLabel={isMac ? '⌘F' : 'Ctrl+F'}
         projects={$plannerStore.projects}
         {linkedProjectId}
+        bind:openProjectId
+        selection={{
+          ids: selectedItemIdSet,
+          dragging: selectingItems,
+          onPointerDown: beginItemSelection,
+          onPointerMove: handleSelectionPointerMove,
+          onPointerEnter: extendItemSelection,
+          onMobileStart: startMobileItemSelection,
+          onMobileToggle: toggleMobileItemSelection,
+          onShiftArrow: selectItemWithAdjacent,
+          toggleDone: toggleSelectedPlanItemsDone,
+        }}
+        moveItem={movePlanItemFromDrag}
+        moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
+        onCopyItem={copyPlanItemFromMenu}
+        onPasteItem={pastePlanItemFromMenu}
+        onCutItem={cutPlanItemFromMenu}
+        mobile={phoneLayout}
+        {listTemplates}
+        {metrics}
+        {notes}
         now={projectClock}
         showingHistory={view === 'projectHistory'}
         onSort={() => { sortLinkId = ''; view = 'projectSort' }}

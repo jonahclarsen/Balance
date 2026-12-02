@@ -102,6 +102,8 @@
   // Idea rows have no schedule: no time pill, add-time button or time menu entries.
   export let hideTime = false
   export let placeholder = 'Plan item'
+  // A project's name: one line, and it can't be moved or removed.
+  export let projectName = false
 
   $: selected = selectedItemIds.has(item.id)
   let matchedGoals: Goal[] = []
@@ -954,6 +956,7 @@
   wholeRowSelection={mobileSelectionMode}
   interactive={!locked}
   showSelectionHandle={!mobile}
+  movable={!projectName}
   {moveItem}
   {onSelectionPointerDown}
   {onSelectionPointerMove}
@@ -1056,13 +1059,14 @@
         text={item.text}
         done={item.done}
         {placeholder}
-        ariaLabel="Plan item"
+        ariaLabel={projectName ? 'Project name' : 'Plan item'}
+        singleLine={projectName}
         revision={historyRevision}
         onChange={(html, text, options) => patchItem(planId, item.id, { html, text }, options)}
         onArrowKey={handleTextArrowKey}
         interceptShiftArrowAtBoundary
         onSplit={handleTextSplit}
-        enterInsertsLineBreak={mobile}
+        enterInsertsLineBreak={mobile && !projectName}
         onBackspaceEmpty={handleBackspaceEmpty}
         onBackspaceStart={handleBackspaceStart}
         onMetaBackspaceEnd={handleMetaBackspaceEnd}
@@ -1147,12 +1151,14 @@
             {/if}
             <button type="button" role="menuitem" on:click|stopPropagation={() => {
               mobileMenuOpen = false
-              window.dispatchEvent(new CustomEvent('balance-copy-link', { detail: `balance://task/${item.id}` }))
+              window.dispatchEvent(new CustomEvent('balance-copy-link', { detail: projectName ? `balance://projects/${item.id}` : `balance://task/${item.id}` }))
             }}>Copy link</button>
             <button type="button" role="menuitem" on:click|stopPropagation={copyTask}>Copy</button>
             <button type="button" role="menuitem" on:click|stopPropagation={pasteTask}>Paste</button>
-            <button type="button" role="menuitem" on:click|stopPropagation={cutTask}>Cut</button>
-            <button type="button" role="menuitem" on:click|stopPropagation={removeTask}>Remove</button>
+            {#if !projectName}
+              <button type="button" role="menuitem" on:click|stopPropagation={cutTask}>Cut</button>
+              <button type="button" role="menuitem" on:click|stopPropagation={removeTask}>Remove</button>
+            {/if}
             <button type="button" role="menuitem" on:click|stopPropagation={startMobileSelection}>Select tasks</button>
           </div>
         {/if}

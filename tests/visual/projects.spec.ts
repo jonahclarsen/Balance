@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { generateDay, hidePrimaryNavigation, openView, showPrimaryNavigation, skipCalendarCheck } from '../helpers/navigation'
 
 test.beforeEach(({ page }) => skipCalendarCheck(page))
@@ -9,6 +9,14 @@ test.use({ timezoneId: 'America/Vancouver' })
 async function addProject(page: Page, name: string) {
   await page.getByRole('textbox', { name: 'New project name' }).fill(name)
   await page.getByRole('button', { name: 'Add', exact: true }).click()
+}
+
+// The open project's tasks, in order, without its name.
+const taskInputs = (details: Locator) => details.locator('.project-tasks').getByRole('textbox', { name: 'Plan item', exact: true })
+
+async function addTask(details: Locator, text: string) {
+  await details.getByRole('button', { name: '+ Add item' }).click()
+  await taskInputs(details).last().fill(text)
 }
 
 async function readState(page: Page) {
@@ -76,8 +84,7 @@ test('completed and archived projects move to dated sections and support undo, r
 
   await page.locator('.project-card', { hasText: 'Synthetic garden' }).click()
   const details = page.getByRole('dialog', { name: 'Synthetic garden details', exact: true })
-  await details.getByRole('textbox', { name: 'Description' }).fill('Native plants')
-  await details.getByRole('textbox', { name: 'Description' }).blur()
+  await addTask(details, 'Native plants')
   await details.getByRole('button', { name: 'Mark active', exact: true }).click()
   await details.getByRole('button', { name: '3 days', exact: true }).click()
   await expect(details).toHaveCount(0)
@@ -91,7 +98,7 @@ test('completed and archived projects move to dated sections and support undo, r
   await expect(page.locator('.sidebar-active-projects')).toHaveCount(0)
   const afterComplete = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic garden')
   expect(afterComplete.activeUntil).toBeUndefined()
-  expect(afterComplete.description).toBe('Native plants')
+  expect(afterComplete.items.map((item: any) => item.text)).toEqual(['Native plants'])
 
   await page.evaluate(async () => {
     const path = '/src/lib/store.ts'
@@ -374,7 +381,8 @@ test('open projects are ordered by their last edit and open on a tap', async ({ 
     const { plannerStore } = await import(/* @vite-ignore */ path)
     let projects: any[] = []
     plannerStore.subscribe((state: any) => { projects = state.projects })()
-    plannerStore.updateProject(projects.find((project) => project.name === 'Third project').id, { name: 'Third project edited', nameHtml: 'Third project edited' })
+    const { id } = projects.find((project) => project.name === 'Third project')
+    plannerStore.projectTasks.patchPlanItem(id, id, { text: 'Third project edited', html: 'Third project edited' })
   })
   await expect(names).toHaveText(['Third project edited', 'First project', 'Second project'])
   await page.reload()
@@ -463,7 +471,7 @@ test('pasting a link over selected project name text links it when creating and 
   await expect(heading.getByRole('link', { name: 'Synthetic' })).toHaveAttribute('href', 'https://example.com/plan')
 })
 
-test('rapid adding keeps the cursor in place, and the name field opens at its end and closes on Enter', async ({ page }) => {
+test('rapid adding keeps the cursor in place, and a project opens at the end of its name with Enter adding a task', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   const newName = page.getByRole('textbox', { name: 'New project name' })
@@ -481,29 +489,34 @@ test('rapid adding keeps the cursor in place, and the name field opens at its en
   const details = page.getByRole('dialog', { name: /^Synthetic one.* details$/ })
   const editName = details.getByRole('textbox', { name: 'Project name', exact: true })
   await expect(editName).toBeFocused()
-  await page.keyboard.type(' plan ')
-  await details.getByRole('textbox', { name: 'Description' }).fill('Synthetic notes\n\nMore')
-  await details.getByRole('textbox', { name: 'Description' }).blur()
-  await editName.focus()
-  await editName.press('Enter')
+  await page.keyboard.type(' plan')
+  await page.keyboard.press('Enter')
+  await expect(taskInputs(details)).toHaveCount(1)
+  await expect(taskInputs(details).first()).toBeFocused()
+  await page.keyboard.type('Synthetic notes')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('More')
+  await expect(editName).toHaveText('Synthetic one plan')
+  await page.keyboard.press('Escape')
   await expect(details).toHaveCount(0)
   await expect(page.locator('.project-card .project-name')).toHaveText(['Synthetic one plan:', 'Synthetic two'])
-  await expect(page.locator('.project-card .project-description')).toHaveText(['Synthetic notes…'])
+  await expect(page.locator('.project-card .project-tasks-preview')).toHaveText(['Synthetic notes…'])
   const { projects } = await readState(page)
   expect(projects.find((project: any) => project.name.startsWith('Synthetic one')).name).toBe('Synthetic one plan')
 })
 
-test('Mod+F searches projects, showing a full description only while the search matches it', async ({ page }) => {
+test('Mod+F searches projects, showing every task only while the search matches one', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   await addProject(page, 'Synthetic find')
   const card = page.locator('.project-card', { hasText: 'Synthetic find' })
   await card.click()
   const details = page.getByRole('dialog')
-  // Past the ellipsis on one line, and on a line the preview leaves out.
-  await details.getByRole('textbox', { name: 'Description' }).fill(`${'filler words '.repeat(100)}orchid\n\nSecond line tulip`)
-  await details.getByRole('textbox', { name: 'Description' }).press('Escape')
-  const description = card.locator('.project-description')
+  // Past the ellipsis on one line, and in a task the preview leaves out.
+  await addTask(details, `${'filler words '.repeat(100)}orchid`)
+  await addTask(details, 'Second line tulip')
+  await page.keyboard.press('Escape')
+  const description = card.locator('.project-tasks-preview')
   const preview = `${'filler words '.repeat(100)}orchid…`
   await expect(description).toHaveText(preview)
   const dotOffset = () => card.evaluate((element) => element.querySelector('.project-dot')!.getBoundingClientRect().top - element.getBoundingClientRect().top)
@@ -522,195 +535,134 @@ test('Mod+F searches projects, showing a full description only while the search 
     await expect(search).toBeFocused()
   }
 
-  // A match on the name leaves the description alone.
+  // A match on the name leaves the preview alone.
   await search.fill('Synthetic find')
   await expect(description).toHaveText(preview)
   await search.fill('')
   await expect(description).toHaveText(preview)
 })
 
-test('long project descriptions truncate within the page and remain editable in full', async ({ page }) => {
+test('long project tasks truncate on the card and scroll within the project', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
-  await addProject(page, 'Synthetic long description')
-  const card = page.locator('.project-card', { hasText: 'Synthetic long description' })
+  await addProject(page, 'Synthetic long')
+  const card = page.locator('.project-card', { hasText: 'Synthetic long' })
   await card.click()
-  // Long enough to overflow in any platform's font.
-  const description = 'A very long first line with words '.repeat(300)
+  const text = 'A very long first line with words '.repeat(300).trim()
   const details = page.getByRole('dialog')
-  await details.getByRole('textbox', { name: 'Description' }).fill(description)
-  await details.getByRole('textbox', { name: 'Description' }).press('Escape')
-  const preview = card.locator('.project-description')
-  await expect(preview).toHaveText(description.trim())
+  await addTask(details, text)
+  await page.keyboard.press('Escape')
+  const preview = card.locator('.project-tasks-preview')
+  await expect(preview).toHaveText(text)
   expect(await preview.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
-  await expect(preview).toHaveCSS('text-overflow', 'ellipsis')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-  const cardBounds = await card.boundingBox()
-  const panelBounds = await page.locator('.projects-panel').boundingBox()
-  expect(cardBounds!.x + cardBounds!.width).toBeLessThanOrEqual(panelBounds!.x + panelBounds!.width + 1)
   await card.click()
-  const field = details.getByRole('textbox', { name: 'Description' })
-  await expect(field).toHaveText(description)
-  // The description fills the card up to its max height instead of the card scrolling.
+  await expect(taskInputs(details)).toHaveText(text)
   const fit = await details.evaluate(card => {
     const body = card.querySelector<HTMLElement>('.project-details')!
-    const editor = card.querySelector<HTMLElement>('.description-editor')!
-    return {
-      bodyScrolls: body.scrollHeight > body.clientHeight,
-      editorScrolls: editor.scrollHeight > editor.clientHeight,
-      cardFull: card.getBoundingClientRect().height >= Math.min(innerHeight * 0.82, card.parentElement!.clientHeight - 48) - 2,
-    }
+    const tasks = card.querySelector<HTMLElement>('.project-tasks')!
+    return { bodyScrolls: body.scrollHeight > body.clientHeight, tasksScroll: tasks.scrollHeight > tasks.clientHeight }
   })
-  expect(fit).toEqual({ bodyScrolls: false, editorScrolls: true, cardFull: true })
-  await field.fill('Synthetic\nshort\nnotes\nthat\nfit')
-  expect(await field.evaluate(editor => editor.scrollHeight <= editor.clientHeight)).toBe(true)
+  expect(fit).toEqual({ bodyScrolls: false, tasksScroll: true })
 })
 
-test('a long description stays clear of the controls below it on a short screen', async ({ page }) => {
+test('a long task stays clear of the controls below it on a short screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 340 })
   await page.goto('/')
   await openView(page, 'Projects')
   await addProject(page, 'Synthetic short screen')
   await page.locator('.project-card', { hasText: 'Synthetic short screen' }).click()
   const details = page.getByRole('dialog')
-  await details.getByRole('button', { name: 'Mark active' }).click()
-  await details.getByRole('button', { name: '3 days' }).click()
-  await page.locator('.project-card', { hasText: 'Synthetic short screen' }).click()
-  await details.getByRole('textbox', { name: 'Description' }).fill('Synthetic words for a long description. '.repeat(80))
-  await expect(details.getByText(/^Active until/)).toBeVisible()
-  const gap = await details.evaluate(card => {
-    const editor = card.querySelector('.description-editor')!.getBoundingClientRect()
-    const status = card.querySelector('.project-status')!.getBoundingClientRect()
-    return status.top - editor.bottom
-  })
+  await addTask(details, 'Synthetic words for a long task. '.repeat(80))
+  const gap = await details.evaluate(card =>
+    card.querySelector('.project-actions')!.getBoundingClientRect().top - card.querySelector('.project-tasks')!.getBoundingClientRect().bottom)
   expect(gap).toBeGreaterThanOrEqual(0)
 })
 
-test('clicking anywhere in the description field places the caret', async ({ page }) => {
+test('a project is one task tree: its tasks check, nest and stay under its name', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
-  await addProject(page, 'Synthetic click')
-  await page.locator('.project-card', { hasText: 'Synthetic click' }).click()
-  const dialog = page.getByRole('dialog')
-  const description = dialog.getByRole('textbox', { name: 'Description' })
-  const field = dialog.locator('.description-editor')
-  const { width, height } = (await field.boundingBox())!
-  for (const position of [{ x: width / 2, y: height - 4 }, { x: 4, y: 4 }]) {
-    await dialog.getByRole('textbox', { name: 'Project name', exact: true }).focus()
-    await field.click({ position })
-    await expect(description).toBeFocused()
-    await page.keyboard.type('x')
+  await addProject(page, 'Synthetic tree')
+  await page.locator('.project-card', { hasText: 'Synthetic tree' }).click()
+  const details = page.getByRole('dialog', { name: 'Synthetic tree details', exact: true })
+  const name = details.getByRole('textbox', { name: 'Project name', exact: true })
+  const inputs = taskInputs(details)
+  const tree = async () => {
+    const outline = (items: any[]): any[] => items.map((item) => [item.text, item.done, outline(item.children)])
+    return outline((await readState(page)).projects[0].items)
   }
-  await expect(description).toHaveText('xx')
+  await expect(name).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Seeds')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Tomatoes')
+  await page.keyboard.press('Tab')
+  await expect.poll(tree).toEqual([['Seeds', false, [['Tomatoes', false, []]]]])
+
+  // One level under the name is as far out as a task goes.
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(tree).toEqual([['Seeds', false, []], ['Tomatoes', false, []]])
+  await page.keyboard.press('Shift+Tab')
+  await expect(inputs).toHaveText(['Seeds', 'Tomatoes'])
+  await expect.poll(tree).toEqual([['Seeds', false, []], ['Tomatoes', false, []]])
+  await name.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(name).toHaveText('Synthetic tree')
+
+  // Moving, undoing and checking all work as on Today.
+  await inputs.nth(1).focus()
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect(inputs).toHaveText(['Tomatoes', 'Seeds'])
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(inputs).toHaveText(['Seeds', 'Tomatoes'])
+  const checks = details.locator('.project-tasks').getByRole('checkbox')
+  await checks.nth(1).click()
+  await expect.poll(tree).toEqual([['Seeds', true, []], ['Tomatoes', false, []]])
+  await checks.nth(2).click()
+  await expect.poll(tree).toEqual([['Seeds', true, []], ['Tomatoes', true, []]])
+  expect((await readState(page)).projects[0].completedAt).toBeUndefined()
+
+  // Selecting everything and deleting leaves the name.
+  await inputs.nth(0).focus()
+  await page.keyboard.press('ControlOrMeta+Shift+a')
+  await page.keyboard.press('ControlOrMeta+Shift+a')
+  await page.keyboard.press('Delete')
+  await expect(inputs).toHaveCount(0)
+  await expect(name).toHaveText('Synthetic tree')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(inputs).toHaveText(['Seeds', 'Tomatoes'])
+
+  // Checking the name completes the project.
+  await checks.nth(0).click()
+  await expect(page.locator('section[aria-labelledby="completed-projects-title"] .project-card')).toHaveText(/Synthetic tree/)
+  await checks.nth(0).click()
+  await expect(page.locator('section[aria-labelledby="open-projects-title"] .project-card')).toHaveText(/Synthetic tree/)
 })
 
-test('typing continues at the caret after new lines resize the project modal', async ({ page }) => {
+test('an old description opens as tasks, saved as tasks on the first edit', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
-  await addProject(page, 'Synthetic growing')
-  await page.locator('.project-card', { hasText: 'Synthetic growing' }).click()
-  const dialog = page.getByRole('dialog')
-  const description = dialog.getByRole('textbox', { name: 'Description' })
-  await description.click()
-  await description.pressSequentially('first')
-  const height = (await dialog.boundingBox())!.height
-  for (let line = 0; line < 8; line += 1) await description.press('Enter')
-  await expect.poll(async () => (await dialog.boundingBox())!.height).toBeGreaterThan(height)
-  await expect(description).toBeFocused()
-  await description.pressSequentially('last')
-  await description.press('Escape')
-  const { projects } = await readState(page)
-  const saved = projects.find((project: any) => project.name === 'Synthetic growing')
-  expect(saved.description).toBe(`first${'\n'.repeat(8)}last`)
-})
-
-test('project descriptions take bulleted lists like Notes and keep them as readable text', async ({ page }) => {
-  await page.goto('/')
-  await openView(page, 'Projects')
-  await addProject(page, 'Synthetic bullets')
-  const card = page.locator('.project-card', { hasText: 'Synthetic bullets' })
-  await card.click()
-  const description = page.getByRole('dialog').getByRole('textbox', { name: 'Description' })
-  await description.click()
-  await description.pressSequentially('Plan')
-  await description.press('Enter')
-  await description.pressSequentially('- Seeds')
-  await description.press('Enter')
-  await description.press('Tab')
-  await description.pressSequentially('Tomatoes')
-  await description.press('Enter')
-  await description.press('Shift+Tab')
-  await description.pressSequentially('Soil')
-  await expect(description.locator('.note-bullet')).toHaveCount(3)
-  await description.press('Escape')
-  const saved = () => readState(page).then(({ projects }) => projects.find((project: any) => project.name === 'Synthetic bullets').description)
-  await expect.poll(saved).toBe('Plan\n- Seeds\n  - Tomatoes\n- Soil')
-  await expect(card.locator('.project-description')).toHaveText('Plan…')
-
+  await addProject(page, 'Synthetic old')
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('balance.appState.v1')!)
+    delete saved.projects[0].items
+    saved.projects[0].description = 'Plan\n\n- Seeds\n  - Tomatoes\n[x] See docs'
+    saved.projects[0].descriptionHtml = 'Plan<br><br>- Seeds<br>  - Tomatoes<br>[x] See <a href="https://example.com/docs">docs</a>'
+    localStorage.setItem('balance.appState.v1', JSON.stringify(saved))
+  })
   await page.reload()
   await openView(page, 'Projects')
-  await card.click()
-  await expect(description.locator('.note-bullet')).toHaveCount(3)
-  await expect(description.locator('.note-bullet .note-bullet')).toHaveText('Tomatoes')
-  await description.locator('.note-block', { hasText: 'Soil' }).click()
-  await description.press('End')
-  await description.pressSequentially('!')
-  await expect.poll(saved).toBe('Plan\n- Seeds\n  - Tomatoes\n- Soil!')
-  await description.press('ControlOrMeta+z')
-  await expect.poll(saved).toBe('Plan\n- Seeds\n  - Tomatoes\n- Soil')
-  await expect(description.locator('.note-bullet')).toHaveCount(3)
-
-  // A line break inside a bullet stays in that bullet after reopening.
-  await description.locator('.note-block', { hasText: 'Soil' }).click()
-  await description.press('End')
-  await description.press('Shift+Enter')
-  await description.pressSequentially('and compost')
-  await description.press('Escape')
-  await expect.poll(saved).toBe('Plan\n- Seeds\n  - Tomatoes\n- Soil\n  and compost')
-  await card.click()
-  await expect(description.locator('.note-bullet')).toHaveCount(3)
-  await expect(description.locator('.note-item')).toHaveCount(4)
-  await expect(description.locator('.note-bullet').last()).toHaveText(/Soil\s*and compost/)
-})
-
-test('project descriptions turn pasted URLs into links like tasks do, and their links open', async ({ page }) => {
-  await page.goto('/')
-  await openView(page, 'Projects')
-  await addProject(page, 'Synthetic source')
-  await addProject(page, 'Synthetic target')
-  const target = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic target')
-  await page.locator('.project-card', { hasText: 'Synthetic source' }).click()
-  const details = page.getByRole('dialog', { name: 'Synthetic source details', exact: true })
-  const description = details.getByRole('textbox', { name: 'Description' })
-  await description.fill('See docs then target')
-  const paste = (text: string, selected: string) => description.evaluate((editor, { text, selected }) => {
-    editor.focus()
-    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
-    let node = walker.nextNode()
-    while (node && !node.textContent!.includes(selected)) node = walker.nextNode()
-    const start = node!.textContent!.indexOf(selected)
-    const range = document.createRange()
-    range.setStart(node!, start)
-    range.setEnd(node!, start + selected.length)
-    document.getSelection()!.removeAllRanges()
-    document.getSelection()!.addRange(range)
-    const clipboardData = new DataTransfer()
-    clipboardData.setData('text/plain', text)
-    editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
-  }, { text, selected })
-
-  // Pasting a URL over selected text links that text.
-  await paste('https://example.com/docs', 'docs')
-  await expect(description.locator('a[href="https://example.com/docs"]')).toHaveText('docs')
-  await paste(`balance://projects/${target.id}`, 'target')
-  await expect(description.locator(`a[href="balance://projects/${target.id}"]`)).toHaveText('target')
-  const saved = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic source')
-  expect(saved.description).toBe('See docs then target')
-  expect(saved.descriptionHtml).toContain('href="https://example.com/docs"')
-
-  // Clicking an internal link opens its destination.
-  await description.locator('a', { hasText: 'target' }).click()
-  await expect(page.getByRole('dialog', { name: 'Synthetic target details', exact: true })).toBeVisible()
+  await page.locator('.project-card', { hasText: 'Synthetic old' }).click()
+  const details = page.getByRole('dialog', { name: 'Synthetic old details', exact: true })
+  await expect(taskInputs(details)).toHaveText(['Plan', 'Seeds', 'Tomatoes', 'See docs'])
+  await expect(details.locator('a[href="https://example.com/docs"]')).toHaveText('docs')
+  expect((await readState(page)).projects[0].items).toBeUndefined()
+  await details.locator('.project-tasks').getByRole('checkbox').nth(3).click()
+  const saved = (await readState(page)).projects[0]
+  expect(saved.description).toBe('')
+  expect(saved.items.map((item: any) => [item.text, item.done])).toEqual([['Plan', false], ['Seeds', true], ['See docs', true]])
+  expect(saved.items[1].children.map((item: any) => [item.text, item.done])).toEqual([['Tomatoes', true]])
 })
 
 test('undo in an unsaved project field undoes typing, and undoing an add leaves no unavailable notice', async ({ page }) => {
@@ -735,25 +687,23 @@ test('undo in an unsaved project field undoes typing, and undoing an add leaves 
   await expect(names).toHaveText(['Synthetic kept'])
   await expect(page.getByText('Project unavailable.')).toHaveCount(0)
 
-  // Typing in the description is one undo step that leaves other projects alone.
+  // Typing in a task is one undo step that leaves other projects alone.
   await page.locator('.project-card', { hasText: 'Synthetic kept' }).click()
-  const description = page.getByRole('dialog').getByRole('textbox', { name: 'Description' })
-  await description.click()
-  await description.pressSequentially('Notes')
-  await description.press('ControlOrMeta+z')
-  await expect(description).not.toHaveText('Notes')
+  const details = page.getByRole('dialog')
+  await addTask(details, '')
+  const task = taskInputs(details)
+  await task.click()
+  await task.pressSequentially('Notes')
+  await task.press('ControlOrMeta+z')
+  await expect(task).toHaveText('')
   await expect(names).toHaveText(['Synthetic kept'])
+  await expect(details).toBeVisible()
 
-  // Closing with Escape keeps what was typed, line breaks included.
-  await description.pressSequentially('One')
-  await description.press('Enter')
-  await description.press('Enter')
-  await description.pressSequentially('Two')
-  await description.press('Escape')
+  // Closing with Escape keeps what was typed.
+  await task.pressSequentially('One')
+  await task.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.locator('.project-card', { hasText: 'Synthetic kept' }).click()
-  expect((await readState(page)).projects.find((project: any) => project.name === 'Synthetic kept').description).toBe('One\n\nTwo')
-  await expect(description.locator('.note-block')).toHaveText(['One', '', 'Two'])
+  expect((await readState(page)).projects.find((project: any) => project.name === 'Synthetic kept').items[0].text).toBe('One')
 })
 
 test('generating a day with no project active right now settles ended projects and picks new ones', async ({ page }) => {
@@ -922,7 +872,7 @@ test('the project pick opens Project sort', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Project sort' })).toBeVisible()
 })
 
-test('searching projects filters every section by name or description', async ({ page }) => {
+test('searching projects filters every section by name or task', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   await addProject(page, 'Synthetic garden')
@@ -930,7 +880,7 @@ test('searching projects filters every section by name or description', async ({
   await addProject(page, 'Synthetic fence')
   await page.locator('.project-card', { hasText: 'Synthetic shed' }).click()
   const details = page.getByRole('dialog', { name: 'Synthetic shed details', exact: true })
-  await details.getByRole('textbox', { name: 'Description' }).fill('Store the garden tools')
+  await addTask(details, 'Store the garden tools')
   await details.getByRole('button', { name: 'Complete', exact: true }).click()
   await expect(details).toHaveCount(0)
 

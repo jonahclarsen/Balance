@@ -20,6 +20,7 @@
   export let wholeRowSelection = false
   export let interactive = true
   export let showSelectionHandle = true
+  export let movable = true
   // A row whose children are showing sticks below its own ancestors while
   // any of those children are still in view.
   export let stickyParent = false
@@ -288,6 +289,7 @@
       <button
         class="drag-handle"
         class:dragging
+        style:visibility={movable ? null : 'hidden'}
         type="button"
         title={dragLabel}
         aria-label={dragLabel}

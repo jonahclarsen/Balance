@@ -509,7 +509,7 @@
   }
 
   async function applyEnter(activeEditor: HTMLDivElement, forceLineBreak: boolean) {
-    if (singleLine) return
+    if (singleLine && (forceLineBreak || !onSplit)) return
     if (forceLineBreak || (usesMobileEnter() && !isCaretAtStart(activeEditor) && !caretFollowsLineBreak(activeEditor))) {
       if (forceLineBreak || !insertTrailingMobileLineBreak(activeEditor)) {
         document.execCommand('insertLineBreak')

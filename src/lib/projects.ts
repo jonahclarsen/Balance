@@ -1,3 +1,4 @@
+import { projectTasksText } from './projectTasks'
 import type { DailyTemplate, Id, Project, ProjectActivePeriod, TemplateItem, TemplateItemCondition } from './types'
 
 export const PROJECT_ACTIVE_DAY_COUNTS = [1, 2, 3, 4, 5] as const
@@ -21,11 +22,11 @@ export function isProjectActive(project: Project, now = Date.now()): boolean {
   return isProjectOpen(project) && Boolean(project.activeUntil) && Date.parse(project.activeUntil!) > now
 }
 
-// Matches a phrase in a project's name or description, ignoring case.
+// Matches a phrase in a project's name or tasks, ignoring case.
 export function filterProjectsByPhrase(projects: Project[], query: string): Project[] {
   const phrase = query.trim().toLocaleLowerCase()
   if (!phrase) return projects
-  return projects.filter((project) => project.name.toLocaleLowerCase().includes(phrase) || project.description.toLocaleLowerCase().includes(phrase))
+  return projects.filter((project) => project.name.toLocaleLowerCase().includes(phrase) || projectTasksText(project).toLocaleLowerCase().includes(phrase))
 }
 
 export function activeProjects(projects: Project[], now = Date.now()): Project[] {

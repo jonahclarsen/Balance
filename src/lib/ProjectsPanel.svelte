@@ -2,16 +2,17 @@
   import { isTauri } from '@tauri-apps/api/core'
   import { confirm as confirmDialog } from '@tauri-apps/plugin-dialog'
   import { onDestroy, tick } from 'svelte'
-  import type { Project } from './types'
+  import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, Project } from './types'
   import { plannerStore } from './store'
   import ProjectCard from './ProjectCard.svelte'
   import ProjectHistory from './ProjectHistory.svelte'
   import OverlayModal from './OverlayModal.svelte'
   import { mountInContentShell } from './contentShellOverlay'
   import RichTextEditor from './RichTextEditor.svelte'
-  import ProjectDescriptionEditor from './ProjectDescriptionEditor.svelte'
+  import PlanItemEditor from './PlanItemEditor.svelte'
   import { showCaretOnResize } from './showCaretOnResize'
-  import { escapeHTML, sanitizeInlineHTML, type ItemLink } from './planner'
+  import { projectRootTask } from './projectTasks'
+  import { buildItemTimeWarnings, type ItemLink } from './planner'
   import { filterProjectsByPhrase, isProjectActive, isProjectOpen, PROJECT_ACTIVE_DAY_COUNTS } from './projects'
   export let projects: Project[] = []
   export let linkedProjectId = ''
@@ -29,7 +30,29 @@
   let nameHtml = ''
   // Bumped after adding so the still-focused name editor clears its DOM.
   let formResets = 0
-  let detailsId = ''
+  // The project whose tasks are open; the app edits them like Today's.
+  export let openProjectId = ''
+  export let selection: {
+    ids: Set<Id>
+    dragging: boolean
+    onPointerDown: (itemId: Id, event: PointerEvent) => void
+    onPointerMove: (event: PointerEvent) => void
+    onPointerEnter: (itemId: Id) => void
+    onMobileStart: (itemId: Id) => void
+    onMobileToggle: (itemId: Id) => void
+    onShiftArrow: (itemId: Id, direction: MoveDirection) => void
+    toggleDone: (projectId: Id) => boolean | null
+  }
+  export let moveItem: (projectId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) => void
+  export let moveItemWithinLevel: (projectId: Id, itemId: Id, direction: MoveDirection) => boolean | void
+  export let onCopyItem: (projectId: Id, itemId: Id) => void
+  export let onPasteItem: (projectId: Id, itemId: Id) => void | Promise<void>
+  export let onCutItem: (projectId: Id, itemId: Id) => void
+  export let mobile = false
+  export let listTemplates: ListTemplate[] = []
+  export let metrics: Metric[] = []
+  export let notes: Note[] = []
+  const tasks = plannerStore.projectTasks
   let pickingDays = false
   let highlightedId = ''
   let highlightTimer: ReturnType<typeof setTimeout> | undefined
@@ -47,9 +70,9 @@
   $: inactive = open.filter((project) => !active.includes(project))
   $: completed = shown.filter((project) => !project.archived && project.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))
   $: archived = shown.filter((project) => project.archived).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''))
-  $: details = projects.find((project) => project.id === detailsId)
+  $: details = projects.find((project) => project.id === openProjectId)
   $: detailsActive = details ? active.includes(details) : false
-  $: if (detailsId && !details) closeDetails()
+  $: if (openProjectId && !details) closeDetails()
 
   function shortDate(iso: string) {
     const date = new Date(iso)
@@ -81,11 +104,11 @@
   onDestroy(() => clearTimeout(highlightTimer))
 
   function openProject(id: string) {
-    detailsId = id
+    openProjectId = id
     pickingDays = false
   }
   function closeDetails() {
-    detailsId = ''
+    openProjectId = ''
     pickingDays = false
   }
   async function add() {
@@ -110,13 +133,16 @@
     selection?.removeAllRanges()
     selection?.addRange(range)
   }
-  function focusNameAtEnd(node: HTMLElement, _projectId: string) {
-    const focus = () => void tick().then(() => {
-      // Leave focus alone if a click already landed in another field.
-      if (!node.parentElement?.contains(document.activeElement)) focusAtEnd(node.querySelector<HTMLElement>('[contenteditable]'))
+  function focusNameAtEnd(node: HTMLElement) {
+    void tick().then(() => {
+      // Leave focus alone if a click already landed in a task.
+      if (!node.contains(document.activeElement)) focusAtEnd(node.querySelector<HTMLElement>('[contenteditable]'))
     })
-    focus()
-    return { update: focus }
+  }
+  async function addTask(projectId: Id) {
+    const itemId = tasks.addRootPlanItem(projectId)
+    await tick()
+    document.querySelector<HTMLElement>(`.project-tasks [data-plan-text-focus-target-id="${CSS.escape(itemId)}"]`)?.focus()
   }
   function activate(project: Project, days: number) {
     plannerStore.setProjectActiveDays(project.id, days)
@@ -210,26 +236,52 @@
   {/if}
   {#if details}
     {@const project = details}
+    {@const root = projectRootTask(project)}
     <div class="details-overlay" use:mountInContentShell>
-    <OverlayModal linkURL={`balance://projects/${project.id}`} title={project.name} ariaLabel={`${project.name} details`} z={65} fill onClose={closeDetails}>
+    <OverlayModal linkURL={`balance://projects/${project.id}`} ariaLabel={`${project.name} details`} z={65} fill headerless onClose={closeDetails}>
     <div class="project-details" id={'project-details-' + project.id} style:--project-color={project.color}>
-      <div class="name-field" use:focusNameAtEnd={project.id}><span>Name</span><RichTextEditor
-        className="rich-text-field"
-        kind="project-name"
-        inputId={`project-name:${project.id}`}
-        html={sanitizeInlineHTML(project.nameHtml ?? escapeHTML(project.name))}
-        text={project.name}
-        ariaLabel="Project name"
-        revision={$plannerStore.historyRevision}
-        singleLine
-        onKeyDown={(_editor, event) => {
-          if (event.key !== 'Enter' || event.isComposing) return
-          event.preventDefault()
-          closeDetails()
-        }}
-        onChange={(html, text) => { if (text.trim() && (text.trim() !== project.name || html !== (project.nameHtml ?? escapeHTML(project.name)))) plannerStore.updateProject(project.id, { name: text.trim(), nameHtml: html }) }}
-      /></div>
-      <div class="description-field" use:showCaretOnResize><span>Description</span><div class="rich-text-field description-editor"><ProjectDescriptionEditor {project} onOpenLink={(link) => { closeDetails(); onOpenLink(link) }} /></div></div>
+      {#key project.id}
+      <div class="project-tasks" data-plan-item-scope={project.id} use:focusNameAtEnd use:showCaretOnResize>
+        <PlanItemEditor
+          item={root}
+          allItems={root.children}
+          timeWarnings={buildItemTimeWarnings(root.children)}
+          planId={project.id}
+          patchItem={tasks.patchPlanItem}
+          patchItemsDone={tasks.patchPlanItemsDone}
+          toggleSelectedDone={selection.toggleDone}
+          splitItem={tasks.splitPlanItem}
+          backspaceItemAtStart={tasks.backspacePlanItemAtStart}
+          deleteItem={tasks.deletePlanItem}
+          deleteItemPreservingChildren={tasks.deletePlanItemPreservingChildren}
+          {moveItem}
+          {moveItemWithinLevel}
+          outdentItem={tasks.outdentPlanItem}
+          historyRevision={$plannerStore.historyRevision}
+          selectedItemIds={selection.ids}
+          selectionDragging={selection.dragging}
+          {mobile}
+          mobileSelectionMode={mobile && selection.ids.size > 0}
+          onSelectionPointerDown={selection.onPointerDown}
+          onSelectionPointerMove={selection.onPointerMove}
+          onSelectionPointerEnter={selection.onPointerEnter}
+          onMobileSelectionStart={selection.onMobileStart}
+          onMobileSelectionToggle={selection.onMobileToggle}
+          onTextShiftArrow={selection.onShiftArrow}
+          {onCopyItem}
+          {onPasteItem}
+          {onCutItem}
+          {listTemplates}
+          {metrics}
+          {notes}
+          onOpenLink={(link) => { closeDetails(); onOpenLink(link) }}
+          projectName
+          hideTime
+          collapsible
+        />
+        <button class="add-row" type="button" on:click={() => addTask(project.id)}>+ Add item</button>
+      </div>
+      {/key}
       {#if project.archived}
         <p class="project-status">Archived{project.archivedAt ? ` ${shortDate(project.archivedAt)}` : ''}</p>
         <div class="project-actions">
@@ -299,17 +351,14 @@
   .project-section h3 .count { margin-left: 4px; font-weight: 400; font-variant-numeric: tabular-nums; }
   .project-list { position: relative; display: grid; gap: 6px; }
   .project-list :global(.project-card) { cursor: pointer; }
-  /* The description grows with its text and only scrolls once the card hits its max height. */
-  /* The inset keeps focus rings inside the scroll clip. */
-  .project-details { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; margin: -4px; padding: 4px; }
+  /* The inset keeps focus rings inside the scroll clip, and the tasks clear of the close button. */
+  .project-details { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; margin: -4px; padding: 28px 4px 4px; }
   .project-details > * { flex-shrink: 0; }
-  .name-field { display: grid; gap: 6px; font-size: 13px; }
-  /* Shrinks no further than its label plus the editor's minimum, so on short screens the card scrolls instead of the editor overflowing onto the controls below. */
-  .project-details .description-field { display: flex; flex-direction: column; gap: 6px; flex-shrink: 1; min-height: calc(1lh + 6px + 96px); font-size: 13px; }
+  /* The tasks grow with their text and only scroll once the card hits its max height.
+     They shrink no further than this, so on short screens the card scrolls instead. */
+  .project-details .project-tasks { --tree-sticky-base: 0px; flex-shrink: 1; min-height: 96px; overflow-y: auto; }
   .project-status { margin: 0; color: var(--muted); font-size: 13px; }
   .project-actions, .project-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .project-actions button { font-size: 14px; padding: 8px 10px; }
   .project-days button { min-width: 40px; font-size: 15px; padding: 8px 0; font-variant-numeric: tabular-nums; }
-  .description-field :global(.description-editor) { min-height: 96px; flex-shrink: 1; overflow-y: auto; padding: 0; }
-  .description-field :global(.description-editor:focus-within) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>
