@@ -494,8 +494,7 @@ test('rapid adding keeps the cursor in place, and a project opens at the end of 
   await expect(taskInputs(details)).toHaveCount(1)
   await expect(taskInputs(details).first()).toBeFocused()
   await page.keyboard.type('Synthetic notes')
-  await page.keyboard.press('Enter')
-  await page.keyboard.type('More')
+  await addTask(details, 'More')
   await expect(editName).toHaveText('Synthetic one plan')
   await page.keyboard.press('Escape')
   await expect(details).toHaveCount(0)
@@ -594,8 +593,8 @@ test('a project is one task tree: its tasks check, nest and stay under its name'
   await expect(name).toBeFocused()
   await page.keyboard.press('Enter')
   await page.keyboard.type('Seeds')
-  await page.keyboard.press('Enter')
-  await page.keyboard.type('Tomatoes')
+  // Enter in a task adds a line break on phones, as on Today.
+  await addTask(details, 'Tomatoes')
   await page.keyboard.press('Tab')
   await expect.poll(tree).toEqual([['Seeds', false, [['Tomatoes', false, []]]]])
 
