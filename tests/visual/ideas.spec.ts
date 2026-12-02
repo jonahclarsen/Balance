@@ -408,7 +408,7 @@ test('Back undoes the previous sort decision so an idea never lands in two place
   await page.keyboard.press('n')
   await page.keyboard.press('t')
   await expect(sorter(page)).toBeHidden()
-  expect(await groups(page)).toMatchObject({ proposition: [], trash: ['Synthetic first', 'Synthetic second'] })
+  expect(await groups(page)).toMatchObject({ proposition: [], trash: ['Synthetic second', 'Synthetic first'] })
   await expect(page.getByRole('region', { name: 'Daily plan' }).getByText('Synthetic first')).toHaveCount(0)
 })
 
@@ -1080,19 +1080,19 @@ test('deleting ideas from the keyboard moves them to Trash; blank rows are disca
   await rows(page, 'genuine').first().click()
   await page.keyboard.press('End')
   await page.keyboard.press('Meta+Backspace')
-  expect(await groups(page)).toMatchObject({ genuine: ['Synthetic cleared'], trash: ['Synthetic selected', 'Synthetic line end'] })
+  expect(await groups(page)).toMatchObject({ genuine: ['Synthetic cleared'], trash: ['Synthetic line end', 'Synthetic selected'] })
 
   await rows(page, 'genuine').first().click()
   await page.keyboard.press('Meta+a')
   await page.keyboard.press('Backspace')
   await page.keyboard.press('Backspace')
-  expect(await groups(page)).toMatchObject({ genuine: [], trash: ['Synthetic selected', 'Synthetic line end'] })
+  expect(await groups(page)).toMatchObject({ genuine: [], trash: ['Synthetic line end', 'Synthetic selected'] })
 
   // Deleting from Trash discards the idea.
   await card(page, 'trash').click()
   await pane(page, 'trash').locator('.select-handle').first().click()
   await page.keyboard.press('Backspace')
-  expect(await groups(page)).toMatchObject({ trash: ['Synthetic line end'] })
+  expect(await groups(page)).toMatchObject({ trash: ['Synthetic selected'] })
 })
 
 test('the idea options menu copies, cuts and pastes ideas', async ({ page }, testInfo) => {
@@ -1189,7 +1189,7 @@ test('Add idea opens over the generation sorter and the idea joins the end of it
     await page.keyboard.press('t')
   }
   await expect(sorter(page)).toBeHidden()
-  expect(await groups(page)).toMatchObject({ proposition: [], trash: ['Synthetic first', 'Synthetic second', 'Synthetic tiny note'] })
+  expect(await groups(page)).toMatchObject({ proposition: [], trash: ['Synthetic tiny note', 'Synthetic second', 'Synthetic first'] })
 })
 
 test('Search opens over the idea sorter and keeps the letters typed into it', async ({ page }, testInfo) => {

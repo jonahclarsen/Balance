@@ -2603,7 +2603,7 @@ function createPlannerStore() {
       })
     },
 
-    // Moves a root-level idea to the end of a group. Keeping an idea in its own
+    // Moves a root-level idea to the end of a group, or the top of Trash. Keeping an idea in its own
     // group (a review answering Genuinely again) requeues it at the end. The
     // timestamp restarts the Trash countdown and records when the decision was made.
     moveIdeaToGroup(itemId: Id, kind: IdeaGroupKind) {
@@ -2619,8 +2619,10 @@ function createPlannerStore() {
     // Moves several root-level ideas, in the given order, as one undo step.
     moveIdeasToGroup(itemIds: Id[], kind: IdeaGroupKind) {
       if (itemIds.length === 0) return
+      // Trash adds each idea on top, so the last one goes in first.
+      const ordered = kind === 'trash' ? [...itemIds].reverse() : itemIds
       commitEntities('move_ideas', { itemIds, kind }, (state) =>
-        itemIds.reduce((next, itemId) => moveIdeaInState(next, itemId, kind), state))
+        ordered.reduce((next, itemId) => moveIdeaInState(next, itemId, kind), state))
     },
 
     // Undoes a sort decision: each idea returns to the group and position it
@@ -2739,7 +2741,7 @@ function createPlannerStore() {
     deleteIdeaItems(groupId: Id, itemIds: Id[]) {
       if (itemIds.length === 0) return
       commitEntities('delete_idea_items', { groupId, itemIds }, (state) =>
-        itemIds.reduce((next, itemId) => deleteOrTrashIdea(next, groupId, itemId, false), state))
+        itemIds.reduceRight((next, itemId) => deleteOrTrashIdea(next, groupId, itemId, false), state))
     },
 
     setIdeasDone(groupId: Id, itemIds: Id[], done: boolean) {
@@ -4244,7 +4246,7 @@ function updateNote(state: AppState, noteId: Id, updater: (note: Note) => Note):
   return changed ? { ...state, notes } : state
 }
 
-// Moves a root-level idea to the end of a group, clearing its day reservation.
+// Moves a root-level idea to the end of a group, or the top of Trash, clearing its day reservation.
 // The timestamp restarts the Trash countdown and records when the decision was made.
 function moveIdeaInState(state: AppState, itemId: Id, kind: IdeaGroupKind): AppState {
   const found = findIdea(state.ideaBuckets, itemId)
@@ -4252,7 +4254,7 @@ function moveIdeaInState(state: AppState, itemId: Id, kind: IdeaGroupKind): AppS
   const { dayAssignmentDate: _dayAssignmentDate, ...unassigned } = found.item
   const item: IdeaItem = { ...unassigned, bucketedAt: nowISO() }
   const removed = updateIdeaGroup(state, found.group.kind, (group) => ({ ...group, items: group.items.filter((candidate) => candidate.id !== itemId) }))
-  return updateIdeaGroup(removed, kind, (group) => ({ ...group, items: [...group.items, item] }))
+  return updateIdeaGroup(removed, kind, (group) => kind === 'trash' ? withNewIdeas(group, [item]) : { ...group, items: [...group.items, item] })
 }
 
 // Only Trash can discard an idea. Row deletion elsewhere retains its content,
@@ -4268,12 +4270,12 @@ function deleteOrTrashIdea(state: AppState, groupId: Id, itemId: Id, preserveChi
   if (group.kind === 'trash' || (isPlanItemTextEmpty(item) && children.length === 0)) return removed
   const { dayAssignmentDate: _dayAssignmentDate, ...unassigned } = item as IdeaItem
   const trashed: IdeaItem = { ...unassigned, children, bucketedAt: nowISO() }
-  return updateIdeaGroup(removed, 'trash', (trash) => ({ ...trash, items: [...trash.items, trashed] }))
+  return updateIdeaGroup(removed, 'trash', (trash) => withNewIdeas(trash, [trashed]))
 }
 
-// Proposition Party grows from the top; the other groups grow from the bottom.
+// Proposition Party and Trash grow from the top; the other groups grow from the bottom.
 function withNewIdeas(group: IdeaGroup, items: IdeaItem[]): IdeaGroup {
-  return { ...group, items: group.kind === 'proposition' ? [...items, ...group.items] : [...group.items, ...items] }
+  return { ...group, items: group.kind === 'proposition' || group.kind === 'trash' ? [...items, ...group.items] : [...group.items, ...items] }
 }
 
 // Idea groups are fixed records created on first write, so missing ones are

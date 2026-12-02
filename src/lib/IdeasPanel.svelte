@@ -661,7 +661,7 @@
 
     <section class="idea-group-pane" data-idea-pane={activeGroup} data-balance-link={`balance://idea-group/${activeGroup}`} aria-label={activeMeta.label}>
       <div class="list-panel idea-group-list" data-plan-item-scope={groupsByKind[activeGroup].id}>
-        {#if activeGroup === 'proposition'}
+        {#if activeGroup === 'proposition' || activeGroup === 'trash'}
           <button class="add-row add-row-top" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         {/if}
         {#if activeGroup === 'trash' && activeItems.length}
@@ -671,7 +671,7 @@
             {@render ideaEditor(item)}
           {/each}
         {/if}
-        {#if activeGroup !== 'proposition'}
+        {#if activeGroup !== 'proposition' && activeGroup !== 'trash'}
           <button class="add-row" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         {/if}
       </div>

@@ -77,16 +77,18 @@ test('large Ideas Trash switches with only nearby editors mounted', async ({ pag
   const last = pane(page, 'trash').locator(`[data-plan-item-id="${lastId}"]`)
   await expect(last).toHaveCount(0)
 
-  // Jump to the end and use the normal Add item control there.
-  const add = pane(page, 'trash').getByRole('button', { name: '+ Add item' })
-  await add.scrollIntoViewIfNeeded()
-  await expect(last).toBeInViewport()
+  // Jump to the end, then use the normal Add item control at the top.
+  await expect(async () => {
+    // Mounting rows changes the estimated height, so settle on the last one.
+    await pane(page, 'trash').locator('[data-idea-trash-root]').last().scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport({ timeout: 500 })
+  }).toPass()
   await expect(first).toBeFocused()
-  await add.click()
-  await expect(first).toHaveCount(0)
+  await pane(page, 'trash').getByRole('button', { name: '+ Add item' }).click()
   const added = pane(page, 'trash').locator('[data-plan-text-input]:focus')
   await expect(added).toHaveCount(1)
   await added.fill('Discarded draft')
+  await expect(rows(page, 'trash').first()).toHaveText('Discarded draft')
 
   // An internal link can also reveal an offscreen idea's subtask.
   await card(page, 'proposition').click()
@@ -94,7 +96,6 @@ test('large Ideas Trash switches with only nearby editors mounted', async ({ pag
   const child = pane(page, 'trash').locator(`[data-plan-item-id="${childId}"]`)
   await expect(child).toHaveClass(/search-result-target/)
   await expect(child).toBeInViewport()
-  await expect(pane(page, 'trash').getByText('Discarded draft', { exact: true })).toBeVisible()
 
   if (testInfo.project.name !== 'mobile') {
     // Find in current view includes text beyond the mounted editors.
