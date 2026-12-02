@@ -309,7 +309,10 @@ object SituateCodeNotices {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(open)
     }
+    // Discord chat is full of numbers that read as codes; never forward it.
+    private val excluded = setOf("com.discord")
     fun post(context: Context, sbn: StatusBarNotification) {
+        if (sbn.packageName in excluded) return
         val code = SituateCodes.extract(sbn.notification) ?: return
         // Group summaries and children can repeat the same code. Forward once,
         // including when a persistent notification resists Android cancellation.

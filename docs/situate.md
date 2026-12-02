@@ -141,7 +141,7 @@ Grant notification access for logging/silencing and accessibility access for app
 blocking. Notifications from blocked apps are cancelled, including messages containing codes.
 A 4–8 digit number (other than a year from two years ago to six years ahead,
 part of a phone number, or an amount), or the words “verification code”, produces
-a Balance **Sign-in code received** notification instead. It shows only the extracted
+a Balance **Sign-in code received** notification instead (never for Discord). It shows only the extracted
 number(s) and app name, with no sender or message text. If the phrase is present
 but no matching number is available, it shows only the app name. Balance needs
 notification permission for these replacement notices. Repeated copies of the same
