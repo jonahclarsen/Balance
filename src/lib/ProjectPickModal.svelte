@@ -55,6 +55,7 @@
 
 <OverlayModal title="Pick projects" z={68} maxWidth={480} {active} {onClose}>
   <div class="project-pick">
+    <p class="muted">Try to define an achievable goal for the period</p>
     {#if onAddToDay || onSort}
       <div class="tools">
         {#if onAddToDay}
