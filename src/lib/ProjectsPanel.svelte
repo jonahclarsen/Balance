@@ -310,6 +310,6 @@
   .project-actions, .project-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .project-actions button { font-size: 14px; padding: 8px 10px; }
   .project-days button { min-width: 40px; font-size: 15px; padding: 8px 0; font-variant-numeric: tabular-nums; }
-  .description-field :global(.description-editor) { min-height: 96px; flex-shrink: 1; overflow-y: auto; }
+  .description-field :global(.description-editor) { min-height: 96px; flex-shrink: 1; overflow-y: auto; padding: 0; }
   .description-field :global(.description-editor:focus-within) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

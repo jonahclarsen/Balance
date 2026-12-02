@@ -586,6 +586,24 @@ test('a long description stays clear of the controls below it on a short screen'
   expect(gap).toBeGreaterThanOrEqual(0)
 })
 
+test('clicking anywhere in the description field places the caret', async ({ page }) => {
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await addProject(page, 'Synthetic click')
+  await page.locator('.project-card', { hasText: 'Synthetic click' }).click()
+  const dialog = page.getByRole('dialog')
+  const description = dialog.getByRole('textbox', { name: 'Description' })
+  const field = dialog.locator('.description-editor')
+  const { width, height } = (await field.boundingBox())!
+  for (const position of [{ x: width / 2, y: height - 4 }, { x: 4, y: 4 }]) {
+    await dialog.getByRole('textbox', { name: 'Project name', exact: true }).focus()
+    await field.click({ position })
+    await expect(description).toBeFocused()
+    await page.keyboard.type('x')
+  }
+  await expect(description).toHaveText('xx')
+})
+
 test('typing continues at the caret after new lines resize the project modal', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')

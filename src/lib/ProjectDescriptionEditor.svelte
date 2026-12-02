@@ -69,7 +69,7 @@
   .project-description-editor :global(.note-format-toolbar), .project-description-editor :global(.note-collapse) { display: none; }
   /* The field's pre-wrap would show the markup's whitespace as a blank line. */
   .project-description-editor { white-space: normal; }
-  .project-description-editor :global(.note-empty-editor) { min-height: 0; }
+  .project-description-editor :global(.note-empty-editor) { box-sizing: border-box; min-height: 94px; padding: 8px 10px; }
   /* Sized like the field's plain text rather than a Notes page. */
   .project-description-editor :global(.lexical-note-editor) {
     --note-body-size: 13px;
@@ -77,8 +77,10 @@
     --note-marker-column: 14px;
     --note-check-size: 14px;
     --note-child-indent: 18px;
-    min-height: 0;
-    padding: 0;
+    /* Fills the bordered field, so a click anywhere in it places the caret. */
+    box-sizing: border-box;
+    min-height: 94px;
+    padding: 8px 10px;
     font-family: inherit;
   }
   .project-description-editor :global(.note-block) { min-height: 0; padding: 0; }
