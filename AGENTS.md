@@ -172,10 +172,12 @@ Pushing changes under `website/` to `main` deploys balance.jonah.art through
 Cloudflare Workers Builds. Check the live page after pushing; `pnpm site:deploy`
 deploys by hand if a build fails.
 
-## Close your Herdr tab when nothing is left for the user
+## Signal when nothing is left for the user
 
 When working in a Herdr tab on the user's computer, if you fully solved the
-request as asked and the user doesn't need to reply at all, close your own
-Herdr tab once everything is committed and pushed. Use the `herdr-tabs` skill
-to find your tab and close it. Leave the tab open whenever the user needs to
-read, decide, verify, or answer something.
+request as asked and the user doesn't need to reply at all, end your final
+message (after everything is committed and pushed) with a big ASCII-art figure
+giving a thumbs up, surrounded by many lines of ✅ emojis, so the user can see
+at a glance that the tab is safe to close without reading. Don't close the tab
+yourself. Never show it when the user needs to read, decide, verify, or answer
+something.
