@@ -74,6 +74,10 @@
     {#if rows.length > 1}
       <input class="search" type="search" bind:value={search} placeholder="Search projects…" aria-label="Search projects" />
     {/if}
+    <form on:submit|preventDefault={add}>
+      <input bind:value={name} placeholder="New project" aria-label="New project name" />
+      <button type="submit" disabled={!name.trim()}>Add</button>
+    </form>
     <ul>
       {#each shown as project (project.id)}
         <li class:settled={endings[project.id]}>
@@ -91,10 +95,6 @@
         </li>
       {/each}
     </ul>
-    <form on:submit|preventDefault={add}>
-      <input bind:value={name} placeholder="New project" aria-label="New project name" />
-      <button type="submit" disabled={!name.trim()}>Add</button>
-    </form>
     {#if pickable.length > 0}
       <div class="days" role="group" aria-label="Days active">
         <span>Days</span>
