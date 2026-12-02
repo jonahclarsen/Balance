@@ -4,7 +4,13 @@ export type Platform = 'mac' | 'android' | 'windows'
 export type Category = 'social' | 'entertainment' | 'ai' | 'custom'
 /** minutes caps the pass when this question is asked. */
 export type Question = { id: string; text: string; required: boolean | null; when?: { id: string; answer: boolean }; minutes?: number }
-export type Target = { id: string; category: Category; kind: 'domain' | 'app' | 'discord'; value: string }
+export type Target = { id: string; category: Category; kind: 'domain' | 'app' | 'discord'; value: string; codes?: boolean }
+// Apps whose blocked notifications don't produce sign-in code notices unless
+// turned on; Discord chat is full of numbers that read as codes. Keep in sync
+// with `public_target` in src-tauri/src/situate.rs.
+const NO_CODES_BY_DEFAULT = ['com.discord']
+/** Whether a blocked app's notifications still forward their sign-in codes. */
+export const forwardsCodes = (t: Target) => t.codes ?? !NO_CODES_BY_DEFAULT.includes(t.value)
 /** Clock minutes, or sunset + that day's offset if later. */
 export type Reminder = { from: number; until: number; fromSunset?: number; untilSunset?: number }
 export type Mode = {

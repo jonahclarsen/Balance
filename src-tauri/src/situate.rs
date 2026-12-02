@@ -65,7 +65,9 @@ fn number(v: &Value) -> i64 {
         .unwrap_or(0)
 }
 fn public_target(target: &Value) -> Value {
-    json!({"id":target["id"],"kind":target["kind"],"value":target["value"],"category":target["category"]})
+    // Default mirrors `forwardsCodes` in src/lib/situate/core.ts.
+    let codes = target["codes"].as_bool().unwrap_or(target["value"] != "com.discord");
+    json!({"id":target["id"],"kind":target["kind"],"value":target["value"],"category":target["category"],"codes":codes})
 }
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 /// How far ahead `changeAt` looks. Widgets show changes within the hour, so
@@ -703,6 +705,14 @@ mod tests {
             let modes: Vec<Value> = actual["modes"].as_array().unwrap().iter().map(|m| json!({"id":m["id"],"active":m["active"],"soon":m["soon"],"targets":m["targets"].as_array().unwrap().iter().map(|t|t["id"].clone()).collect::<Vec<_>>()})).collect();
             assert_eq!(json!(modes), case["expected"]);
         }
+    }
+    #[test]
+    fn discord_codes_are_off_unless_turned_on() {
+        let t = |v: Value| public_target(&v)["codes"].clone();
+        assert_eq!(t(json!({"kind":"app","value":"com.discord"})), json!(false));
+        assert_eq!(t(json!({"kind":"app","value":"com.discord","codes":true})), json!(true));
+        assert_eq!(t(json!({"kind":"app","value":"com.whatsapp"})), json!(true));
+        assert_eq!(t(json!({"kind":"app","value":"com.whatsapp","codes":false})), json!(false));
     }
     fn fixture() -> Value {
         json!({"generatedAt":1,"epochs":[{"at":100,"end":1000,"phase":"night"}],"modes":[{"id":"touch-grass","name":"Touch grass","platforms":["mac"],"scheduled":true,"targets":[{"id":"yt","kind":"domain","value":"youtube.com"}]}],"manual":{},"grants":[]})

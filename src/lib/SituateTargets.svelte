@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CATEGORIES, type Category, type Target } from './situate/core'
+  import { CATEGORIES, forwardsCodes, type Category, type Target } from './situate/core'
   import { KINDS, categoryOf, guessKind } from './situate/ui'
   import SituateIcon from './SituateIcon.svelte'
   export let targets: Target[]
@@ -57,7 +57,7 @@
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="table" role="table" aria-label="Blocked apps and websites">
-    <div class="row head" role="row"><span role="columnheader">App or website</span><span role="columnheader">Type</span><span role="columnheader">Category</span><span role="columnheader"><span class="sr-only">Remove</span></span></div>
+    <div class="row head" role="row"><span role="columnheader">App or website</span><span role="columnheader">Type</span><span role="columnheader">Category</span><span role="columnheader" title="Forward sign-in codes from blocked notifications">Codes</span><span role="columnheader"><span class="sr-only">Remove</span></span></div>
     <div class="rows">
       {#each shown as target (target.id)}
         {@const category = categoryOf(target.category)}
@@ -72,6 +72,7 @@
             <button type="button" class="chip category" aria-haspopup="true" aria-expanded={menu?.id === target.id && menu.field === 'category'} on:click={() => menu = menu?.id === target.id && menu.field === 'category' ? null : { id: target.id, field: 'category' }}><i></i>{category.label}</button>
             {#if menu?.id === target.id && menu.field === 'category'}<div class="menu">{#each CATEGORIES as option}<button type="button" style:--c={option.color} aria-pressed={option.id === target.category} on:click={() => { menu = null; change(target, { category: option.id }) }}><i></i>{option.label}</button>{/each}</div>{/if}
           </span>
+          <span role="cell">{#if target.kind === 'app'}<button type="button" class="chip codes" aria-pressed={forwardsCodes(target)} aria-label={`Forward sign-in codes from ${target.value}`} title="Forward sign-in codes from blocked notifications" on:click={() => change(target, { codes: !forwardsCodes(target) })}>{forwardsCodes(target) ? 'On' : 'Off'}</button>{/if}</span>
           <span role="cell"><button type="button" class="icon-button quiet remove" title="Remove" aria-label={`Remove ${target.value}`} on:click={() => targets = targets.filter(t => t.id !== target.id)}>✕</button></span>
         </div>
       {:else}
@@ -94,7 +95,7 @@
   .add input { flex:1 1 180px; min-width:0; }
   .add .primary { padding:6px 16px; font-size:14px; }
   .error { margin:0; padding:6px 12px; color:var(--danger); font-size:13px; border-bottom:1px solid var(--line); }
-  .row { display:grid; grid-template-columns:minmax(0,1fr) 108px 132px 32px; align-items:center; gap:8px; padding:0 8px 0 4px; min-height:34px; border-bottom:1px solid var(--row-border); }
+  .row { display:grid; grid-template-columns:minmax(0,1fr) 108px 132px 52px 32px; align-items:center; gap:8px; padding:0 8px 0 4px; min-height:34px; border-bottom:1px solid var(--row-border); }
   .rows { max-height:min(46vh, 420px); overflow:auto; }
   .rows .row:last-child { border-bottom:none; }
   .rows .row:hover { background:color-mix(in srgb, var(--c) 6%, transparent); }
@@ -105,6 +106,7 @@
   .chip-cell { position:relative; }
   .chip { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; min-height:24px; border-radius:999px; font-size:12px; border:1px solid var(--line); background:transparent; color:var(--muted); }
   .chip.category { color:color-mix(in srgb, var(--c) 72%, var(--ink)); background:color-mix(in srgb, var(--c) 13%, transparent); border-color:color-mix(in srgb, var(--c) 40%, transparent); font-weight:600; }
+  .chip.codes[aria-pressed='true'] { color:var(--ink); border-color:var(--line-strong); }
   .menu { position:absolute; z-index:5; top:calc(100% + 2px); left:0; display:grid; gap:2px; min-width:140px; padding:4px; border:1px solid var(--line-strong); border-radius:10px; background:var(--paper-strong); box-shadow:var(--shadow); }
   .menu button { display:flex; align-items:center; gap:7px; justify-content:flex-start; border:none; background:transparent; padding:6px 8px; border-radius:6px; font-size:13px; }
   .menu button:hover, .menu button[aria-pressed='true'] { background:var(--active-nav); }
@@ -112,5 +114,5 @@
   .row:hover .remove, .remove:focus-visible { opacity:1; }
   .empty { margin:0; padding:18px; text-align:center; color:var(--muted); font-size:13px; }
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-  @media (max-width:600px) { .row { grid-template-columns:minmax(0,1fr) 34px 104px 30px; } .chip.kind { font-size:0; gap:0; padding:4px 6px; } .choice span { display:none; } .choice button[style] span { display:inline; } }
+  @media (max-width:600px) { .row { grid-template-columns:minmax(0,1fr) 34px 104px 48px 30px; } .chip.kind { font-size:0; gap:0; padding:4px 6px; } .choice span { display:none; } .choice button[style] span { display:inline; } }
 </style>

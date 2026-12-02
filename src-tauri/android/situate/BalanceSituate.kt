@@ -46,6 +46,14 @@ object BalanceSituate {
             (0 until targets.length()).any { val t=targets.getJSONObject(it); t.optString("kind")=="app" && t.optString("value")==packageName }
         }
     }
+    /** Whether any active target blocking this app still forwards its sign-in codes. */
+    fun forwardsCodes(status: JSONObject, packageName: String): Boolean {
+        val modes = status.optJSONArray("modes") ?: return false
+        return (0 until modes.length()).any { i ->
+            val targets = modes.getJSONObject(i).optJSONArray("targets") ?: JSONArray()
+            (0 until targets.length()).any { val t=targets.getJSONObject(it); t.optString("kind")=="app" && t.optString("value")==packageName && t.optBoolean("codes", true) }
+        }
+    }
     // Saves pass announce=false: a mode switched by hand doesn't need a notice.
     @Synchronized fun refresh(context: Context, announce: Boolean = true) {
         val status = status(context)
@@ -218,7 +226,7 @@ class SituateNotifications : NotificationListenerService() {
                     if (modes.isNotEmpty()) {
                         cancelNotification(sbn.key)
                         blocked = modes
-                        SituateCodeNotices.post(appContext, sbn)
+                        SituateCodeNotices.post(appContext, sbn, status)
                     }
                 }
             } catch (_: Exception) { /* Never log notification contents or keys. */ }
@@ -232,7 +240,7 @@ class SituateNotifications : NotificationListenerService() {
             val status = BalanceSituate.status(applicationContext)
             val blocked = active.filter { !SituateRedaction.redacted(it.notification) && BalanceSituate.blocked(status, applicationContext, it.packageName).isNotEmpty() }
             if (blocked.isNotEmpty()) cancelNotifications(blocked.map { it.key }.toTypedArray())
-            blocked.forEach { SituateCodeNotices.post(applicationContext, it) }
+            blocked.forEach { SituateCodeNotices.post(applicationContext, it, status) }
         } catch (_: Exception) { }
     }
 }
@@ -309,10 +317,8 @@ object SituateCodeNotices {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(open)
     }
-    // Discord chat is full of numbers that read as codes; never forward it.
-    private val excluded = setOf("com.discord")
-    fun post(context: Context, sbn: StatusBarNotification) {
-        if (sbn.packageName in excluded) return
+    fun post(context: Context, sbn: StatusBarNotification, status: JSONObject) {
+        if (!BalanceSituate.forwardsCodes(status, sbn.packageName)) return
         val code = SituateCodes.extract(sbn.notification) ?: return
         // Group summaries and children can repeat the same code. Forward once,
         // including when a persistent notification resists Android cancellation.
