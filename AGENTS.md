@@ -176,8 +176,31 @@ deploys by hand if a build fails.
 
 When working in a Herdr tab on the user's computer, if you fully solved the
 request as asked and the user doesn't need to reply at all, end your final
-message (after everything is committed and pushed) with a big ASCII-art figure
-giving a thumbs up, surrounded by many lines of ✅ emojis, so the user can see
-at a glance that the tab is safe to close without reading. Don't close the tab
-yourself. Never show it when the user needs to read, decide, verify, or answer
-something.
+message (after everything is committed and pushed) with this banner, exactly
+as below and in a code block, so the user can see at a glance that the tab is
+safe to close without reading. Don't close the tab yourself. Never show it when
+the user needs to read, decide, verify, or answer something.
+
+```
+✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
+✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░▄▄▀▀▀▀▀▀▀▀▀▀▄▄█▄░░░░▄░░░░█░░░░░░░
+░░░░░░█▀░░░░░░░░░░░░░▀▀█▄░░░▀░░░░░░░░░▄░
+░░░░▄▀░░░░░░░░░░░░░░░░░▀██░░░▄▀▀▀▄▄░░▀░░
+░░▄█▀▄█▀▀▀▀▄░░░░░░▄▀▀█▄░▀█▄░░█▄░░░▀█░░░░
+░▄█░▄▀░░▄▄▄░█░░░▄▀▄█▄░▀█░░█▄░░▀█░░░░█░░░
+▄█░░█░░░▀▀▀░█░░▄█░▀▀▀░░█░░░█▄░░█░░░░█░░░
+██░░░▀▄░░░▄█▀░░░▀▄▄▄▄▄█▀░░░▀█░░█▄░░░█░░░
+██░░░░░▀▀▀░░░░░░░░░░░░░░░░░░█░▄█░░░░█░░░
+██░░░░░░░░░░░░░░░░░░░░░█░░░░██▀░░░░█▄░░░
+██░░░░░░░░░░░░░░░░░░░░░█░░░░█░░░░░░░▀▀█▄
+██░░░░░░░░░░░░░░░░░░░░█░░░░░█░░░░░░░▄▄██
+░██░░░░░░░░░░░░░░░░░░▄▀░░░░░█░░░░░░░▀▀█▄
+░▀█░░░░░░█░░░░░░░░░▄█▀░░░░░░█░░░░░░░▄▄██
+░▄██▄░░░░░▀▀▀▄▄▄▄▀▀░░░░░░░░░█░░░░░░░▀▀█▄
+░░▀▀▀▀░░░░░░░░░░░░░░░░░░░░░░█▄▄▄▄▄▄▄▄▄██
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
+✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
+```
