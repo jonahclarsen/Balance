@@ -13,6 +13,7 @@ export type ProjectSort = {
   id: string
   startedAt: string
   savedAt?: string
+  title?: string
   slips: ProjectSortSlip[]
   strokes: CutStroke[]
   preview?: string

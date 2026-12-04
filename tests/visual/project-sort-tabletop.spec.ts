@@ -115,6 +115,22 @@ test('a new title joins the table, and history reopens a frozen snapshot', async
   await expect(page.getByRole('list', { name: 'Project slips' }).getByRole('listitem')).toHaveCount(2)
 })
 
+test('a sort keeps its title through reload and save', async ({ page }) => {
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await add(page, 'Synthetic studio')
+  await openSort(page)
+  const title = page.getByRole('textbox', { name: 'Sort title' })
+  await title.fill('Spring priorities')
+  await title.press('Enter')
+  await page.reload()
+  await openView(page, 'Projects')
+  await openSort(page)
+  await expect(page.getByRole('textbox', { name: 'Sort title' })).toHaveValue('Spring priorities')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Spring priorities' })).toBeVisible()
+})
+
 test('Wii Sports leaves room for the complete Projects search shortcut', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('balance:deviceAppearance.v1', JSON.stringify({ version: 1, themeId: 'wiisports' }))

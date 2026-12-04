@@ -25,10 +25,16 @@
   let lastWritten: ProjectSort | undefined
   let selectedTitle = ''
   let over = false
+  let titleDraft = ''
+  let titleFor = ''
   $: sorts = getProjectSortLayouts($plannerStore)
   $: saved = sorts.filter((s) => s.savedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   $: current = sorts.find((s) => s.id === selectedId)
   $: started = !!current?.slips.some((s) => s.position)
+  $: if (current && (titleFor !== current.id || document.activeElement?.id !== 'sort-title')) {
+    titleFor = current.id
+    titleDraft = current.title ?? ''
+  }
   $: if (scene && observedLink !== linkedId) {
     observedLink = linkedId
     if (linkedId) select(linkedId)
@@ -82,8 +88,8 @@
     select(next.id)
     write(next)
   }
-  function freshTable(id: string, table: SortScene): ProjectSort {
-    const seed: ProjectSort = { id, startedAt: new Date().toISOString(), slips: [], strokes: [] }
+  function freshTable(id: string, table: SortScene, title?: string): ProjectSort {
+    const seed: ProjectSort = { id, startedAt: new Date().toISOString(), ...(title ? { title } : {}), slips: [], strokes: [] }
     return syncSortProjects(seed, $plannerStore.projects, table.measure)
   }
   function startOver() {
@@ -92,7 +98,7 @@
     dropDrag()
     const old = t.sort
     checkpoint(old)
-    write(freshTable(old.id, t), old)
+    write(freshTable(old.id, t, old.title), old)
     message = ''
   }
   function write(next: ProjectSort, prev?: ProjectSort) {
@@ -309,7 +315,15 @@
     }
     return false
   }
+  function commitTitle() {
+    const record = scene?.sort
+    const title = titleDraft.trim()
+    if (!record || record.savedAt || title === (record.title ?? '')) return
+    const { title: _old, ...rest } = record
+    write(title ? { ...rest, title } : rest, record)
+  }
   function save() {
+    commitTitle()
     if (!scene?.sort || scene.drag || scene.sort.savedAt || !scene.sort.slips.length) return
     const current = scene.sort
     write({ ...current, savedAt: new Date().toISOString(), preview: scene.capture(), strokes: [] }, current)
@@ -395,7 +409,7 @@
       {#each saved as record (record.id)}
         <button type="button" class="ghost" on:click={() => select(record.id)}>
           {#if record.preview}<img src={record.preview} alt="" />{/if}
-          <span>{date(record.startedAt)}</span>
+          <span>{#if record.title}<strong>{record.title}</strong>{/if}{date(record.startedAt)}</span>
         </button>
       {/each}
     </div>
@@ -403,7 +417,22 @@
   <div class="sort-content" hidden={library}>
     <div class="caption">
       <div>
-        <h3>{current?.savedAt ? 'Saved tabletop' : 'Arrange the slips'}</h3>
+        {#if current?.savedAt}
+          <h3>{current.title || 'Saved tabletop'}</h3>
+        {:else}
+          <input
+            id="sort-title"
+            class="title-input"
+            aria-label="Sort title"
+            placeholder="Title"
+            autocomplete="off"
+            bind:value={titleDraft}
+            on:change={commitTitle}
+            on:keydown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+            }}
+          />
+        {/if}
         {#if current}<time datetime={current.savedAt ?? current.startedAt}>{date(current.savedAt ?? current.startedAt)}</time>{/if}
       </div>
       {#if current?.savedAt}
@@ -493,9 +522,34 @@
   .caption {
     margin-bottom: 10px;
   }
-  .caption h3 {
+  .caption h3,
+  .title-input {
     font-size: 17px;
     font-weight: 600;
+  }
+  .caption > div:first-child {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+  .title-input {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 0 0 -7px;
+    padding: 3px 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+  }
+  .title-input:hover,
+  .title-input:focus {
+    border-color: var(--line);
+  }
+  .library span {
+    display: grid;
   }
   time,
   .sort-page [role='status'] {
