@@ -1,6 +1,6 @@
 import {
   FONT,
-  LABEL_FONT,
+  LABEL_FONT_SIZE,
   LABEL_LINE_HEIGHT,
   LINE_HEIGHT,
   contains,
@@ -110,8 +110,11 @@ export class SortScene {
     this.ctx.font = FONT
     return this.ctx.measureText(s).width
   }
+  labelFont() {
+    return `600 ${LABEL_FONT_SIZE}px ${getComputedStyle(this.canvas).fontFamily}`
+  }
   measureLabel = (s: string) => {
-    this.ctx.font = LABEL_FONT
+    this.ctx.font = this.labelFont()
     return this.ctx.measureText(s).width
   }
   labelSize(text: string) {
@@ -249,11 +252,11 @@ export class SortScene {
   private drawLabel(ctx: CanvasRenderingContext2D, l: ProjectSortLabel, ink: string) {
     const b = this.labelBox(l)
     ctx.save()
-    ctx.font = LABEL_FONT
+    ctx.font = this.labelFont()
     ctx.textBaseline = 'middle'
     ctx.fillStyle = ink
     if (this.drag?.id === l.id) ctx.globalAlpha = 0.75
-    b.lines.forEach((line, i) => ctx.fillText(line, b.x, b.y + LABEL_LINE_HEIGHT / 2 + 2 + i * LABEL_LINE_HEIGHT))
+    b.lines.forEach((line, i) => ctx.fillText(line, b.x, b.y + LABEL_LINE_HEIGHT / 2 + 1 + i * LABEL_LINE_HEIGHT))
     ctx.restore()
   }
   private ink(ctx: CanvasRenderingContext2D, block: TitleBlock) {

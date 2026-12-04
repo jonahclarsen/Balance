@@ -502,7 +502,7 @@
     spellcheck="false"
     style:left="{tableLeft + editing.x}px"
     style:top="{tableTop + editing.y}px"
-    style:width="{editSize.w + 24}px"
+    style:width="{editSize.w + 2}px"
     style:height="{editSize.h}px"
     on:blur={finishEditing}
   ></textarea>
@@ -688,12 +688,13 @@
     border: 0;
     border-radius: 3px;
     outline: 1px dashed var(--line-strong);
-    outline-offset: 5px;
+    outline-offset: 4px;
     background: transparent;
     color: inherit;
-    font-family: 'Sort handwriting', 'Bradley Hand', cursive;
-    font-size: 26px;
-    line-height: 34px;
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 22px;
     white-space: pre;
     overflow: hidden;
     resize: none;

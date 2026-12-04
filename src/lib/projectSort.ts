@@ -26,8 +26,9 @@ export const PAPER_WIDTH = 570
 export const FONT_SIZE = 28
 export const FONT = `${FONT_SIZE}px "Sort handwriting", "Bradley Hand", cursive`
 export const LINE_HEIGHT = 34
-export const LABEL_FONT = `26px "Sort handwriting", "Bradley Hand", cursive`
-export const LABEL_LINE_HEIGHT = 34
+// Table text uses the app's own heading type, read from the page.
+export const LABEL_FONT_SIZE = 17
+export const LABEL_LINE_HEIGHT = 22
 const WRITE_WIDTH = 217
 export type TitleBlock = { id: string; center: Point; lines: string[]; width: number; height: number }
 export type Sheet = { blocks: TitleBlock[]; height: number }
