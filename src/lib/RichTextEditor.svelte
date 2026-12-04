@@ -533,6 +533,26 @@
     return isCaretAtStart(activeEditor) || caretFollowsLineBreak(activeEditor)
   }
 
+  // Like mobileEnterSplits, at the start of the text an edit replaces (a
+  // composing word), instead of at the caret after it.
+  function mobileEnterSplitsAt(activeEditor: HTMLDivElement, event: InputEvent) {
+    const target = event.getTargetRanges?.()[0]
+    if (!target) return mobileEnterSplits(activeEditor)
+    const beforeRange = document.createRange()
+    beforeRange.selectNodeContents(activeEditor)
+    try {
+      beforeRange.setEnd(target.startContainer, target.startOffset)
+    } catch {
+      return mobileEnterSplits(activeEditor)
+    }
+    if (!activeEditor.contains(target.startContainer)) return mobileEnterSplits(activeEditor)
+    const fragment = beforeRange.cloneContents()
+    const atStart = !fragment.querySelector(`${IMAGE_SELECTOR}, br`) && htmlToPlainText(sanitizeFragment(fragment)) === ''
+    const before = document.createElement('div')
+    before.append(fragment)
+    return atStart || edgeRenderedNodeIsLineBreak(before, 'last')
+  }
+
   async function splitAtCaret(activeEditor: HTMLDivElement) {
     if (!onSplit) return
     const split = splitEditorAtSelection(activeEditor)
@@ -652,7 +672,7 @@
       } else {
         // Keyboards that commit Enter as composed text can't be cancelled.
         // Let the browser insert its paragraph, then rewrite it in handleInput.
-        pendingNativeEnter = { split: mobileEnterSplits(activeEditor) }
+        pendingNativeEnter = { split: mobileEnterSplitsAt(activeEditor, event) }
       }
       return
     }
