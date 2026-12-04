@@ -115,20 +115,48 @@ test('a new title joins the table, and history reopens a frozen snapshot', async
   await expect(page.getByRole('list', { name: 'Project slips' }).getByRole('listitem')).toHaveCount(2)
 })
 
-test('a sort keeps its title through reload and save', async ({ page }) => {
+async function tableLabels(page: Page) {
+  return page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('balance.appState.v1') ?? '{}')
+    return raw.projectSortLayouts?.find((s: { savedAt?: string }) => !s.savedAt)?.labels ?? []
+  }) as Promise<{ text: string; position: { x: number; y: number } }[]>
+}
+
+test('clicking the table writes text that can be moved, edited and removed', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   await add(page, 'Synthetic studio')
   await openSort(page)
-  const title = page.getByRole('textbox', { name: 'Sort title' })
-  await title.fill('Spring priorities')
-  await title.press('Enter')
+  const box = (await page.getByLabel('Project sort tabletop').boundingBox())!
+  const spot = { x: box.x + box.width * 0.7, y: box.y + box.height * 0.6 }
+  await page.mouse.click(spot.x, spot.y)
+  const field = page.getByRole('textbox', { name: 'Table text' })
+  await expect(field).toBeFocused()
+  await page.keyboard.type('Spring priorities')
+  // Clicking bare table closes the text box without starting another.
+  await page.mouse.click(box.x + box.width * 0.75, box.y + box.height * 0.85)
+  await expect(field).toHaveCount(0)
+  await expect.poll(async () => (await tableLabels(page)).map((l) => l.text)).toEqual(['Spring priorities'])
+  const before = (await tableLabels(page))[0].position
+
+  await page.mouse.move(spot.x + 20, spot.y)
+  await expect(page.locator('html')).toHaveClass(/sort-slip-over/)
+  await page.mouse.down()
+  await page.mouse.move(spot.x - 100, spot.y + 60, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await tableLabels(page))[0].position.x).toBeLessThan(before.x - 0.02)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await tableLabels(page))[0].position.x).toBeCloseTo(before.x, 5)
+
   await page.reload()
   await openView(page, 'Projects')
   await openSort(page)
-  await expect(page.getByRole('textbox', { name: 'Sort title' })).toHaveValue('Spring priorities')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Spring priorities' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Table text' })).toContainText('Spring priorities')
+  await page.mouse.click(spot.x + 20, spot.y)
+  await expect(field).toHaveValue('Spring priorities')
+  await field.fill('')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await tableLabels(page)).length).toBe(0)
 })
 
 test('Wii Sports leaves room for the complete Projects search shortcut', async ({ page }) => {

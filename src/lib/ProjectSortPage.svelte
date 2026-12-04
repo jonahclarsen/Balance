@@ -1,11 +1,20 @@
 <script lang="ts">
   import { getProjectSortLayouts } from './legacyProjectSort'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { invoke, isTauri } from '@tauri-apps/api/core'
   import { plannerStore } from './store'
   import { createId } from './planner'
   import { navigationURL } from './navigationLinks'
-  import { FONT, distance, syncSortProjects, type Point, type ProjectSort, type ProjectSortSlip } from './projectSort'
+  import {
+    FONT,
+    LABEL_LINE_HEIGHT,
+    distance,
+    syncSortProjects,
+    type Point,
+    type ProjectSort,
+    type ProjectSortLabel,
+    type ProjectSortSlip,
+  } from './projectSort'
   import { SortScene, clamp } from './projectSortScene'
   import ImaxButton from './ImaxButton.svelte'
 
@@ -25,16 +34,19 @@
   let lastWritten: ProjectSort | undefined
   let selectedTitle = ''
   let over = false
-  let titleDraft = ''
-  let titleFor = ''
+  let overTable = false
+  // Text written on the table: the open text box, and a press on bare table
+  // that becomes a new one if it is released without moving.
+  let editing: { id: string; text: string; x: number; y: number } | null = null
+  let labelField: HTMLTextAreaElement | undefined
+  let tablePress: { id: number; at: Point } | null = null
+  let tableLeft = 0
+  let tableTop = 0
+  $: editSize = editing && scene ? scene.labelSize(editing.text) : { w: 0, h: LABEL_LINE_HEIGHT }
   $: sorts = getProjectSortLayouts($plannerStore)
   $: saved = sorts.filter((s) => s.savedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   $: current = sorts.find((s) => s.id === selectedId)
-  $: started = !!current?.slips.some((s) => s.position)
-  $: if (current && (titleFor !== current.id || document.activeElement?.id !== 'sort-title')) {
-    titleFor = current.id
-    titleDraft = current.title ?? ''
-  }
+  $: started = !!current?.slips.some((s) => s.position) || !!current?.labels?.length
   $: if (scene && observedLink !== linkedId) {
     observedLink = linkedId
     if (linkedId) select(linkedId)
@@ -57,6 +69,7 @@
   }
   function dropDrag() {
     contact = null
+    tablePress = null
     swallowNextClick = false
     if (scene?.drag) {
       scene.drag = null
@@ -64,6 +77,7 @@
     }
   }
   function select(id: string) {
+    finishEditing()
     dropDrag()
     before = []
     after = []
@@ -88,17 +102,25 @@
     select(next.id)
     write(next)
   }
-  function freshTable(id: string, table: SortScene, title?: string): ProjectSort {
-    const seed: ProjectSort = { id, startedAt: new Date().toISOString(), ...(title ? { title } : {}), slips: [], strokes: [] }
-    return syncSortProjects(seed, $plannerStore.projects, table.measure)
+  function freshTable(id: string, table: SortScene): ProjectSort {
+    const seed: ProjectSort = { id, startedAt: new Date().toISOString(), slips: [], strokes: [] }
+    const sorted = syncSortProjects(seed, $plannerStore.projects, table.measure)
+    // Every new table deals the pile in a fresh order.
+    const slips = [...sorted.slips]
+    for (let i = slips.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[slips[i], slips[j]] = [slips[j], slips[i]]
+    }
+    return { ...sorted, slips }
   }
   function startOver() {
     const t = scene
     if (!t?.sort || t.sort.savedAt) return
+    finishEditing()
     dropDrag()
     const old = t.sort
     checkpoint(old)
-    write(freshTable(old.id, t, old.title), old)
+    write(freshTable(old.id, t), old)
     message = ''
   }
   function write(next: ProjectSort, prev?: ProjectSort) {
@@ -142,6 +164,8 @@
     const r = ws.getBoundingClientRect()
     const top = Math.max(0, r.top + ws.clientTop),
       bottom = Math.min(window.innerHeight, r.bottom)
+    tableLeft = r.left + ws.clientLeft
+    tableTop = top
     Object.assign(canvas.style, {
       left: `${r.left + ws.clientLeft}px`,
       top: `${top}px`,
@@ -178,13 +202,14 @@
       disposed = true
       observer.disconnect()
       for (const [type, fn, capture] of listeners) window.removeEventListener(type, fn as EventListener, capture)
-      document.documentElement.classList.remove('sort-slip-over', 'sort-slip-held')
+      document.documentElement.classList.remove('sort-slip-over', 'sort-slip-held', 'sort-table-over')
       scene?.destroy()
     }
   })
   $: if (typeof document !== 'undefined') {
     document.documentElement.classList.toggle('sort-slip-over', over && contact === null)
     document.documentElement.classList.toggle('sort-slip-held', contact !== null)
+    document.documentElement.classList.toggle('sort-table-over', overTable && contact === null)
   }
   // Pointer events reach the slips only inside the workspace, never through
   // the sidebar, a dialog or a menu laid over it.
@@ -196,6 +221,55 @@
       !target.closest('[role="dialog"], [role="menu"]') &&
       !document.querySelector('[role="dialog"]')
     )
+  }
+  // Bare table: not a control, and not the page's own header rows.
+  function onBareTable(event: PointerEvent) {
+    const target = event.target as Element | null
+    return (
+      onTable(event) &&
+      !target?.closest('button, a, input, textarea, select, label, [contenteditable], .sort-header, .caption')
+    )
+  }
+  const topZ = (record: ProjectSort) =>
+    Math.max(0, ...record.slips.map((s) => s.position?.z ?? 0), ...(record.labels ?? []).map((l) => l.position.z))
+  async function openLabel(next: NonNullable<typeof editing>) {
+    editing = next
+    if (scene) {
+      scene.editing = next.id
+      scene.render()
+    }
+    await tick()
+    labelField?.focus({ preventScroll: true })
+    labelField?.setSelectionRange(next.text.length, next.text.length)
+  }
+  function finishEditing() {
+    const open = editing
+    if (!open) return
+    editing = null
+    const t = scene
+    if (!t?.sort) return
+    t.editing = ''
+    const record = t.sort
+    const text = open.text.trim() ? open.text.replace(/\s+$/u, '') : ''
+    const labels = record.labels ?? []
+    const old = labels.find((l) => l.id === open.id)
+    let next: ProjectSortLabel[] | undefined
+    if (!text) next = old ? labels.filter((l) => l !== old) : undefined
+    else if (!old)
+      next = [
+        ...labels,
+        {
+          id: open.id,
+          text,
+          position: { x: clamp(open.x / t.w, 0, 1), y: clamp(open.y / t.h, 0, 1), z: topZ(record) + 1 },
+        },
+      ]
+    else if (old.text !== text) next = labels.map((l) => (l === old ? { ...l, text } : l))
+    if (next && !record.savedAt) {
+      checkpoint(record)
+      write({ ...record, labels: next }, record)
+    }
+    t.render()
   }
   let swallowNextClick = false
   function swallowClick(event: MouseEvent) {
@@ -214,15 +288,30 @@
   function down(event: PointerEvent) {
     const t = scene
     if (!t?.sort || !event.isPrimary || event.button !== 0 || t.sort.savedAt || contact !== null) return
+    if (labelField && event.target === labelField) return
+    // A press anywhere else closes the open text box; on bare table it
+    // only does that, rather than starting another one.
+    const wasEditing = !!editing
+    finishEditing()
     if (!onTable(event)) return
     const p = local(event)
-    const slip = t.hit(p)
-    if (!slip) return
+    const item = t.hit(p)
+    if (!item) {
+      if (!wasEditing && onBareTable(event)) tablePress = { id: event.pointerId, at: p }
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     swallowNextClick = true
     canvas.focus({ preventScroll: true })
     contact = event.pointerId
+    if (item.kind === 'label') {
+      const box = t.labelBox(item.label)
+      t.drag = { id: item.label.id, origin: p, cursor: p, offset: [box.x - p[0], box.y - p[1]], start: performance.now() }
+      t.render()
+      return
+    }
+    const slip = item.slip
     t.selected = slip.id
     selectedTitle = slip.title
     const pose = t.position(slip)
@@ -239,7 +328,10 @@
     const t = scene
     if (!t?.sort) return
     if (!t.drag) {
-      over = !t.sort.savedAt && event.pointerType === 'mouse' && onTable(event) && !!t.hit(local(event))
+      const mouse = !t.sort.savedAt && event.pointerType === 'mouse'
+      const hit = mouse && onTable(event) && !!t.hit(local(event))
+      over = hit
+      overTable = mouse && !hit && onBareTable(event)
       return
     }
     if (contact !== event.pointerId) return
@@ -249,7 +341,7 @@
   }
   function place(s: ProjectSortSlip, x: number, y: number) {
     const t = scene!
-    const z = Math.max(0, ...t.sort.slips.map((s) => s.position?.z ?? 0)) + 1
+    const z = topZ(t.sort) + 1
     checkpoint(t.sort)
     write(
       {
@@ -261,10 +353,40 @@
       t.sort,
     )
   }
+  function placeLabel(label: ProjectSortLabel, x: number, y: number) {
+    const t = scene!
+    const z = topZ(t.sort) + 1
+    checkpoint(t.sort)
+    write(
+      {
+        ...t.sort,
+        labels: (t.sort.labels ?? []).map((l) => (l.id === label.id ? { ...l, position: { x, y, z } } : l)),
+      },
+      t.sort,
+    )
+  }
   function up(event: PointerEvent) {
     const t = scene
+    if (tablePress?.id === event.pointerId) {
+      const at = tablePress.at
+      tablePress = null
+      if (t?.sort && !t.sort.savedAt && distance(at, local(event)) < 5)
+        void openLabel({ id: createId('label'), text: '', x: at[0] - 2, y: at[1] - LABEL_LINE_HEIGHT / 2 })
+      return
+    }
     if (contact !== event.pointerId || !t?.drag) return
     t.drag.cursor = local(event)
+    const label = t.sort.labels?.find((l) => l.id === t.drag!.id)
+    if (label) {
+      const box = t.labelBox(label)
+      const moved = distance(t.drag.origin, t.drag.cursor)
+      t.drag = null
+      contact = null
+      if (moved > 3) placeLabel(label, box.x / t.w, box.y / t.h)
+      else void openLabel({ id: label.id, text: label.text, x: box.x, y: box.y })
+      t.render()
+      return
+    }
     const slip = t.sort.slips.find((s) => s.id === t.drag!.id)
     const moved = distance(t.drag.origin, t.drag.cursor)
     // Settle at the resting size, keeping the grabbed point under the pointer.
@@ -282,6 +404,12 @@
     t.render()
   }
   export function handleKey(event: KeyboardEvent) {
+    if (labelField && event.target === labelField) {
+      if (event.key !== 'Escape') return false
+      event.preventDefault()
+      labelField.blur()
+      return true
+    }
     const t = scene
     if (!t?.sort || library || t.sort.savedAt) return false
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'z') {
@@ -315,15 +443,8 @@
     }
     return false
   }
-  function commitTitle() {
-    const record = scene?.sort
-    const title = titleDraft.trim()
-    if (!record || record.savedAt || title === (record.title ?? '')) return
-    const { title: _old, ...rest } = record
-    write(title ? { ...rest, title } : rest, record)
-  }
   function save() {
-    commitTitle()
+    finishEditing()
     if (!scene?.sort || scene.drag || scene.sort.savedAt || !scene.sort.slips.length) return
     const current = scene.sort
     write({ ...current, savedAt: new Date().toISOString(), preview: scene.capture(), strokes: [] }, current)
@@ -371,6 +492,21 @@
   aria-describedby="sort-help"
   aria-busy={!scene}
 ></canvas>
+{#if editing && !library}
+  <textarea
+    bind:this={labelField}
+    bind:value={editing.text}
+    class="table-text"
+    aria-label="Table text"
+    rows="1"
+    spellcheck="false"
+    style:left="{tableLeft + editing.x}px"
+    style:top="{tableTop + editing.y}px"
+    style:width="{editSize.w + 24}px"
+    style:height="{editSize.h}px"
+    on:blur={finishEditing}
+  ></textarea>
+{/if}
 <section
   class="sort-page"
   aria-label="Project sort"
@@ -409,7 +545,7 @@
       {#each saved as record (record.id)}
         <button type="button" class="ghost" on:click={() => select(record.id)}>
           {#if record.preview}<img src={record.preview} alt="" />{/if}
-          <span>{#if record.title}<strong>{record.title}</strong>{/if}{date(record.startedAt)}</span>
+          <span>{date(record.startedAt)}</span>
         </button>
       {/each}
     </div>
@@ -417,22 +553,7 @@
   <div class="sort-content" hidden={library}>
     <div class="caption">
       <div>
-        {#if current?.savedAt}
-          <h3>{current.title || 'Saved tabletop'}</h3>
-        {:else}
-          <input
-            id="sort-title"
-            class="title-input"
-            aria-label="Sort title"
-            placeholder="Title"
-            autocomplete="off"
-            bind:value={titleDraft}
-            on:change={commitTitle}
-            on:keydown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur()
-            }}
-          />
-        {/if}
+        <h3>{current?.savedAt ? 'Saved tabletop' : 'Arrange the slips'}</h3>
         {#if current}<time datetime={current.savedAt ?? current.startedAt}>{date(current.savedAt ?? current.startedAt)}</time>{/if}
       </div>
       {#if current?.savedAt}
@@ -468,7 +589,7 @@
       {/if}
     </div>
     {#if current && !current.slips.length}<p class="empty">Add an open project to start sorting.</p>{/if}
-    <p id="sort-help" class="sr-only">Drag slips to arrange them.</p>
+    <p id="sort-help" class="sr-only">Drag slips to arrange them. Click the table to write on it.</p>
     <span role="status">{message}</span>
     <span class="sr-only" aria-live="polite">{selectedTitle}</span>
     <ul class="sr-only" aria-label="Project slips">
@@ -476,6 +597,9 @@
           {s.title}
         </li>{/each}
     </ul>
+    {#if current?.labels?.length}<ul class="sr-only" aria-label="Table text">
+        {#each current.labels as l (l.id)}<li>{l.text}</li>{/each}
+      </ul>{/if}
   </div>
 </section>
 
@@ -522,34 +646,9 @@
   .caption {
     margin-bottom: 10px;
   }
-  .caption h3,
-  .title-input {
+  .caption h3 {
     font-size: 17px;
     font-weight: 600;
-  }
-  .caption > div:first-child {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-    flex: 1 1 220px;
-  }
-  .title-input {
-    width: 100%;
-    max-width: 420px;
-    margin: 0 0 0 -7px;
-    padding: 3px 6px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: transparent;
-    color: inherit;
-    font-family: inherit;
-  }
-  .title-input:hover,
-  .title-input:focus {
-    border-color: var(--line);
-  }
-  .library span {
-    display: grid;
   }
   time,
   .sort-page [role='status'] {
@@ -576,6 +675,28 @@
   :global(html.sort-slip-held *) {
     cursor: grabbing !important;
     user-select: none;
+  }
+  :global(html.sort-table-over .workspace) {
+    cursor: text;
+  }
+  .table-text {
+    position: fixed;
+    z-index: 5;
+    box-sizing: content-box;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    outline: 1px dashed var(--line-strong);
+    outline-offset: 5px;
+    background: transparent;
+    color: inherit;
+    font-family: 'Sort handwriting', 'Bradley Hand', cursive;
+    font-size: 26px;
+    line-height: 34px;
+    white-space: pre;
+    overflow: hidden;
+    resize: none;
   }
   .empty {
     color: var(--muted);

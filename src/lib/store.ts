@@ -2322,7 +2322,7 @@ function createPlannerStore() {
         const existing = state.projectHistoryNotes.find(note => note.id === noteId)
         const url = navigationURL('project-sort', sortId)
         const timestamp = nowISO()
-        const title = (sort.title || 'Project sort') + ' · ' + new Date(sort.startedAt).toLocaleString()
+        const title = 'Project sort · ' + new Date(sort.startedAt).toLocaleString()
         const item = { ...createNoteItem(title), html: `<a href="${escapeHTML(url)}">${escapeHTML(title)}</a>` }
         const projectHistoryNotes = existing
           ? state.projectHistoryNotes.map(note => note === existing ? { ...note, updatedAt: timestamp, items: [...note.items, item] } : note)

@@ -1,5 +1,7 @@
 import {
   FONT,
+  LABEL_FONT,
+  LABEL_LINE_HEIGHT,
   LINE_HEIGHT,
   contains,
   distance,
@@ -7,12 +9,15 @@ import {
   standardOutline,
   type Point,
   type ProjectSort,
+  type ProjectSortLabel,
   type ProjectSortSlip,
   type TitleBlock,
 } from './projectSort'
 
 export const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
 type Pose = { x: number; y: number; scale: number; angle: number }
+export type SortItem = { kind: 'slip'; slip: ProjectSortSlip } | { kind: 'label'; label: ProjectSortLabel }
+type LabelBox = { x: number; y: number; w: number; h: number; lines: string[] }
 // `offset` is the grab point relative to the slip's centre, in slip units, so
 // the paper stays pinned under the finger while it lifts.
 export type Drag = { id: string; origin: Point; cursor: Point; offset: Point; start: number }
@@ -92,6 +97,8 @@ export class SortScene {
   sort!: ProjectSort
   drag: Drag | null = null
   selected = ''
+  // The label whose text box is open, drawn by the page instead.
+  editing = ''
   private paper: CanvasPattern
   private frame = 0
   private scale = 0.5
@@ -102,6 +109,21 @@ export class SortScene {
   measure = (s: string) => {
     this.ctx.font = FONT
     return this.ctx.measureText(s).width
+  }
+  measureLabel = (s: string) => {
+    this.ctx.font = LABEL_FONT
+    return this.ctx.measureText(s).width
+  }
+  labelSize(text: string) {
+    const lines = text.split('\n')
+    return { lines, w: Math.max(8, ...lines.map(this.measureLabel)), h: lines.length * LABEL_LINE_HEIGHT }
+  }
+  labelBox(l: ProjectSortLabel): LabelBox {
+    const { lines, w, h } = this.labelSize(l.text)
+    const d = this.drag
+    const x = d?.id === l.id ? d.cursor[0] + d.offset[0] : l.position.x * this.w
+    const y = d?.id === l.id ? d.cursor[1] + d.offset[1] : l.position.y * this.h
+    return { x: clamp(x, 0, Math.max(0, this.w - w)), y: clamp(y, 0, Math.max(0, this.h - h)), w, h, lines }
   }
   resize(w: number, h: number) {
     if (w <= 0 || h <= 0) return
@@ -200,18 +222,39 @@ export class SortScene {
     const [x, y] = this.constrain(s.position.x * this.w, s.position.y * this.h, resting, piece.bounds)
     return { x, y, scale: resting, angle: piece.angle }
   }
-  ordered() {
-    return [...this.sort.slips].sort((a, b) => (a.position?.z ?? -1) - (b.position?.z ?? -1))
+  ordered(): SortItem[] {
+    const z = (item: SortItem) => (item.kind === 'slip' ? item.slip.position?.z ?? -1 : item.label.position.z)
+    return [
+      ...this.sort.slips.map((slip): SortItem => ({ kind: 'slip', slip })),
+      ...(this.sort.labels ?? []).map((label): SortItem => ({ kind: 'label', label })),
+    ].sort((a, b) => z(a) - z(b))
   }
-  hit(p: Point): ProjectSortSlip | undefined {
-    for (const s of this.ordered().reverse()) {
+  hit(p: Point): SortItem | undefined {
+    for (const item of this.ordered().reverse()) {
+      if (item.kind === 'label') {
+        if (item.label.id === this.editing) continue
+        const b = this.labelBox(item.label)
+        if (p[0] >= b.x - 6 && p[0] <= b.x + b.w + 6 && p[1] >= b.y - 4 && p[1] <= b.y + b.h + 4) return item
+        continue
+      }
+      const s = item.slip
       const pose = this.position(s),
         dx = (p[0] - pose.x) / pose.scale,
         dy = (p[1] - pose.y) / pose.scale
       const c = Math.cos(pose.angle),
         v = Math.sin(pose.angle)
-      if (contains(this.pieces.get(s.id)!.outline, [dx * c + dy * v, dy * c - dx * v])) return s
+      if (contains(this.pieces.get(s.id)!.outline, [dx * c + dy * v, dy * c - dx * v])) return item
     }
+  }
+  private drawLabel(ctx: CanvasRenderingContext2D, l: ProjectSortLabel, ink: string) {
+    const b = this.labelBox(l)
+    ctx.save()
+    ctx.font = LABEL_FONT
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = ink
+    if (this.drag?.id === l.id) ctx.globalAlpha = 0.75
+    b.lines.forEach((line, i) => ctx.fillText(line, b.x, b.y + LABEL_LINE_HEIGHT / 2 + 2 + i * LABEL_LINE_HEIGHT))
+    ctx.restore()
   }
   private ink(ctx: CanvasRenderingContext2D, block: TitleBlock) {
     ctx.font = FONT
@@ -251,8 +294,11 @@ export class SortScene {
     const ctx = this.ctx
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.clearRect(0, 0, this.w, this.h)
-    for (const s of this.ordered()) {
-      if (this.drag?.id !== s.id) this.drawSlip(ctx, s, this.position(s, now), 0)
+    const ink = getComputedStyle(this.canvas).color
+    for (const item of this.ordered()) {
+      if (item.kind === 'label') {
+        if (item.label.id !== this.editing) this.drawLabel(ctx, item.label, ink)
+      } else if (this.drag?.id !== item.slip.id) this.drawSlip(ctx, item.slip, this.position(item.slip, now), 0)
     }
     const drag = this.drag && this.sort.slips.find((s) => s.id === this.drag!.id)
     if (drag) {

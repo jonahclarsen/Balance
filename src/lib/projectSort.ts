@@ -8,13 +8,16 @@ export type ProjectSortSlip = {
   outline?: Point[]
   position?: { x: number; y: number; z: number }
 }
+// Free text written straight on the table, such as a heading for a group.
+// The position is the top-left corner as a fraction of the table.
+export type ProjectSortLabel = { id: string; text: string; position: { x: number; y: number; z: number } }
 export type CutStroke = { id: string; points: Point[] }
 export type ProjectSort = {
   id: string
   startedAt: string
   savedAt?: string
-  title?: string
   slips: ProjectSortSlip[]
+  labels?: ProjectSortLabel[]
   strokes: CutStroke[]
   preview?: string
 }
@@ -23,6 +26,8 @@ export const PAPER_WIDTH = 570
 export const FONT_SIZE = 28
 export const FONT = `${FONT_SIZE}px "Sort handwriting", "Bradley Hand", cursive`
 export const LINE_HEIGHT = 34
+export const LABEL_FONT = `26px "Sort handwriting", "Bradley Hand", cursive`
+export const LABEL_LINE_HEIGHT = 34
 const WRITE_WIDTH = 217
 export type TitleBlock = { id: string; center: Point; lines: string[]; width: number; height: number }
 export type Sheet = { blocks: TitleBlock[]; height: number }
