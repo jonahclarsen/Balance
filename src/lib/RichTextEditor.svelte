@@ -90,6 +90,7 @@
   let windowBlurred = false
   let restoreRequest = 0
   let pendingPasteInput = false
+  let pendingNativeEnter: { split: boolean } | null = null
   let focusListeners: AbortController | null = null
 
   onMount(() => {
@@ -498,6 +499,12 @@
 
   function handleInput(event: Event) {
     const activeEditor = event.currentTarget as HTMLDivElement
+    const nativeEnter = pendingNativeEnter
+    pendingNativeEnter = null
+    if (nativeEnter && usesMobileEnter()) {
+      finishNativeEnter(activeEditor, nativeEnter.split)
+      return
+    }
     const mergeHistory = !pendingPasteInput
     pendingPasteInput = false
     persistEditor(activeEditor, false, { mergeHistory })
@@ -510,7 +517,7 @@
 
   async function applyEnter(activeEditor: HTMLDivElement, forceLineBreak: boolean) {
     if (singleLine && (forceLineBreak || !onSplit)) return
-    if (forceLineBreak || (usesMobileEnter() && !isCaretAtStart(activeEditor) && !caretFollowsLineBreak(activeEditor))) {
+    if (forceLineBreak || (usesMobileEnter() && !mobileEnterSplits(activeEditor))) {
       if (forceLineBreak || !insertTrailingMobileLineBreak(activeEditor)) {
         document.execCommand('insertLineBreak')
       }
@@ -519,6 +526,14 @@
       return
     }
 
+    await splitAtCaret(activeEditor)
+  }
+
+  function mobileEnterSplits(activeEditor: HTMLDivElement) {
+    return isCaretAtStart(activeEditor) || caretFollowsLineBreak(activeEditor)
+  }
+
+  async function splitAtCaret(activeEditor: HTMLDivElement) {
     if (!onSplit) return
     const split = splitEditorAtSelection(activeEditor)
     // The line break before the caret becomes the item boundary instead.
@@ -530,6 +545,77 @@
     activeEditor.innerHTML = source.html
     renderedHTML = source.html
     await onSplit(split.before, split.after, activeEditor)
+  }
+
+  // Text typed before a mobile Enter, or null when the edit isn't an Enter.
+  // Android keyboards send Enter as insertParagraph, insertLineBreak, or as
+  // committed text ending in a newline (often while a word is composing).
+  function mobileEnterText(event: InputEvent) {
+    if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') return ''
+    if (event.inputType !== 'insertText' && event.inputType !== 'insertCompositionText') return null
+    const match = /^([^\r\n]*)\r?\n$/.exec(event.data ?? '')
+    return match ? match[1] : null
+  }
+
+  // The browser inserted Enter itself, as block elements (<div><br></div>).
+  // Turn them into the editor's <br> lines, keeping the caret, then either
+  // keep the single new line or split the task like a handled Enter would.
+  function finishNativeEnter(activeEditor: HTMLDivElement, split: boolean) {
+    const selection = document.getSelection()
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+    const marker = document.createElement('span')
+    if (range && rangeIsInside(activeEditor, range)) {
+      range.collapse(false)
+      range.insertNode(marker)
+    } else {
+      activeEditor.append(marker)
+    }
+    unwrapLineBlocks(activeEditor)
+
+    let trailingBreaks = 0
+    for (let node = activeEditor.lastChild; node; node = node.previousSibling) {
+      if (node === marker || (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '') === '')) continue
+      if (node.nodeName !== 'BR') break
+      trailingBreaks++
+    }
+    // A final line break needs its contenteditable-only placeholder break.
+    if (trailingBreaks === 1 && (activeEditor.textContent ?? '').trim() !== '') {
+      activeEditor.append(document.createElement('br'))
+    }
+
+    const caret = document.createRange()
+    caret.setStartBefore(marker)
+    caret.collapse(true)
+    marker.remove()
+    selection?.removeAllRanges()
+    selection?.addRange(caret)
+
+    if (split) {
+      void splitAtCaret(activeEditor)
+      return
+    }
+    persistEditor(activeEditor, false)
+    lastInteractionSelection = saveSelection(activeEditor)
+  }
+
+  function unwrapLineBlocks(parent: ParentNode) {
+    for (const node of Array.from(parent.childNodes)) {
+      if (node.nodeName !== 'DIV' && node.nodeName !== 'P') continue
+      const block = node as HTMLElement
+      unwrapLineBlocks(block)
+      let previous = block.previousSibling
+      while (previous && previous.nodeType === Node.TEXT_NODE && (previous.textContent ?? '') === '') {
+        previous = previous.previousSibling
+      }
+      if (previous) {
+        block.before(document.createElement('br'))
+        // An empty line's own placeholder break is replaced by the break above.
+        const lineBreaks = Array.from(block.childNodes).filter((child) => child.nodeName === 'BR')
+        const onlyBreak = lineBreaks.length === 1 && (block.textContent ?? '') === ''
+        if (onlyBreak) lineBreaks[0].remove()
+      }
+      block.replaceWith(...Array.from(block.childNodes))
+    }
   }
 
   function insertTrailingMobileLineBreak(activeEditor: HTMLDivElement) {
@@ -557,9 +643,17 @@
     const activeEditor = event.currentTarget as HTMLDivElement
     onBeforeInput?.(activeEditor, event)
     if (event.defaultPrevented) return
-    if (event.inputType === 'insertParagraph' && event.cancelable && !event.isComposing && usesMobileEnter()) {
-      event.preventDefault()
-      void applyEnter(activeEditor, false)
+    const enterText = usesMobileEnter() ? mobileEnterText(event) : null
+    if (enterText !== null) {
+      if (event.cancelable && !event.isComposing) {
+        event.preventDefault()
+        if (enterText) document.execCommand('insertText', false, enterText)
+        void applyEnter(activeEditor, false)
+      } else {
+        // Keyboards that commit Enter as composed text can't be cancelled.
+        // Let the browser insert its paragraph, then rewrite it in handleInput.
+        pendingNativeEnter = { split: mobileEnterSplits(activeEditor) }
+      }
       return
     }
     if (event.inputType !== 'insertText' || !event.data) return

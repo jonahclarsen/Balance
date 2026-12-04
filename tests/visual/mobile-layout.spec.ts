@@ -855,7 +855,8 @@ async function keyboardViewport(page: import('@playwright/test').Page, height: n
   }, { height, offsetTop })
 }
 
-for (const input of ['keyboard', 'beforeinput']) {
+// Android keyboards can also commit Enter as text, often mid-composition.
+for (const input of ['keyboard', 'beforeinput', 'ime-newline', 'ime-composition']) {
   test(`mobile Enter via ${input} adds one line and starts the next task on an empty last line`, async ({ page }, testInfo) => {
     test.skip(!isMobileProject(testInfo.project.name), 'Desktop Enter always starts the next task')
     const taskEditors = page.locator('[data-plan-text-input]')
@@ -870,9 +871,17 @@ for (const input of ['keyboard', 'beforeinput']) {
       selection.collapseToEnd()
     })
 
+    const cdp = input.startsWith('ime-') ? await page.context().newCDPSession(page) : null
     async function enter() {
       if (input === 'keyboard') {
         await page.keyboard.press('Enter')
+        return
+      }
+      if (cdp) {
+        if (input === 'ime-composition') {
+          await cdp.send('Input.imeSetComposition', { text: 'x', selectionStart: 1, selectionEnd: 1 })
+        }
+        await cdp.send('Input.insertText', { text: '\n' })
         return
       }
       const allowed = await editor.evaluate((element) => element.dispatchEvent(new InputEvent('beforeinput', {
