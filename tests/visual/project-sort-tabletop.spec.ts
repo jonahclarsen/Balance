@@ -129,8 +129,14 @@ test('clicking the table writes text that can be moved, edited and removed', asy
   await openSort(page)
   const box = (await page.getByLabel('Project sort tabletop').boundingBox())!
   const spot = { x: box.x + box.width * 0.7, y: box.y + box.height * 0.6 }
-  await page.mouse.click(spot.x, spot.y)
   const field = page.getByRole('textbox', { name: 'Table text' })
+  // A box left empty disappears when it closes.
+  await page.mouse.click(spot.x, spot.y)
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(field).toHaveCount(0)
+  expect(await tableLabels(page)).toEqual([])
+  await page.mouse.click(spot.x, spot.y)
   await expect(field).toBeFocused()
   await page.keyboard.type('Spring priorities')
   // Clicking bare table closes the text box without starting another.

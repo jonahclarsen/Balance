@@ -303,7 +303,9 @@
     event.preventDefault()
     event.stopPropagation()
     swallowNextClick = true
-    canvas.focus({ preventScroll: true })
+    t.keyboard = false
+    // Focus that follows a text box would otherwise count as keyboard focus.
+    canvas.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
     contact = event.pointerId
     if (item.kind === 'label') {
       const box = t.labelBox(item.label)
@@ -422,6 +424,7 @@
       event.preventDefault()
       const i = t.sort.slips.findIndex((s) => s.id === t.selected)
       const slip = t.sort.slips[(i + 1) % t.sort.slips.length]
+      t.keyboard = true
       t.selected = slip.id
       selectedTitle = slip.title
       t.render()
@@ -437,6 +440,7 @@
         pose.x / t.w + ({ ArrowLeft: -step, ArrowRight: step }[event.key] ?? 0),
         pose.y / t.h + ({ ArrowUp: -step, ArrowDown: step }[event.key] ?? 0),
       )
+      t.keyboard = true
       t.selected = s.id
       selectedTitle = s.title
       return true

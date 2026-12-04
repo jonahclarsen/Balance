@@ -97,6 +97,8 @@ export class SortScene {
   sort!: ProjectSort
   drag: Drag | null = null
   selected = ''
+  // The selection ring is for keyboard moves only, never a pointer press.
+  keyboard = false
   // The label whose text box is open, drawn by the page instead.
   editing = ''
   private paper: CanvasPattern
@@ -284,7 +286,7 @@ export class SortScene {
     ctx.lineWidth = 0.7
     ctx.stroke(piece.path)
     this.ink(ctx, piece.block)
-    if (this.selected === s.id && this.canvas.matches(':focus-visible')) {
+    if (this.selected === s.id && this.keyboard && document.activeElement === this.canvas) {
       ctx.strokeStyle = '#bf692d'
       ctx.lineWidth = 2 / pose.scale
       ctx.stroke(piece.path)
