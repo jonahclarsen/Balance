@@ -10,6 +10,10 @@ private var situateStarted = false
 private var situatePrompt: SituatePrompt?
 /// The app whose quiz was opened; it comes back to the front once a pass unblocks it.
 private var situateReturn: (app: NSRunningApplication, until: Date)?
+/// The app whose prompt was just answered. While the answer takes effect, macOS can bring
+/// it forward again (focus returning as the prompt closes, or a quit's save dialog); that
+/// is not a new attempt to open it, so it must not prompt again.
+private var situateAnswered: (app: NSRunningApplication, until: Date, quitting: Bool)?
 @_silgen_name("balance_replace_task_notifications") private func situateNotice(_ raw: UnsafePointer<CChar>) -> Int32
 
 @_cdecl("balance_situate_update")
@@ -53,7 +57,8 @@ func balanceSituateUpdate(_ raw: UnsafePointer<CChar>, _ announce: Bool) {
             observe(NSWorkspace.didLaunchApplicationNotification) { hideSituate($0) }
             observe(NSWorkspace.didUnhideApplicationNotification) { hideSituate($0) }
         }
-        if let app = NSWorkspace.shared.frontmostApplication { enforceSituate(app) }
+        // A hidden app can stay "frontmost" when nothing else took focus; it isn't in use.
+        if let app = NSWorkspace.shared.frontmostApplication, !app.isHidden { enforceSituate(app) }
         resurfaceSituate()
     }
 }
@@ -64,8 +69,16 @@ private func situateBlock(_ app: NSRunningApplication) -> (mode: [String: Any], 
     }
     return nil
 }
+/// Whether the app is settling after an answered prompt: nil if not, else whether it is quitting.
+private func situateSettling(_ app: NSRunningApplication) -> Bool? {
+    guard let answered = situateAnswered else { return nil }
+    if Date() > answered.until || answered.app.isTerminated { situateAnswered = nil; return nil }
+    return answered.app == app ? answered.quitting : nil
+}
 private func hideSituate(_ app: NSRunningApplication) {
     guard situateBlock(app) != nil else { return }
+    // A quitting app may need to show its save dialog.
+    if situateSettling(app) == true { return }
     app.hide()
     // A launching app ignores hide until it finishes and can show its first window later.
     for delay in [0.3, 1.0, 2.5] {
@@ -83,6 +96,7 @@ private func resurfaceSituate() {
 private func enforceSituate(_ app: NSRunningApplication) {
     guard let (mode, target) = situateBlock(app) else { return }
     hideSituate(app)
+    if situateSettling(app) != nil { return }
     NSApp.activate(ignoringOtherApps: true)
     if let prompt = situatePrompt { prompt.alert.window.makeKeyAndOrderFront(nil); return }
     var url = URLComponents(string: "balance://situate")!
@@ -118,11 +132,13 @@ private final class SituatePrompt: NSObject {
     }
     @objc private func keepBoundary() {
         finish()
+        situateAnswered = (app, Date().addingTimeInterval(60), true)
         // A normal quit, so the app can still ask to save unsaved work.
         app.terminate()
     }
     @objc private func openQuiz() {
         finish()
+        situateAnswered = (app, Date().addingTimeInterval(5), false)
         situateReturn = (app, Date().addingTimeInterval(15 * 60))
         if let quiz { NSWorkspace.shared.open(quiz) }
     }
