@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::io::Cursor;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use hmac::{Hmac, Mac};
@@ -69,13 +70,23 @@ impl SyncOptions {
     }
 }
 
+/// Each mode keeps one client for the life of the process. Dropping a
+/// blocking client's last handle waits for its DNS lookups, which can outlast
+/// the request timeout on a stalled network, and a pass ends holding the
+/// database lock, so local saves would wait on DNS.
 fn relay_http_client(options: SyncOptions) -> Result<Client> {
-    let request_timeout = if options.foreground {
-        FOREGROUND_REQUEST_TIMEOUT
+    static FOREGROUND: OnceLock<Client> = OnceLock::new();
+    static BACKGROUND: OnceLock<Client> = OnceLock::new();
+    let (shared, request_timeout) = if options.foreground {
+        (&FOREGROUND, FOREGROUND_REQUEST_TIMEOUT)
     } else {
-        BACKGROUND_REQUEST_TIMEOUT
+        (&BACKGROUND, BACKGROUND_REQUEST_TIMEOUT)
     };
-    relay_http_client_with_timeouts(RELAY_CONNECT_TIMEOUT, request_timeout)
+    if let Some(client) = shared.get() {
+        return Ok(client.clone());
+    }
+    let client = relay_http_client_with_timeouts(RELAY_CONNECT_TIMEOUT, request_timeout)?;
+    Ok(shared.get_or_init(|| client).clone())
 }
 
 fn relay_http_client_with_timeouts(
