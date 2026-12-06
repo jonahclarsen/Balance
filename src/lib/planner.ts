@@ -2522,8 +2522,16 @@ export function generateListFromTemplate(
     date,
     listTemplateId: template.id,
     createdAt: nowISO(),
-    items: template.shuffle ? shuffled(items) : items,
+    items: template.shuffle ? shuffledTree(items) : items,
   }
+}
+
+// Random order applies at every level: siblings are shuffled, each staying with
+// its own children.
+function shuffledTree(items: PlanItem[]): PlanItem[] {
+  return shuffled(items).map((item) =>
+    item.children.length > 1 ? { ...item, children: shuffledTree(item.children) } : item,
+  )
 }
 
 function shuffled<T>(items: T[]): T[] {

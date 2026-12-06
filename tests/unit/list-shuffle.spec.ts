@@ -19,13 +19,17 @@ test('lists keep template order unless shuffled', () => {
   expect(texts(template(false))).toEqual(['a', 'b', 'c', 'd'])
 })
 
-test('shuffled lists vary their top-level order and keep children in place', () => {
+test('shuffled lists vary the order at every level and keep children with their parents', () => {
   const orders = new Set<string>()
+  const childOrders = new Set<string>()
   for (let run = 0; run < 50; run += 1) {
     const rows = generateListFromTemplate(template(true), '2026-11-25').items
     expect(rows.map((row) => row.text).sort()).toEqual(['a', 'b', 'c', 'd'])
-    expect(rows.find((row) => row.text === 'a')?.children.map((row) => row.text)).toEqual(['a1', 'a2'])
+    const children = rows.find((row) => row.text === 'a')?.children.map((row) => row.text) ?? []
+    expect([...children].sort()).toEqual(['a1', 'a2'])
     orders.add(rows.map((row) => row.text).join())
+    childOrders.add(children.join())
   }
   expect(orders.size).toBeGreaterThan(1)
+  expect(childOrders.size).toBe(2)
 })
