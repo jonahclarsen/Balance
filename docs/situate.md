@@ -119,7 +119,9 @@ grants or run shell commands through the feed.
 
 The local `herdr-broken` patch hides Codex/Claude tab content while Touch grass is
 on, mutes sounds, and opens the Balance quiz with Enter. Ctrl+C/Cmd+C still
-interrupt the hidden agent and Cmd+W still closes its tab. Other tabs work. Rebuild
+interrupt the hidden agent and Cmd+W still closes its tab. Other tabs work. In the
+Herdr app, Active Projects gates agents the same way, without a quiz, in every space
+except those locked in by right-clicking the space and choosing **Lock in**. Rebuild
 and install that helper normally; attached clients must reattach to load the new
 renderer, preserving their running terminal sessions.
 
