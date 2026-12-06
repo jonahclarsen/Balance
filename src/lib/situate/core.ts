@@ -241,7 +241,8 @@ export function isActive(doc: Document, mode: Mode, platform: Platform, now = Da
   return !doc.grants.some(g => g.mode === mode.id && (g.target === '' || g.target === targetId) && g.epoch >= activation && g.until > now)
 }
 const eveningOnly = (mode: Mode) => mode.scheduled && !!mode.eveningOnly
-function activatedAt(doc: Document, mode: Mode, now: number): number {
+/** When the mode's current on-period began; 0 if it isn't on. */
+export function activatedAt(doc: Document, mode: Mode, now: number): number {
   const e = epoch(doc, now)
   const at = e?.at ?? doc.generatedAt
   const scheduled = mode.scheduled && !(eveningOnly(mode) && e?.phase !== 'night')

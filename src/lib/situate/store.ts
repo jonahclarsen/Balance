@@ -1,7 +1,7 @@
 import { writable, get } from 'svelte/store'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { defaults, regenerate, upgradePresets, validate, enableMode, grant, type Document, type Answers, type Platform } from './core'
+import { defaults, regenerate, upgradePresets, validate, enableMode, grant, activatedAt, type Document, type Answers, type Platform } from './core'
 export const situate = writable<Document>(defaults())
 export const situateError = writable('')
 export const situateReady = writable(false)
@@ -9,6 +9,8 @@ export const situateNow = writable(Date.now())
 export const quizRequest = writable<{ mode: string; target: string; startedAt: number } | null>(null)
 /** A reminder mode whose description is showing. */
 export const reminderRequest = writable<string | null>(null)
+/** A mode just passed on Android: offer what it silenced since it turned on. */
+export const missedRequest = writable<{ mode: string; since: number } | null>(null)
 export const situatePlatform: Platform = /Android/i.test(navigator.userAgent) ? 'android' : /Win/i.test(navigator.userAgent) ? 'windows' : 'mac'
 let queue = Promise.resolve()
 export function mutateSituate(change: (current: Document) => Document): Promise<void> {
@@ -57,7 +59,15 @@ export function answerQuiz(answers: Answers, minutes?: number) {
   if (!request) return Promise.resolve()
   // Saves elsewhere (sync, other windows) bump the revision constantly; grant rejects only
   // what actually voids the quiz: a new schedule period or the mode turned back on.
-  return mutateSituate(current => grant(current, request.mode, answers, request.startedAt, Date.now(), request.target, minutes)).then(() => quizRequest.set(null))
+  let since = 0
+  return mutateSituate(current => {
+    const mode = current.modes.find(m => m.id === request.mode)
+    if (mode && !request.target) since = activatedAt(current, mode, Date.now())
+    return grant(current, request.mode, answers, request.startedAt, Date.now(), request.target, minutes)
+  }).then(() => {
+    quizRequest.set(null)
+    if (since && situatePlatform === 'android') missedRequest.set({ mode: request.mode, since })
+  })
 }
 export function situateDeepLink(raw: string): boolean {
   try {
