@@ -1112,7 +1112,7 @@ h3 {
 }
 
 .app-shell.macos-titlebar-overlay.sidebar-hidden .workspace {
-  padding-top: 56px;
+  padding-top: 28px;
 }
 
 .sidebar.sidebar-hidden {
@@ -2699,11 +2699,14 @@ time[data-balance-time]:not(.note-time) {
 .imax-exit-control {
   position: fixed;
   z-index: 45;
-  top: calc(env(safe-area-inset-top) + 12px);
+  top: calc(env(safe-area-inset-top) + 3px);
   right: 28px;
 }
 
+/* Short enough to share the macOS title-bar row with the traffic lights, so
+   IMAX pages can start right below it. */
 .imax-exit-control .imax-button {
+  height: 22px;
   background: color-mix(in srgb, var(--paper) 90%, transparent);
   box-shadow: var(--shadow);
   backdrop-filter: blur(12px);

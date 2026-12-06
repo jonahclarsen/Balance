@@ -477,8 +477,8 @@
   :root[data-theme='system1'] .app-shell.macos-titlebar-overlay .sidebar {
     padding-top: 18px;
   }
-  :root[data-theme='system1'] .app-shell.macos-titlebar-overlay.sidebar-hidden .workspace {
-    padding-top: 28px;
+  :root[data-theme='system1'] .imax-exit-control {
+    top: calc(env(safe-area-inset-top) + 25px);
   }
   :root[data-theme='system1'] .macos-titlebar-drag-region {
     width: 0;

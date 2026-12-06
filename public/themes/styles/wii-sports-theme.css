@@ -367,6 +367,11 @@
   :root[data-theme='wiisports'] .app-shell.page-maximized > .content-shell {
     grid-row: 1;
   }
+  /* Inside the message window's top edge, clear of its frame. */
+  :root[data-theme='wiisports'] .imax-exit-control {
+    top: calc(env(safe-area-inset-top) + 26px);
+    right: 32px;
+  }
   /* The wordmark in the top bar already says it. */
   :root[data-theme='wiisports'] .sidebar-brand-heading h1 {
     position: absolute;
