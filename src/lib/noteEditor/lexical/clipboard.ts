@@ -75,6 +75,12 @@ function inlineForClipboard(html: string): string {
   return html.replace(/<br\s*\/?>/g, '\n')
 }
 
+// WebKit's paste sanitizer (the Mac app) collapses a plain newline into a
+// space; pre-wrap keeps it a line break there and in other apps.
+function lineBreakStyle(html: string): string {
+  return /<br\s*\/?>/.test(html) ? ' style="white-space: pre-wrap"' : ''
+}
+
 function renderTrees(trees: Tree[]): string {
   let html = ''
   let index = 0
@@ -85,7 +91,7 @@ function renderTrees(trees: Tree[]): string {
       while (index < trees.length && listTag(trees[index].block.kind) === tag) {
         const { block, children } = trees[index]
         const check = block.kind === 'checklist' ? `${block.done ? CHECKED : UNCHECKED} ` : ''
-        html += `<li>${check}${inlineForClipboard(block.html)}${renderTrees(children)}</li>`
+        html += `<li${lineBreakStyle(block.html)}>${check}${inlineForClipboard(block.html)}${renderTrees(children)}</li>`
         index += 1
       }
       html += `</${tag}>`
@@ -94,7 +100,7 @@ function renderTrees(trees: Tree[]): string {
     const { block, children } = trees[index]
     const inner = inlineForClipboard(block.html) || '<br>'
     const element = block.kind === 'heading' ? 'h1' : block.kind === 'quote' ? 'blockquote' : 'p'
-    html += `<${element}>${inner}</${element}>${renderTrees(children)}`
+    html += `<${element}${lineBreakStyle(block.html)}>${inner}</${element}>${renderTrees(children)}`
     index += 1
   }
   return html
