@@ -2103,6 +2103,13 @@ body.mobile-checkbox-dragging {
   overflow-wrap: anywhere;
 }
 
+/* A synthesized italic slants each glyph without widening it, so the word
+   leans into the following space and leaves a gap before itself. Shift it
+   back and give it room after. Android's font has a real italic. */
+.app-shell:not(.android) :is([data-rich-text-input], .item-text-display, .note-text) :is(em, i) {
+  margin-inline: -0.04em 0.07em;
+}
+
 .item-text:focus,
 .template-text:focus {
   border-color: var(--accent);
