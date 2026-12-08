@@ -89,16 +89,16 @@ test('a mode keeps at least one device and leaves devices it no longer covers', 
   await expect(page.getByRole('heading',{name:'Discord',exact:true})).toHaveCount(0)
 })
 
-test('schedule values step by five minutes and save', async ({page}) => {
+test('schedule values step by five or fifteen minutes and save', async ({page}) => {
   const night=page.getByRole('spinbutton',{name:'Night pass',exact:true})
   await night.focus();await night.press('ArrowUp')
   await expect(night).toHaveText('55 min')
   const morning=page.getByRole('spinbutton',{name:'Morning',exact:true})
   await morning.focus();await morning.press('ArrowDown')
-  await expect(morning).toHaveText('6:55am')
+  await expect(morning).toHaveText('6:45am')
   await page.reload();await openView(page,'Situate')
   const settings=await page.evaluate(()=>JSON.parse(localStorage.getItem('balance-situate-v1')!).settings)
-  expect(settings).toMatchObject({nightMinutes:55,wakeMinutes:415})
+  expect(settings).toMatchObject({nightMinutes:55,wakeMinutes:405})
 })
 
 test('night passes show a countdown and automatically restore the boundary', async ({page}) => {

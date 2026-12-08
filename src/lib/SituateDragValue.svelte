@@ -9,7 +9,7 @@
   export let max = 1440
   export let label: string
   export let onChange: (value: number) => void
-  $: step = kind === 'offset' ? 15 : 5
+  $: step = kind === 'offset' || kind === 'clock' ? 15 : 5
   const hours = (m: number) => [m >= 60 || !m ? `${Math.floor(m / 60)}h` : '', m % 60 ? `${m % 60}m` : ''].filter(Boolean).join(' ')
   let preview: number | null = null
   let drag: { originY: number; origin: number; steps: number } | null = null
