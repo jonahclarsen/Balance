@@ -50,7 +50,7 @@ to **Only by hand** to keep it off until you turn it on. Overlapping modes must 
 be passed. A **Heads-up** notifies 15 or 5 minutes before an off mode comes back on,
 whether at its scheduled time or when a pass ends.
 Within an hour of a mode turning on or off, its pill in the sidebar and home screen widget
-counts down the minutes; a mode about to turn on appears faded.
+counts down the minutes; a mode about to turn on appears faded, and clicking its sidebar pill turns it on now.
 
 Entertainment has a separate pass for one site, offered from a blocked site's gate
 or the Mac app prompt. After its quiz, choose 5, 15, or 60 minutes. One quiz, edited under **Entertainment access**,

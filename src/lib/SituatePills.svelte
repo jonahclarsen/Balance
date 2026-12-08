@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { situate, situateNow, situatePlatform, requestQuiz } from './situate/store'
+  import { situate, situateNow, situatePlatform, requestQuiz, activateMode } from './situate/store'
   import { CATEGORIES, isActive, nextChange, sitePasses } from './situate/core'
   import { browsersMissingExtension, extensionSetupOpen } from './situate/extension'
   $: pills = $situate.modes.flatMap(mode => {
@@ -14,11 +14,7 @@
 {#if pills.length || passes.length || $browsersMissingExtension.length}
   <div class="situate-pills" aria-label="Situate modes">
     {#each pills as { mode, on, change } (mode.id)}
-      {#if on || mode.reminder}
-        <button class="situate-pill" class:upcoming={!on} type="button" style:--mode={mode.color} title={mode.reminder ? mode.description : `Take the quiz to turn off ${mode.name}`} on:click={() => requestQuiz(mode.id)}>{mode.name}{#if change}{' '}<span class="when">{on ? 'for' : 'in'} {mins(change, $situateNow)}</span>{/if}</button>
-      {:else}
-        <span class="situate-pill upcoming" style:--mode={mode.color} title={mode.description}>{mode.name}{#if change}{' '}<span class="when">in {mins(change, $situateNow)}</span>{/if}</span>
-      {/if}
+      <button class="situate-pill" class:upcoming={!on} type="button" style:--mode={mode.color} title={mode.reminder ? mode.description : on ? `Take the quiz to turn off ${mode.name}` : `Turn on ${mode.name}`} on:click={() => on || mode.reminder ? requestQuiz(mode.id) : activateMode(mode.id).catch(() => {})}>{mode.name}{#if change}{' '}<span class="when">{on ? 'for' : 'in'} {mins(change, $situateNow)}</span>{/if}</button>
     {/each}
     {#each passes as { target, until } (target.id)}
       <span class="situate-pill" style:--mode={passColor} title={`${target.value} is unblocked`}>{target.value} <span class="when">for {mins(until, $situateNow)}</span></span>
