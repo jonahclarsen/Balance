@@ -84,7 +84,7 @@
               {#if location}
                 <div class="devices"><button type="button" aria-label={`${row.label} or sunset`} aria-pressed={offset !== undefined} title={`Sunset in ${location.name}`} on:click={() => setHours({ [row.offset]: offset === undefined ? 120 : undefined })}>or sunset</button></div>
                 {#if offset !== undefined}
-                  <span>+</span><SituateDragValue kind="duration" min={0} label={`Hours after sunset for reminder ${row.label.toLowerCase()}`} value={offset} onChange={v => setHours({ [row.offset]: v })} /><span>if later</span>
+                  <SituateDragValue kind="offset" label={`Hours after sunset for reminder ${row.label.toLowerCase()}`} value={offset} onChange={v => setHours({ [row.offset]: v })} /><span>if later</span>
                   {#if tonight}<span class="muted">({clockTime(tonight[row.at])} tonight)</span>{/if}
                 {/if}
               {/if}

@@ -2,18 +2,19 @@
   import { onDestroy } from 'svelte'
   import { beginHapticDrag, endHapticDrag, vibrateSteps } from './haptics'
   import { formatMinutes } from './planner'
-  /** Minutes: a clock time (wraps around midnight) or a duration. */
+  /** Minutes: a clock time (wraps around midnight), a duration, or a signed offset from sunset. */
   export let value: number
-  export let kind: 'clock' | 'duration' | 'minutes'
-  export let min = 5
+  export let kind: 'clock' | 'duration' | 'minutes' | 'offset'
+  export let min = kind === 'offset' ? -1440 : 5
   export let max = 1440
   export let label: string
   export let onChange: (value: number) => void
-  const step = 5
+  $: step = kind === 'offset' ? 15 : 5
+  const hours = (m: number) => [m >= 60 || !m ? `${Math.floor(m / 60)}h` : '', m % 60 ? `${m % 60}m` : ''].filter(Boolean).join(' ')
   let preview: number | null = null
   let drag: { originY: number; origin: number; steps: number } | null = null
   $: shown = preview ?? value
-  $: text = kind === 'clock' ? formatMinutes(shown) : kind === 'minutes' ? `${shown} min` : `${Math.floor(shown / 60)}h${shown % 60 ? ` ${shown % 60}m` : ''}`
+  $: text = kind === 'clock' ? formatMinutes(shown) : kind === 'minutes' ? `${shown} min` : kind === 'offset' ? `${shown < 0 ? '−' : '+'}${hours(Math.abs(shown))}` : hours(shown)
   function settle(next: number) {
     const snapped = Math.round(next / step) * step
     return kind === 'clock' ? ((snapped % 1440) + 1440) % 1440 : Math.min(max, Math.max(min, snapped))

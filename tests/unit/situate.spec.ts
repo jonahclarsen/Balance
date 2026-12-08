@@ -303,7 +303,7 @@ test('untouched reminder hours upgrade; edited ones stay', () => {
   expect(upgradePresets(v14({ from:1320,until:360 })).modes.find(m=>m.id==='no-active-project')!.reminder).toEqual({ from:1320,until:360 })
   expect(() => validate({ ...d, modes:d.modes.map(m=>({ ...m, description:'x'.repeat(450) })) })).not.toThrow()
   expect(() => validate({ ...d, modes:d.modes.map(m=>({ ...m, description:'x'.repeat(451) })) })).toThrow('450')
-  expect(() => validate({ ...d, modes:d.modes.map(m=>m.reminder ? { ...m, reminder:{ ...m.reminder, fromSunset:-5 } } : m) })).toThrow('Sunset offsets')
+  expect(() => validate({ ...d, modes:d.modes.map(m=>m.reminder ? { ...m, reminder:{ ...m.reminder, fromSunset:-1445 } } : m) })).toThrow('Sunset offsets')
 })
 const sharedFixture = () => { const d=fixture(); return {...d, syncBase: sharedRules(d)} }
 test('a Mac starts the shared rules from customized rules, but untouched defaults and phones do not', () => {

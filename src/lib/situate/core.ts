@@ -370,7 +370,7 @@ export function validate(doc: Document): void {
   const s = doc.settings
   for (const k of ['wakeMinutes', 'eveningMinutes', 'lateMinutes'] as const) if (!Number.isInteger(s[k]) || s[k] < 0 || s[k] >= 1440) throw new Error('Choose a valid clock time')
   for (const k of ['nightMinutes', 'lateNightMinutes'] as const) if (!Number.isFinite(s[k]) || s[k] < 1 || s[k] > 240) throw new Error('Allow between 1 and 240 minutes')
-  for (const k of ['sunsetOffset', 'lateOffset'] as const) if (!Number.isFinite(s[k]) || s[k] < 0 || s[k] > 1440) throw new Error('Sunset offsets must be between 0 and 24 hours')
+  for (const k of ['sunsetOffset', 'lateOffset'] as const) if (!Number.isFinite(s[k]) || s[k] < -1440 || s[k] > 1440) throw new Error('Sunset offsets must be within 24 hours')
   const ids = new Set<string>()
   for (const m of doc.modes) {
     if (!/^[a-z0-9-]{1,64}$/.test(m.id) || ids.has(m.id) || !m.name.trim() || m.name.length > 100) throw new Error('Modes need unique IDs and a name')
@@ -381,7 +381,7 @@ export function validate(doc: Document): void {
     validateQuiz(m.dayQuiz); validateQuiz(m.nightQuiz)
     if (m.headsUp && (m.headsUp.length > 5 || m.headsUp.some(t => !Number.isInteger(t) || t < 1 || t > 240))) throw new Error('Heads-ups must be between 1 and 240 minutes')
     if (m.reminder && (![m.reminder.from, m.reminder.until].every(t => Number.isInteger(t) && t >= 0 && t < 1440) || m.reminder.from === m.reminder.until || m.targets.length)) throw new Error('Reminder modes need different start and end times')
-    if ([m.reminder?.fromSunset, m.reminder?.untilSunset].some(o => o !== undefined && !(o >= 0 && o <= 1440))) throw new Error('Sunset offsets must be between 0 and 24 hours')
+    if ([m.reminder?.fromSunset, m.reminder?.untilSunset].some(o => o !== undefined && !(o >= -1440 && o <= 1440))) throw new Error('Sunset offsets must be within 24 hours')
     if (m.targets.length > 300) throw new Error('Use at most 300 targets per mode')
     for (const t of m.targets) {
       if (!t.value || t.value.length > 255 || /[\s/\\]/.test(t.value) || !['domain', 'app', 'discord'].includes(t.kind)) throw new Error('Targets use a domain, bundle/package ID, or Discord channel ID')

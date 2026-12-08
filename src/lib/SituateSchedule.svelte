@@ -15,14 +15,14 @@
 <div class="schedule">
   <div class="fields">
     <div class="field"><span>Morning</span><div class="inline"><SituateDragValue kind="clock" label="Morning" value={s.wakeMinutes} onChange={v => save({ wakeMinutes: v })} /></div></div>
-    <div class="field"><span>Evening</span><div class="inline"><SituateDragValue kind="clock" label="Evening" value={s.eveningMinutes} onChange={v => save({ eveningMinutes: v })} />{#if location}<span title={`Sunset in ${location.name}`}>or sunset +</span><SituateDragValue kind="duration" min={0} label="Hours after sunset for evening" value={s.sunsetOffset} onChange={v => save({ sunsetOffset: v })} /><span>if later</span>{#if today}<span class="muted">({clockTime(today.evening)} tonight)</span>{/if}{/if}</div></div>
+    <div class="field"><span>Evening</span><div class="inline"><SituateDragValue kind="clock" label="Evening" value={s.eveningMinutes} onChange={v => save({ eveningMinutes: v })} />{#if location}<span title={`Sunset in ${location.name}`}>or sunset</span><SituateDragValue kind="offset" label="Hours after sunset for evening" value={s.sunsetOffset} onChange={v => save({ sunsetOffset: v })} /><span>if later</span>{#if today}<span class="muted">({clockTime(today.evening)} tonight)</span>{/if}{/if}</div></div>
   </div>
   <div class="night">
     <h4>Touch grass at night</h4>
     <div class="inline">
       <span>Quiz passes last</span><SituateDragValue kind="minutes" max={240} label="Night pass" value={s.nightMinutes} onChange={v => save({ nightMinutes: v })} /><span>then</span>
       <SituateDragValue kind="minutes" max={240} label="Late-night pass" value={s.lateNightMinutes} onChange={v => save({ lateNightMinutes: v })} />
-      {#if location}<span title={`Sunset in ${location.name}`}>after sunset +</span><SituateDragValue kind="duration" min={0} label="Hours after sunset for late night" value={s.lateOffset} onChange={v => save({ lateOffset: v })} />
+      {#if location}<span title={`Sunset in ${location.name}`}>from sunset</span><SituateDragValue kind="offset" label="Hours after sunset for late night" value={s.lateOffset} onChange={v => save({ lateOffset: v })} />
       {:else}<span>after</span><SituateDragValue kind="clock" label="Late night" value={s.lateMinutes} onChange={v => save({ lateMinutes: v })} />{/if}
       {#if today}<span class="muted">({clockTime(today.late)} tonight)</span>{/if}
     </div>
