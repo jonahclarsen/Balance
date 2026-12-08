@@ -159,7 +159,7 @@
       shortcuts: [
         { keys: ['enter'], label: 'Done' },
         { keys: ['D'], label: 'Add "Empty out your calendar" to the top of the day (not two days running)' },
-        { keys: ['meta', 'V'], label: 'Paste ideas or events and sort them' },
+        { keys: ['meta', 'V'], label: 'Paste an idea or event and sort it, already answered Yes' },
       ],
     },
     {

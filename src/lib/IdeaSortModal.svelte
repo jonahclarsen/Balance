@@ -50,6 +50,8 @@
   // Pasted items must be read: Yes and No answer at once, but every choice
   // after them stays locked until the card has been up this long.
   export let readDelayMs = 0
+  // Cards open already answered Yes, as when an idea was just pasted in.
+  export let answeredYes = false
 
   // 'audio' asks whether Add to new note brings the idea's recording along.
   type Step = 'question' | 'yes' | 'no' | 'audio'
@@ -199,6 +201,7 @@
     if (readTimer !== null) window.clearTimeout(readTimer)
     reading = readDelayMs > 0
     readTimer = reading ? window.setTimeout(() => { readTimer = null; reading = false }, readDelayMs) : null
+    if (answeredYes) answer('yes', false)
   }
 
   function startSorting() {
@@ -211,8 +214,8 @@
     echo = { label, id: echoId }
   }
 
-  function answer(next: 'yes' | 'no') {
-    pressed(next === 'yes' ? 'Yes' : 'No')
+  function answer(next: 'yes' | 'no', echo = true) {
+    if (echo) pressed(next === 'yes' ? 'Yes' : 'No')
     step = next
     answeredAt = Date.now()
     for (const timer of unlockTimers) window.clearTimeout(timer)

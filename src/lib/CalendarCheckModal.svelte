@@ -10,16 +10,16 @@
   // Party and is sorted straight away; typed ones are sorted after Done.
   export let canAddToDay: boolean
   export let draft = ''
-  // Sorts ideas now, then shows the check again.
-  export let onImport: (items: PlanItem[]) => void
+  // Sorts ideas now, then shows the check again. Pasted ones skip the Yes.
+  export let onImport: (items: PlanItem[], pasted: boolean) => void
   // Typed ideas still in the box go to Proposition Party, sorted next.
   export let onDone: (addToDay: boolean, typed: PlanItem[]) => void
   export let onClose: () => void
   // Search, Add idea or the shortcuts list is open on top and owns the keyboard.
   export let suspended = false
 
-  function importItems(items: PlanItem[]) {
-    if (items.length > 0) onImport(items)
+  function importItems(items: PlanItem[], pasted = false) {
+    if (items.length > 0) onImport(items, pasted)
   }
 
   function handlePaste(event: ClipboardEvent) {
@@ -31,7 +31,7 @@
     event.preventDefault()
     // A paste is one idea at most, however many lines it has.
     void readExternalPasteContent(data).then(({ html, text }) => {
-      importItems(parseSingleIdea(text.trim() ? text : htmlToPlainText(html)))
+      importItems(parseSingleIdea(text.trim() ? text : htmlToPlainText(html)), true)
     })
   }
 

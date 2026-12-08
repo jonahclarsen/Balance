@@ -21,14 +21,13 @@ test('the calendar check sorts pasted ideas and adds its task at most every othe
   await expect(check(page)).toBeVisible()
   const sorter = page.getByRole('dialog', { name: 'Sort new ideas' })
 
-  // A paste is sorted at once as one idea, however many lines it has, then
-  // the check comes back.
+  // A paste is sorted at once as one idea, however many lines it has, already
+  // answered Yes, then the check comes back.
   for (const text of ['Dentist at 3\n- Bring insurance card', 'Call the bank']) {
     await pasteText(page, text)
     await expect(sorter).toBeVisible()
     await expect(check(page)).toBeHidden()
     await expect(sorter).toContainText(text.replace('\n- ', ' '))
-    await page.keyboard.press('y')
     await page.keyboard.press('d')
     await expect(sorter).toBeHidden()
     await expect(check(page)).toBeVisible()

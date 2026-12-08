@@ -489,6 +489,7 @@
     sortedBefore?: number
     intro?: { days: number }
     readDelayMs?: number
+    answeredYes?: boolean
     // Sorts of Proposition Party take ideas saved in Add idea while open, last.
     onNewIdea?: (itemId: Id) => void
   }
@@ -4130,13 +4131,15 @@ return rows`
   }
 
   // Pasted ideas are sorted at once; the check comes back once they are.
-  async function sortCalendarCheckIdeas(items: PlanItem[]) {
+  // A pasted idea opens already answered Yes.
+  async function sortCalendarCheckIdeas(items: PlanItem[], pasted: boolean) {
     const date = calendarCheck?.date
     if (!date) return
     const ids = new Set(plannerStore.importIdeas(items))
     const fresh = ideaGroupItems($plannerStore.ideaBuckets, 'proposition').filter((item) => ids.has(item.id))
     if (fresh.length === 0) return
     await askIdeaSort(fresh, 'Sort new ideas', {
+      answeredYes: pasted,
       addToDay: (itemId) => plannerStore.assignIdeaToDay(itemId, date),
       sortedBefore: plannerStore.showDayGenerationIdeas(date, [...ids]),
       onNewIdea: (itemId) => plannerStore.showDayGenerationIdeas(date, [itemId]),
@@ -9306,7 +9309,7 @@ return rows`
         <CalendarCheckModal
           canAddToDay={!calendarTaskAddedYesterday($plannerStore.plans, calendarCheck.date)}
           bind:draft={calendarCheckDraft}
-          onImport={(items) => { void sortCalendarCheckIdeas(items) }}
+          onImport={(items, pasted) => { void sortCalendarCheckIdeas(items, pasted) }}
           onDone={finishCalendarCheck}
           onClose={() => finishCalendarCheck(null)}
           suspended={quickAddOpen || searchOpen || shortcutsHelpOpen}
@@ -9457,6 +9460,7 @@ return rows`
           onAddToDay={ideaSort.addToDay}
           intro={ideaSort.intro}
           readDelayMs={ideaSort.readDelayMs}
+          answeredYes={ideaSort.answeredYes}
           onRestore={plannerStore.restoreSortedIdeas}
           onFinish={finishIdeaSort}
         />
