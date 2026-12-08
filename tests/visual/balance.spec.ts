@@ -3277,6 +3277,47 @@ test('returning to Today keeps the selected day and its scroll position', async 
   await expect(page.locator('.today-date-input')).toHaveValue(currentDate)
 })
 
+test('returning to Today keeps its scroll position when the caret is off screen', async ({ page }) => {
+  const texts = Array.from({ length: 50 }, (_, index) => `Caret row ${index + 1}`)
+  await seedPlanItems(page, texts)
+
+  await focusInputByValue(page, 'Caret row 1')
+  await setCaretOffsetInFocusedEditor(page, 3)
+
+  const scrollTop = () =>
+    page.evaluate(() => {
+      const workspace = document.querySelector<HTMLElement>('.workspace')
+      return window.innerWidth <= 760 ? window.scrollY : (workspace?.scrollTop ?? 0)
+    })
+  const targetScrollTop = await page.evaluate(() => {
+    const workspace = document.querySelector<HTMLElement>('.workspace')
+    if (window.innerWidth <= 760) {
+      const top = document.documentElement.scrollHeight - window.innerHeight
+      window.scrollTo(0, top)
+      return top
+    }
+    if (!workspace) return 0
+    const top = workspace.scrollHeight - workspace.clientHeight
+    workspace.scrollTop = top
+    return top
+  })
+  expect(targetScrollTop).toBeGreaterThan(400)
+  await expect.poll(scrollTop).toBe(targetScrollTop)
+
+  await page.keyboard.press('Alt+N')
+  await expect(page.getByRole('heading', { name: 'Notes', exact: true }).first()).toBeVisible()
+  await page.keyboard.press('Alt+T')
+
+  await expect
+    .poll(async () => ({
+      activeText: await activeInputValue(page),
+      caretOffset: await caretOffsetInFocusedEditor(page),
+    }))
+    .toEqual({ activeText: 'Caret row 1', caretOffset: 3 })
+  await page.waitForTimeout(200)
+  expect(await scrollTop()).toBe(targetScrollTop)
+})
+
 test('plan item text fields support left and right boundary focus', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
