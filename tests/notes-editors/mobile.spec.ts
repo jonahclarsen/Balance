@@ -2,6 +2,7 @@
 // docking, P-56 caret visibility, and basic editing on a touch viewport.
 
 import { expect, flatten, test } from './harness'
+import { item } from '../fixtures/notesCorpus'
 
 test('P-54 the note body flows in the page without horizontal overflow and edits persist', async ({ harness }) => {
   await harness.boot({ select: 'Nested lists' })
@@ -117,4 +118,41 @@ test('dragging a touch selection past the docked toolbar scrolls the note', asyn
     const bar = document.querySelector('.note-format-toolbar')!.getBoundingClientRect()
     return end && end.bottom <= bar.top
   })).toBe(true)
+})
+
+test('spaces indent an empty list row one level each and Backspace outdents it', async ({ harness }) => {
+  const note = harness.noteByTitle('Simple paragraphs')
+  note.items = [
+    item({ kind: 'bullet', html: 'Parent', children: [item({ kind: 'bullet', html: 'Child' })] }),
+    item({ kind: 'bullet', html: '' }),
+  ]
+  const [parent, empty] = [note.items[0], note.items[1]]
+  const child = parent.children[0]
+  await harness.boot({ notes: [note] })
+  const depthOfEmpty = async () => {
+    const stored = (await harness.storedNote(note.id))!
+    if (stored.items.some((row) => row.id === empty.id)) return 0
+    if (stored.items[0].children.some((row) => row.id === empty.id)) return 1
+    if (stored.items[0].children[0]?.children.some((row) => row.id === empty.id)) return 2
+    return -1
+  }
+  const textOfEmpty = async () => flatten((await harness.storedNote(note.id))!.items).find((row) => row.id === empty.id)?.text
+
+  await harness.placeCaret(empty.id, 0)
+  await harness.page.keyboard.type(' ')
+  await expect.poll(depthOfEmpty).toBe(1)
+  // Gboard commits a space as text without a key press.
+  const session = await harness.page.context().newCDPSession(harness.page)
+  await session.send('Input.insertText', { text: ' ' })
+  await expect.poll(depthOfEmpty).toBe(2)
+  expect(await textOfEmpty()).toBe('')
+  expect(flatten((await harness.storedNote(note.id))!.items).find((row) => row.id === child.id)!.children.map((row) => row.id)).toEqual([empty.id])
+
+  await harness.page.keyboard.press('Backspace')
+  await expect.poll(depthOfEmpty).toBe(1)
+  await harness.page.keyboard.press('Backspace')
+  await expect.poll(depthOfEmpty).toBe(0)
+  await harness.page.keyboard.type('Typed')
+  await expect.poll(textOfEmpty).toBe('Typed')
+  expect(flatten((await harness.storedNote(note.id))!.items).find((row) => row.id === empty.id)!.kind).toBe('bullet')
 })

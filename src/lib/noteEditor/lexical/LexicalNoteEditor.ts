@@ -889,6 +889,7 @@ class LexicalNoteEditorView implements NoteEditorView {
       this.composing = false
       setTimeout(() => {
         if (!this.editor || this.composing) return
+        if (this.trySpaceIndent(this.editor.getEditorState())) return
         this.callbacks?.onDocumentChanged('typing')
         this.callbacks?.onCompositionEnd()
       }, 0)
@@ -991,6 +992,9 @@ class LexicalNoteEditorView implements NoteEditorView {
     })
 
     if (!silent && changed && !this.isComposing()) {
+      if (inputType === 'insertText' || inputType === 'insertCompositionText') {
+        if (this.trySpaceIndent(editorState)) return
+      }
       if (inputType === 'insertText' && this.tryAutoformat(editorState)) return
       this.callbacks?.onDocumentChanged(source, merge)
     }
@@ -1140,6 +1144,32 @@ class LexicalNoteEditorView implements NoteEditorView {
   private $visibleBlocks(): NoteBlockNode[] {
     return $blocksInOrder().filter((block) => !block.getParents().some((parent) =>
       $isNoteBlockNode(parent) && this.$isCollapsed(parent)))
+  }
+
+  // On touch screens, which have no Tab key, spaces typed into an empty list
+  // row indent it one level each instead of being written.
+  private trySpaceIndent(editorState: EditorState): boolean {
+    if (!isTouchScreen()) return false
+    const plan = editorState.read(() => {
+      const selection = $currentRange()
+      if (!selection || !selection.isCollapsed()) return null
+      const point = $blockPoint(selection.anchor)
+      if (!point || !isListKind(point.block.getKind())) return null
+      const content = $readContent(point.block)
+      if (!content || $hasEmbed(content)) return null
+      const spaces = /^[ \u00a0]+$/.exec($textWithBreaks(content))
+      return spaces ? { key: point.block.getKey(), count: spaces[0].length } : null
+    })
+    if (!plan) return false
+    this.editor?.update(() => {
+      const block = $getNodeByKey(plan.key)
+      if (!$isNoteBlockNode(block)) return
+      this.pendingSource = 'command'
+      $contentOf(block).clear()
+      for (let level = 0; level < plan.count; level++) $indentBlock(block)
+      $selectOffset(block, 0)
+    })
+    return true
   }
 
   private tryAutoformat(editorState: EditorState): boolean {
@@ -1723,6 +1753,11 @@ class LexicalNoteEditorView implements NoteEditorView {
 
   private $backspaceAtStart(block: NoteBlockNode): boolean {
     this.pendingSource = 'command'
+    // Touch screens undo a space indent (see trySpaceIndent) with Backspace.
+    if (isTouchScreen() && isListKind(block.getKind()) && $isContentEmpty($contentOf(block)) && $outdentBlock(block)) {
+      $selectOffset(block, 0)
+      return true
+    }
     if (block.getKind() !== 'paragraph') {
       block.setKind('paragraph')
       $selectOffset(block, 0)
@@ -2244,4 +2279,8 @@ function sameLinkTargets<T extends { id: string }>(next: T[], previous: T[], nam
 
 export function createLexicalNoteEditor(): NoteEditorView {
   return new LexicalNoteEditorView()
+}
+
+function isTouchScreen(): boolean {
+  return window.matchMedia('(pointer: coarse)').matches
 }
