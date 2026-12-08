@@ -102,6 +102,13 @@
   let placedElsewhere = 0
 
   $: sorted = sortedBefore + history.length + placedElsewhere
+  // The list being sorted, so its count can visibly shrink as ideas leave it.
+  let sourceKind: IdeaGroupKind | undefined
+  let startSize: number | undefined
+  $: if (!sourceKind && queue[0]) sourceKind = findIdea(groups, queue[0].id)?.group.kind
+  $: listSize = sourceKind ? groups.find((group) => group.kind === sourceKind)?.items.length : undefined
+  $: if (startSize === undefined && listSize !== undefined) startSize = listSize
+  $: shrunk = startSize !== undefined && listSize !== undefined ? startSize - listSize : 0
   $: dropPlacedElsewhere(groups)
   $: queued = queue[index]
   $: current = queued ? findIdea(groups, queued.id)?.item ?? queued : undefined
@@ -638,7 +645,15 @@
       </div>
     {/if}
 
-    <p class="paste-review-hint">{sorted}/{total} sorted</p>
+    <p class="paste-review-hint">
+      {sorted}/{total} sorted
+      {#if listSize !== undefined}
+        · {listSize} in list
+        {#if shrunk > 0}
+          {#key shrunk}<span class="idea-sort-shrunk" aria-label={`${shrunk} fewer`}>−{shrunk}</span>{/key}
+        {/if}
+      {/if}
+    </p>
   </div>
   {/if}
 </OverlayModal>
@@ -697,6 +712,24 @@
       0%, 60% { opacity: 1; transform: translateX(-50%); }
       100% { opacity: 0; transform: translateX(-50%); }
     }
+  }
+  .idea-sort-shrunk {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    font-weight: 700;
+    animation: idea-sort-shrunk 480ms cubic-bezier(.3, 1.6, .5, 1);
+  }
+  @keyframes idea-sort-shrunk {
+    0% { transform: scale(.6); opacity: .4; }
+    45% { transform: scale(1.35); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .idea-sort-shrunk { animation: none; }
   }
   .idea-sort-warp {
     position: absolute;
