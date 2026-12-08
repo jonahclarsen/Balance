@@ -4131,7 +4131,9 @@ return rows`
   }
 
   // Pasted ideas are sorted at once; the check comes back once they are.
-  // A pasted idea opens already answered Yes.
+  // A pasted idea opens already answered Yes. These sorts stay out of the
+  // generation's shown ideas, so the Proposition Party count after the check
+  // covers only ideas that were already waiting there.
   async function sortCalendarCheckIdeas(items: PlanItem[], pasted: boolean) {
     const date = calendarCheck?.date
     if (!date) return
@@ -4141,8 +4143,7 @@ return rows`
     await askIdeaSort(fresh, 'Sort new ideas', {
       answeredYes: pasted,
       addToDay: (itemId) => plannerStore.assignIdeaToDay(itemId, date),
-      sortedBefore: plannerStore.showDayGenerationIdeas(date, [...ids]),
-      onNewIdea: (itemId) => plannerStore.showDayGenerationIdeas(date, [itemId]),
+      onNewIdea: () => {},
     })
   }
 

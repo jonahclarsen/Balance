@@ -48,6 +48,8 @@ test('the calendar check sorts pasted ideas and adds its task at most every othe
   await expect(check(page)).toBeVisible()
   await page.keyboard.press('d')
   await expect(sorter).toContainText('Renew passport')
+  // Ideas already sorted from the check don't count toward this sort's total.
+  await expect(sorter.getByRole('progressbar', { name: 'Ideas sorted' })).toHaveAttribute('aria-valuemax', '1')
   // Stopping after answering resumes without asking again.
   await sorter.getByRole('button', { name: 'Close' }).first().click()
   await generateDay(page)
