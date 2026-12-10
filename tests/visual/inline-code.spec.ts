@@ -103,3 +103,33 @@ test('Notes turns backticked text into inline code', async ({ page }) => {
   await openView(page, 'Notes')
   await expect.poll(() => codeTexts(input)).toEqual(['pnpm test'])
 })
+
+test('Notes arrows step in and out of inline code at a line edge', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('balance.appState.v1')!)
+    state.notes = [{ id: 'code-note', title: 'Inline code', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), deletedAt: null,
+      items: [{ id: 'code-one', kind: 'paragraph', html: '<code>a</code> b <code>c</code>', text: 'a b c', done: false, startMinutes: null, endMinutes: null, children: [] }] }]
+    localStorage.setItem('balance.appState.v1', JSON.stringify(state))
+  })
+  await page.reload()
+  await openView(page, 'Notes')
+  const input = page.locator('[data-item-id="code-one"]').first()
+  const storedHtml = () => page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!).notes[0].items[0].html)
+
+  await selectText(input, 5, 5)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.type('e')
+  await expect.poll(storedHtml).toBe('<code>a</code> b <code>ce</code>')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.type('d')
+  await expect.poll(storedHtml).toBe('<code>a</code> b <code>ce</code>d')
+
+  await selectText(input, 0, 0)
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.type('f')
+  await expect.poll(storedHtml).toBe('f<code>a</code> b <code>ce</code>d')
+})

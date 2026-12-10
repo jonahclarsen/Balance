@@ -1234,6 +1234,24 @@ class LexicalNoteEditorView implements NoteEditorView {
     return true
   }
 
+  // Inline code at the start or end of a line has no plain text beside it to
+  // type into, so the caret has two states there: an arrow pointing out of
+  // the code turns code off without moving, and one pointing back in turns it on.
+  private $toggleCodeAtEdge(forward: boolean): boolean {
+    const selection = $currentRange()
+    if (!selection || !selection.isCollapsed() || selection.anchor.type !== 'text') return false
+    const node = selection.anchor.getNode()
+    if (!$isTextNode(node) || !node.hasFormat('code')) return false
+    const atEnd = selection.anchor.offset === node.getTextContentSize()
+    if (!atEnd && selection.anchor.offset !== 0) return false
+    const outside = atEnd ? node.getNextSibling() : node.getPreviousSibling()
+    if ($isTextNode(outside)) return false
+    const inCode = selection.hasFormat('code')
+    if (forward === atEnd ? !inCode : inCode) return false
+    selection.setFormat(inCode ? node.getFormat() & ~FORMAT_CODE : node.getFormat())
+    return true
+  }
+
   private $emitSelectionState() {
     const selection = $currentRange()
     if (!selection || !this.hasFocus()) return
@@ -1544,6 +1562,11 @@ class LexicalNoteEditorView implements NoteEditorView {
         })
       }
       // Never let rich-text blur the editor on Escape.
+      return true
+    }
+
+    if (plain && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && this.$toggleCodeAtEdge(event.key === 'ArrowRight')) {
+      event.preventDefault()
       return true
     }
 
