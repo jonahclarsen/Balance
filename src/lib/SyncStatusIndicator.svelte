@@ -1,5 +1,6 @@
 <script lang="ts">
   import { automaticSyncStatus } from './syncScheduler'
+  import { formatSyncProgress, syncDownloadProgress } from './syncProgress'
 
   export let onOpenError: () => void
 
@@ -13,7 +14,7 @@
     ? 'Offline'
     : $automaticSyncStatus.lastError
       ? 'Error'
-      : 'Syncing'
+      : ['Syncing', formatSyncProgress($syncDownloadProgress)].filter(Boolean).join(' ')
   $: state = $automaticSyncStatus.offline
     ? 'offline'
     : $automaticSyncStatus.lastError

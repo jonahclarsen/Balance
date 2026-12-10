@@ -20,6 +20,7 @@
   } from './store'
   import { invoke } from '@tauri-apps/api/core'
   import { automaticSyncStatus, localNetworkSync, requestSync } from './syncScheduler'
+  import { formatSyncProgress, syncDownloadProgress } from './syncProgress'
   import { getLastRenderedPlanSnapshot } from './renderedPlanDiagnostics'
 
   // Camera QR scanning is mobile-only (native plugin); on desktop you paste.
@@ -55,6 +56,7 @@
   let replaceKey = false
   let connectionOpen = false
   $: configured = syncEnabled && Boolean(pairingCode && savedRelayUrl)
+  $: downloadLabel = $automaticSyncStatus.running ? formatSyncProgress($syncDownloadProgress) : ''
   $: busy = actionBusy
   $: updateSyncingIndicator(
     $automaticSyncStatus.running &&
@@ -397,7 +399,7 @@
             {#if !configured}Setup incomplete
             {:else if $automaticSyncStatus.offline}You’re offline
             {:else if $automaticSyncStatus.lastError}Sync needs attention
-            {:else if showSyncing}Syncing…
+            {:else if showSyncing || downloadLabel}{downloadLabel ? `Syncing ${downloadLabel}` : 'Syncing…'}
             {:else if $automaticSyncStatus.pending}Changes waiting to sync
             {:else if $automaticSyncStatus.lastSuccessAt}Connected to sync server
             {:else}Waiting for first sync{/if}

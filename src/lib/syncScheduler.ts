@@ -9,6 +9,7 @@ import {
   syncRelayOnce,
   type SyncPassResult,
 } from './store'
+import { isLargeDownload, SYNC_PROGRESS_EVENT, syncDownloadProgress, type SyncDownloadProgress } from './syncProgress'
 
 const EDIT_DEBOUNCE_MS = 2_000
 const ACTIVE_CHANGE_POLL_MS = 2_000
@@ -366,6 +367,7 @@ export async function requestSync(reason: string): Promise<SyncPassResult | null
     if (slowActivityTimer) clearTimeout(slowActivityTimer)
     slowActivityTimer = null
     uploadStarted = false
+    syncDownloadProgress.set(null)
     const followup = queuedReason
     const settleFollowup = resolveQueued
     queuedReason = null
@@ -444,6 +446,18 @@ export function startAutomaticSync(): () => void {
         .catch((error) => console.error('Could not refresh visible state after local sync', error))
     }).catch(() => null)
     : null
+  // A large download shows its progress at once, however the pass began.
+  const stopProgress = isTauri()
+    ? listen<SyncDownloadProgress>(SYNC_PROGRESS_EVENT, ({ payload }) => {
+      if (!running) return
+      syncDownloadProgress.set(payload)
+      if (isLargeDownload(payload)) {
+        automaticSyncStatus.update((status) => (
+          status.running && !status.showActivity ? { ...status, showActivity: true } : status
+        ))
+      }
+    }).catch(() => null)
+    : null
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
   window.addEventListener('focus', onFocus)
@@ -454,6 +468,7 @@ export function startAutomaticSync(): () => void {
     automaticSyncStarted = false
     stopPersisted()
     void stopLocalNetwork?.then((stop) => stop?.())
+    void stopProgress?.then((stop) => stop?.())
     if (editTimer) clearTimeout(editTimer)
     if (pollTimer) clearTimeout(pollTimer)
     if (retryTimer) clearTimeout(retryTimer)
