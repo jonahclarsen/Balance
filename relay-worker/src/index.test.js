@@ -12,7 +12,18 @@ class MemoryStorage {
   values = new Map()
 
   async get(key) {
+    if (Array.isArray(key)) {
+      assert(key.length <= 128, 'Durable Object get exceeded 128 keys')
+      const found = new Map()
+      for (const entry of key) if (this.values.has(entry)) found.set(entry, structuredClone(this.values.get(entry)))
+      return found
+    }
     return structuredClone(this.values.get(key))
+  }
+
+  async list({ prefix = '' } = {}) {
+    return new Map([...this.values].filter(([key]) => key.startsWith(prefix))
+      .sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => [key, structuredClone(value)]))
   }
 
   async put(keyOrEntries, value) {
@@ -207,3 +218,181 @@ for (let seed = 1; seed <= 16; seed += 1) {
     }
   })
 }
+
+async function uploadAsset(room, asset, bytes, upload = 'upload-1') {
+  const chunks = Math.ceil(bytes.byteLength / CHUNK_BYTES)
+  let last
+  for (let index = 0; index < chunks; index += 1) {
+    last = await request(room, `/v3/assets/${asset}/${index}`, 'PUT',
+      bytes.slice(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES), {
+        'x-balance-asset-chunks': String(chunks),
+        'x-balance-asset-bytes': String(bytes.byteLength),
+        'x-balance-asset-upload': upload,
+      })
+    assert.equal(last.status, 200, await last.clone().text())
+  }
+  return last.json()
+}
+
+async function readAsset(room, asset, chunks) {
+  const parts = []
+  for (let index = 0; index < chunks; index += 1) {
+    const response = await request(room, `/v3/assets/${asset}/${index}`)
+    assert.equal(response.status, 200)
+    parts.push(Buffer.from(await response.arrayBuffer()))
+  }
+  return Buffer.concat(parts)
+}
+
+async function pushBatch(room, epoch, batchId, assets = []) {
+  return request(room, '/v3/batches', 'POST', new Uint8Array([1, 2, 3]), {
+    'x-balance-epoch': epoch,
+    'x-balance-device': 'device-token',
+    'x-balance-batch': batchId,
+    ...(assets.length ? { 'x-balance-assets': assets.join(',') } : {}),
+  })
+}
+
+async function commitCheckpoint(room, manifest, uploadId, extra = {}) {
+  const checkpoint = new Uint8Array(17).fill(4)
+  const metadata = {
+    uploadId,
+    expectedEpoch: manifest.epoch,
+    expectedLatestSequence: manifest.latestSequence,
+    newEpoch: `epoch-${uploadId}`,
+    chunks: 1,
+    byteLength: checkpoint.byteLength,
+    ...extra,
+  }
+  await body(await request(room, '/v3/checkpoints/start', 'POST', JSON.stringify(metadata)))
+  await body(await request(room, `/v3/checkpoints/${uploadId}/0`, 'PUT', checkpoint))
+  return request(room, '/v3/checkpoints/commit', 'POST', JSON.stringify(metadata))
+}
+
+test('assets are stored once, never mix two uploads, and gate the batches that reference them', async () => {
+  const room = new RelayRoom({ storage: new MemoryStorage() })
+  const manifest = await body(await request(room, '/v3/manifest'))
+  assert.deepEqual(manifest.features, ['assets', 'checkpointHeaders', 'previousBatches'])
+  const asset = 'a'.repeat(32)
+  const bytes = Buffer.alloc(CHUNK_BYTES * 2 + 11)
+  for (let index = 0; index < bytes.length; index += 1) bytes[index] = index % 251
+
+  assert.deepEqual((await body(await request(room, '/v3/assets/query', 'POST',
+    JSON.stringify({ tokens: [asset] })))).missing, [asset])
+  const rejected = await pushBatch(room, manifest.epoch, 'needs-asset', [asset])
+  assert.equal(rejected.status, 424)
+  assert.deepEqual((await rejected.json()).missing, [asset])
+
+  // A second device starting the same asset while the first is mid-upload is
+  // refused: the two ciphertexts differ and must never be interleaved.
+  const first = await request(room, `/v3/assets/${asset}/0`, 'PUT', bytes.subarray(0, CHUNK_BYTES), {
+    'x-balance-asset-chunks': '3', 'x-balance-asset-bytes': String(bytes.length), 'x-balance-asset-upload': 'first',
+  })
+  assert.equal((await first.json()).complete, false)
+  const competing = await request(room, `/v3/assets/${asset}/1`, 'PUT', bytes.subarray(CHUNK_BYTES, CHUNK_BYTES * 2), {
+    'x-balance-asset-chunks': '3', 'x-balance-asset-bytes': String(bytes.length), 'x-balance-asset-upload': 'second',
+  })
+  assert.equal(competing.status, 409)
+  assert.equal((await request(room, `/v3/assets/${asset}/0`)).status, 404, 'incomplete assets are not served')
+  const wrongLength = await request(room, `/v3/assets/${asset}/1`, 'PUT', bytes.subarray(0, 10), {
+    'x-balance-asset-chunks': '3', 'x-balance-asset-bytes': String(bytes.length), 'x-balance-asset-upload': 'first',
+  })
+  assert.equal(wrongLength.status, 400)
+
+  assert.equal((await uploadAsset(room, asset, bytes, 'first')).complete, true)
+  assert.deepEqual(await readAsset(room, asset, 3), bytes)
+  const repeated = await uploadAsset(room, asset, Buffer.alloc(bytes.length, 9), 'third')
+  assert.equal(repeated.duplicate, true)
+  assert.deepEqual(await readAsset(room, asset, 3), bytes, 'a complete asset is never overwritten')
+  assert.deepEqual(await body(await request(room, '/v3/assets/query', 'POST',
+    JSON.stringify({ tokens: [asset] }))), { missing: [], sizes: { [asset]: bytes.length } })
+
+  const accepted = await body(await pushBatch(room, manifest.epoch, 'has-asset', [asset]))
+  assert.equal(accepted.sequence, 1)
+  assert.equal((await pushBatch(room, manifest.epoch, 'bad-list', ['not a token'])).status, 400)
+  assert.equal((await pushBatch(room, manifest.epoch, 'dupes', [asset, asset])).status, 400)
+})
+
+test('a stale asset upload is replaced instead of blocking the asset forever', async () => {
+  const room = new RelayRoom({ storage: new MemoryStorage() })
+  const asset = 'b'.repeat(32)
+  const bytes = Buffer.alloc(CHUNK_BYTES + 1, 3)
+  const realNow = Date.now
+  try {
+    const started = realNow()
+    Date.now = () => started
+    await request(room, `/v3/assets/${asset}/0`, 'PUT', bytes.subarray(0, CHUNK_BYTES), {
+      'x-balance-asset-chunks': '2', 'x-balance-asset-bytes': String(bytes.length), 'x-balance-asset-upload': 'crashed',
+    })
+    Date.now = () => started + 11 * 60 * 1000
+    assert.equal((await uploadAsset(room, asset, bytes, 'retry')).complete, true)
+    assert.deepEqual(await readAsset(room, asset, 2), bytes)
+  } finally {
+    Date.now = realNow
+  }
+})
+
+test('checkpoint headers and previous batches reach a device on the old generation', async () => {
+  const room = new RelayRoom({ storage: new MemoryStorage() })
+  const initial = await body(await request(room, '/v3/manifest'))
+  for (const id of ['one', 'two', 'three']) await body(await pushBatch(room, initial.epoch, id))
+  const full = await body(await request(room, `/v3/manifest?epoch=${initial.epoch}&after=0`))
+  assert.equal(full.previous, undefined, 'a current device gets no previous generation')
+
+  const asset = 'c'.repeat(32)
+  const missing = await commitCheckpoint(room, full, 'needs-asset', { assets: [asset], header: 'aGVhZGVy' })
+  assert.equal(missing.status, 424, 'a checkpoint cannot commit while an asset it references is missing')
+  await uploadAsset(room, asset, Buffer.alloc(40, 1))
+  await body(await request(room, '/v3/checkpoints/commit', 'POST', JSON.stringify({
+    uploadId: 'needs-asset', expectedEpoch: full.epoch, expectedLatestSequence: 3, newEpoch: 'epoch-needs-asset',
+  })))
+  const badHeader = await request(room, '/v3/checkpoints/start', 'POST', JSON.stringify({
+    uploadId: 'bad-header', expectedEpoch: 'epoch-needs-asset', expectedLatestSequence: 0,
+    newEpoch: 'never', chunks: 1, byteLength: 1, header: 'not base64!',
+  }))
+  assert.equal(badHeader.status, 400)
+
+  const behind = await body(await request(room, `/v3/manifest?epoch=${initial.epoch}&after=1`))
+  assert.equal(behind.epoch, 'epoch-needs-asset')
+  assert.equal(behind.checkpoint.header, 'aGVhZGVy')
+  assert.equal(behind.previous.epoch, initial.epoch)
+  assert.equal(behind.previous.latestSequence, 3)
+  assert.deepEqual(behind.previous.batches.map((batch) => batch.sequence), [2, 3])
+  for (const batch of behind.previous.batches) {
+    assert.equal((await request(room, `/v3/blobs/${batch.id}/0`)).status, 200)
+  }
+  const unknown = await body(await request(room, '/v3/manifest?epoch=someone-else&after=0'))
+  assert.equal(unknown.previous, undefined)
+  const current = await body(await request(room, `/v3/manifest?epoch=${behind.epoch}&after=0`))
+  assert.equal(current.checkpoint, null, 'the header is sent only with a new generation')
+})
+
+test('assets are collected once no retained generation references them', async () => {
+  const storage = new MemoryStorage()
+  const room = new RelayRoom({ storage })
+  const realNow = Date.now
+  let now = realNow()
+  Date.now = () => now
+  try {
+    const kept = 'd'.repeat(32)
+    const dropped = 'e'.repeat(32)
+    const orphan = 'f'.repeat(32)
+    for (const asset of [kept, dropped, orphan]) await uploadAsset(room, asset, Buffer.alloc(30, 2))
+    const first = await body(await request(room, '/v3/manifest'))
+    await body(await pushBatch(room, first.epoch, 'with-dropped', [dropped]))
+    const withBatch = await body(await request(room, `/v3/manifest?epoch=${first.epoch}&after=0`))
+    await body(await commitCheckpoint(room, withBatch, 'gen-2', { assets: [kept] }))
+    const second = await body(await request(room, '/v3/manifest'))
+    await body(await commitCheckpoint(room, second, 'gen-3', { assets: [kept] }))
+    // gen-1 (the batch referencing `dropped`) is gone; gen-2 is the previous.
+    now += 25 * 60 * 60 * 1000
+    await request(room, '/health')
+    const query = await body(await request(room, '/v3/assets/query', 'POST',
+      JSON.stringify({ tokens: [kept, dropped, orphan] })))
+    assert.deepEqual(query.missing, [dropped, orphan])
+    assert.equal([...storage.values.keys()].some((key) => key.includes(dropped)), false, 'collected chunks are deleted')
+    assert.equal([...storage.values.keys()].some((key) => key.startsWith('v3:refs:b-1-')), false)
+  } finally {
+    Date.now = realNow
+  }
+})
