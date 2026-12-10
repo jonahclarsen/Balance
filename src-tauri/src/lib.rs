@@ -4324,7 +4324,14 @@ fn operation_log_checkpoint_due(connection: &Connection, scale: i64) -> Result<b
     if !database_checkpoint_coordinator(connection)? {
         return Ok(false);
     }
-    let (operation_count, payload_bytes) = operation_log_stats(connection)?;
+    operation_log_due(connection, operation_log_stats(connection)?, scale)
+}
+
+fn operation_log_due(
+    connection: &Connection,
+    (operation_count, payload_bytes): (i64, i64),
+    scale: i64,
+) -> Result<bool, String> {
     if operation_count == 0 {
         return Ok(false);
     }
@@ -4354,8 +4361,8 @@ fn maybe_checkpoint_operation_log(connection: &Connection) -> Result<bool, Strin
     if !database_checkpoint_coordinator(connection)? {
         return Ok(false);
     }
-    let (operation_count, _) = operation_log_stats(connection)?;
-    if operation_count == 0 {
+    let stats = operation_log_stats(connection)?;
+    if stats.0 == 0 {
         delete_metadata(connection, SYNC_LOG_DIRTY_SINCE_MS)?;
         return Ok(false);
     }
@@ -4364,7 +4371,7 @@ fn maybe_checkpoint_operation_log(connection: &Connection) -> Result<bool, Strin
     } else {
         1
     };
-    if !operation_log_checkpoint_due(connection, scale)? {
+    if !operation_log_due(connection, stats, scale)? {
         return Ok(false);
     }
 
