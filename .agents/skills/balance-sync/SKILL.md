@@ -65,6 +65,43 @@ and retained-history recovery contract.
 
 Unreadable batches are quarantined and retried without acknowledging past the
 failed sequence. Never silently skip them or promote a partial checkpoint.
+
+## Keep relay catch-up incremental
+
+A device that was away must not re-download the whole state when nothing it
+lacks is in it. Three mechanisms in `sync/relay_client.rs` do this; each falls
+back to the plain checkpoint download, never to skipping data:
+
+- **Assets.** String literals of 16 KiB or more (images) leave relay envelopes
+  as encrypted assets named by an HMAC of their content
+  (`sync/relay_assets.rs`). An envelope that uses them is version 9 and lists
+  `externals`; older apps refuse it with "Update required". A device looks for
+  a literal in its own log, history and images before fetching it, and every
+  fetched asset is checked against its token. The relay refuses a batch or
+  checkpoint that references an incomplete asset (424) and collects
+  unreferenced assets after a day.
+- **Checkpoint headers.** The compacting device seals a header with the new
+  checkpoint's frontiers, base checkpoint, author-local fields, retained image
+  ids, the operations it had not sent yet, and an HMAC fingerprint of the
+  canonical checkpoint payload. A device on the same base with every covered
+  operation rebuilds the checkpoint in a rolled-back transaction and installs it
+  only if the fingerprint matches. A mismatch downloads the author's copy, which
+  replaces the drifted state, and is counted in the `sync_checkpoint_rebuilds`
+  metadata (`rebuilt`, `downloaded`, `mismatched`, `lastMismatchAtMs`).
+- **Previous batches.** A device still on the previous generation is sent its
+  remaining batches first, which usually makes the rebuild possible.
+
+Interrupted checkpoint and asset downloads resume from a cache of ciphertext
+chunks under the app data directory. If a blob built partly from cache fails to
+decrypt or verify, the cache is discarded and the blob fetched once more. With a
+relay configured, the coordinator compacts through the relay
+(`force_checkpoint`) instead of locally, unless the log grows to four times the
+local limits. Passes emit `balance-sync-progress` for the UI.
+
+Test these with `ReferenceRelay::debug()` in `sync/tests.rs`, which counts
+requests and can expire the previous generation, delete an asset, or fail
+downloads; `ReferenceRelay::legacy()` serves the contract without the new
+features.
 Well-formed additive feature data uses the generic storage path and should not
 need a feature-specific handler on the receiving device.
 
@@ -120,7 +157,11 @@ in the tracked `wrangler.toml`.
 
 Ciphertext is chunked at 96 KiB because Durable Object storage caps values at
 128 KiB. Generations compact after 32 MiB, seven days, or 128 batches. Retain
-one prior generation for rollback for 24 hours, then delete it.
+one prior generation for rollback and catch-up for seven days, then delete it.
+The manifest's `features` list (`assets`, `checkpointHeaders`,
+`previousBatches`) tells clients what the deployed relay supports. Keep
+`scripts/relay-server.mjs` in step with the Worker; both have tests in
+`pnpm test:relay`.
 
 From `relay-worker/`, run Wrangler through Node 22, for example:
 

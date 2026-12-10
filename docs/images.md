@@ -58,10 +58,13 @@ Sync protocol v5 protects image-bearing state from older writers. Update paired
 devices together. The new relay reader accepts existing v4 envelopes during
 upgrade; newly written v5 envelopes require the new app.
 
-Sync uses the internet relay. Large operations use the existing chunked
-checkpoint endpoint, so no relay deployment is required.
-A background pass may download one checkpoint larger than its ordinary delta
-budget so images do not require opening the app to get past that budget.
+On the relay, image data and other strings of 16 KiB or more travel as
+encrypted, content-addressed assets: each is uploaded once and downloaded once
+per device, and only by a device that does not already hold it. A large image
+no longer forces checkpoint promotion. On a relay deployed before assets, large
+operations still use the chunked checkpoint endpoint.
+A background pass may download one checkpoint or asset larger than its ordinary
+delta budget so images do not require opening the app to get past that budget.
 Android URI clipboard imports are bounded at 128 MiB to limit native memory use.
 
 ## Verification
