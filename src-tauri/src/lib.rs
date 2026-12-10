@@ -4319,23 +4319,52 @@ fn operation_log_stats(connection: &Connection) -> Result<(i64, i64), String> {
         .map_err(|error| error.to_string())
 }
 
-fn maybe_checkpoint_operation_log(connection: &Connection) -> Result<bool, String> {
+/// Whether the coordinator's operation log has grown or aged enough to compact.
+fn operation_log_checkpoint_due(connection: &Connection, scale: i64) -> Result<bool, String> {
     if !database_checkpoint_coordinator(connection)? {
         return Ok(false);
     }
     let (operation_count, payload_bytes) = operation_log_stats(connection)?;
     if operation_count == 0 {
-        delete_metadata(connection, SYNC_LOG_DIRTY_SINCE_MS)?;
         return Ok(false);
     }
     let now_ms = current_timestamp_ms();
     let dirty_since = metadata_value(connection, SYNC_LOG_DIRTY_SINCE_MS)?
         .and_then(|value| value.parse::<i64>().ok())
         .unwrap_or(now_ms);
-    let due = operation_count >= SYNC_CHECKPOINT_OPERATION_LIMIT
-        || payload_bytes >= SYNC_CHECKPOINT_PAYLOAD_BYTES
-        || now_ms.saturating_sub(dirty_since) >= SYNC_CHECKPOINT_MAX_AGE_MS;
-    if !due {
+    Ok(operation_count >= SYNC_CHECKPOINT_OPERATION_LIMIT * scale
+        || payload_bytes >= SYNC_CHECKPOINT_PAYLOAD_BYTES * scale
+        || now_ms.saturating_sub(dirty_since) >= SYNC_CHECKPOINT_MAX_AGE_MS * scale)
+}
+
+/// With a relay, the coordinator compacts through it instead (see
+/// `sync_relay_once`): a relay checkpoint tells other devices which operations
+/// it covers, so they rebuild it locally rather than download the full state.
+/// A local checkpoint would replace those operations first and send everyone
+/// the whole state. Only a log that grew far past the limits, as when the
+/// relay has been unreachable for a long time, is compacted here anyway.
+const RELAY_DEFERRED_CHECKPOINT_SCALE: i64 = 4;
+
+fn relay_configured(connection: &Connection) -> Result<bool, String> {
+    Ok(sync::is_sync_enabled(connection).map_err(sync::Error::into_string)?
+        && metadata_value(connection, SYNC_RELAY_URL)?.is_some_and(|value| !value.is_empty()))
+}
+
+fn maybe_checkpoint_operation_log(connection: &Connection) -> Result<bool, String> {
+    if !database_checkpoint_coordinator(connection)? {
+        return Ok(false);
+    }
+    let (operation_count, _) = operation_log_stats(connection)?;
+    if operation_count == 0 {
+        delete_metadata(connection, SYNC_LOG_DIRTY_SINCE_MS)?;
+        return Ok(false);
+    }
+    let scale = if relay_configured(connection)? {
+        RELAY_DEFERRED_CHECKPOINT_SCALE
+    } else {
+        1
+    };
+    if !operation_log_checkpoint_due(connection, scale)? {
         return Ok(false);
     }
 
@@ -10669,7 +10698,8 @@ fn run_android_background_sync_at(data_dir: &Path, situate_rules: &Path) -> Resu
         &connection,
         &relay_url,
         &key,
-        sync::relay_client::SyncOptions::background(),
+        sync::relay_client::SyncOptions::background()
+            .with_download_cache(sync_download_cache_dir(data_dir)),
         &mut gate,
     )
     .map_err(sync::Error::into_string)?;
@@ -10868,6 +10898,21 @@ async fn sync_enable_joiner(
     .await
 }
 
+const SYNC_PROGRESS_EVENT: &str = "balance-sync-progress";
+
+/// Chunks of interrupted relay downloads (ciphertext only), shared by the
+/// foreground app and Android's background worker.
+fn sync_download_cache_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join(APP_DATA_DIR).join("sync-download-cache")
+}
+
+fn sync_progress_sink(app: &tauri::AppHandle) -> sync::relay_client::ProgressSink {
+    let app = app.clone();
+    std::sync::Arc::new(move |progress| {
+        let _ = app.emit(SYNC_PROGRESS_EVENT, progress);
+    })
+}
+
 /// Perform one complete incremental relay pass. All automatic and manual
 /// triggers share this command so retries, cursors, outbox durability, and
 /// checkpoint races have exactly one implementation.
@@ -10896,23 +10941,31 @@ async fn sync_relay_once(
                 .ok_or_else(|| "This device's sync key is missing.".to_string())?;
             let key = sync::crypto::SyncKey::from_pairing_code(&pairing_code)
                 .map_err(sync::Error::into_string)?;
-            let checkpoint_coordinator = database_checkpoint_coordinator(connection)?;
-            if checkpoint_coordinator {
-                maybe_checkpoint_operation_log(connection)?;
+            maybe_checkpoint_operation_log(connection)?;
+            let force_checkpoint = operation_log_checkpoint_due(connection, 1)?;
+            // Relay checkpoint commits use the generation epoch/sequence as a
+            // compare-and-swap guard, so any foreground device that has pulled
+            // the complete manifest can compact safely. Keeping this restricted
+            // to the original database coordinator allowed an offline Mac to
+            // strand active phones at the generation limit.
+            let mut options = sync::relay_client::SyncOptions::foreground(true)
+                .forcing_checkpoint(force_checkpoint)
+                .with_progress(sync_progress_sink(&app));
+            if let Ok(data_dir) = app.path().data_dir() {
+                options = options.with_download_cache(sync_download_cache_dir(&data_dir));
             }
-            sync::relay_client::sync_once_with_network_gate(
+            let pass = sync::relay_client::sync_once_with_network_gate(
                 connection,
                 &relay_url,
                 &key,
-                // Relay checkpoint commits use the generation epoch/sequence as
-                // a compare-and-swap guard, so any foreground device that has
-                // pulled the complete manifest can compact safely. Keeping this
-                // restricted to the original database coordinator allowed an
-                // offline Mac to strand active phones at the generation limit.
-                sync::relay_client::SyncOptions::foreground(true),
+                options,
                 gate,
             )
-            .map_err(sync::Error::into_string)
+            .map_err(sync::Error::into_string)?;
+            if pass.checkpoint_committed {
+                delete_metadata(connection, SYNC_LOG_DIRTY_SINCE_MS)?;
+            }
+            Ok(pass)
         })();
         // Polls run every few seconds while devices are active and hold the
         // database lock that undo and saves wait on. Local writes already
@@ -13016,20 +13069,30 @@ mod tests {
         };
 
         let mut compacted = open_database_at(&database.path, &recovery_key).unwrap();
-        for sequence in std::iter::once(1).chain(3..=1_000) {
-            upsert_operation(
-                &compacted,
-                &json!({
-                    "id": format!("op_threshold_{sequence}"),
-                    "deviceId": "device_test",
-                    "sequence": sequence,
-                    "type": "set_active_plan_date",
-                    "timestamp": format!("2026-07-29T12:{:02}:00Z", sequence % 60),
-                    "payload": { "date": "2026-07-30" }
-                }),
-            )
-            .unwrap();
-        }
+        let add_operations = |range: std::ops::RangeInclusive<i64>| {
+            for sequence in range {
+                upsert_operation(
+                    &compacted,
+                    &json!({
+                        "id": format!("op_threshold_{sequence}"),
+                        "deviceId": "device_test",
+                        "sequence": sequence,
+                        "type": "set_active_plan_date",
+                        "timestamp": format!("2026-07-29T12:{:02}:00Z", sequence % 60),
+                        "payload": { "date": "2026-07-30" }
+                    }),
+                )
+                .unwrap();
+            }
+        };
+        add_operations(1..=1);
+        add_operations(3..=1_000);
+        // With a relay, the next relay pass compacts instead, so other devices
+        // can rebuild the checkpoint rather than download it.
+        assert!(!maybe_checkpoint_operation_log(&compacted).unwrap());
+        assert!(operation_log_checkpoint_due(&compacted, 1).unwrap());
+        // Far past the limits (the relay unreachable for long), it compacts here.
+        add_operations(1_001..=4_000);
         assert!(maybe_checkpoint_operation_log(&compacted).unwrap());
         assert!(sync::is_sync_enabled(&compacted).unwrap());
         assert_eq!(
@@ -13053,7 +13116,7 @@ mod tests {
         assert_eq!(checkpoint_ids.len(), 1);
         let checkpoint = sync::ops_by_id(&compacted, &checkpoint_ids).unwrap()[0].clone();
         let payload: Value = serde_json::from_str(&checkpoint.payload_json).unwrap();
-        assert_eq!(payload["frontiers"]["device_test"], 1_000);
+        assert_eq!(payload["frontiers"]["device_test"], 4_000);
         assert!(payload.get("legacyReplaces").is_none());
         assert!(payload.get("replaces").is_none());
         assert_eq!(
@@ -13076,7 +13139,7 @@ mod tests {
             &json!({
                 "id": "op_synced_after_compact",
                 "deviceId": "device_test",
-                "sequence": 1001,
+                "sequence": 4001,
                 "type": "set_active_plan_date",
                 "timestamp": "2026-07-29T11:01:00Z",
                 "payload": { "date": "2026-07-31" }

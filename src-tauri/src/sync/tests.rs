@@ -23,6 +23,14 @@ use crate::{
     replace_app_state, set_metadata,
 };
 
+/// Counts of relay checkpoints rebuilt locally, downloaded, or mismatched.
+fn rebuild_stats(conn: &Connection) -> Value {
+    metadata_value(conn, "sync_checkpoint_rebuilds")
+        .unwrap()
+        .map(|value| serde_json::from_str(&value).unwrap())
+        .unwrap_or_else(|| json!({}))
+}
+
 /// A unique scratch DB path that cleans up on drop.
 struct Scratch {
     path: PathBuf,
@@ -54,10 +62,27 @@ struct ReferenceRelay {
 
 impl ReferenceRelay {
     fn start() -> Self {
-        Self::start_with_delay(0)
+        Self::start_with(&[])
     }
 
     fn start_with_delay(response_delay_ms: u64) -> Self {
+        Self::start_with(&[(
+            "BALANCE_RELAY_RESPONSE_DELAY_MS",
+            &response_delay_ms.to_string(),
+        )])
+    }
+
+    /// A relay with its debug routes on, for tests that count requests.
+    fn debug() -> Self {
+        Self::start_with(&[("BALANCE_RELAY_DEBUG", "1")])
+    }
+
+    /// A relay from before assets, checkpoint headers and previous batches.
+    fn legacy() -> Self {
+        Self::start_with(&[("BALANCE_RELAY_DEBUG", "1"), ("BALANCE_RELAY_LEGACY", "1")])
+    }
+
+    fn start_with(env: &[(&str, &str)]) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);
@@ -70,10 +95,7 @@ impl ReferenceRelay {
             .arg(project.join("scripts/relay-server.mjs"))
             .arg(port.to_string())
             .env("BALANCE_RELAY_SECRET", secret)
-            .env(
-                "BALANCE_RELAY_RESPONSE_DELAY_MS",
-                response_delay_ms.to_string(),
-            )
+            .envs(env.iter().copied())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
             .spawn()
@@ -87,6 +109,78 @@ impl ReferenceRelay {
             child,
             url: format!("http://127.0.0.1:{port}/{secret}"),
         }
+    }
+
+    fn debug_request(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Value {
+        let client = reqwest::blocking::Client::new();
+        let mut request = client.request(method, format!("{}/debug/{path}", self.url));
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().unwrap();
+        assert!(response.status().is_success(), "debug {path}: {}", response.status());
+        response.json().unwrap()
+    }
+
+    /// `METHOD /path` for each relay request since the last clear, without
+    /// the secret prefix.
+    fn requests(&self) -> Vec<String> {
+        self.debug_request(reqwest::Method::GET, "requests", None)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| format!("{} {}", entry["method"].as_str().unwrap(), entry["path"].as_str().unwrap()))
+            .collect()
+    }
+
+    /// Chunks in the current relay checkpoint.
+    fn checkpoint_chunks(&self) -> usize {
+        let manifest: Value = reqwest::blocking::get(format!("{}/v3/manifest?epoch=&after=0", self.url))
+            .unwrap()
+            .json()
+            .unwrap();
+        manifest["checkpoint"]["chunks"].as_u64().unwrap() as usize
+    }
+
+    fn clear_requests(&self) {
+        self.debug_request(reqwest::Method::POST, "requests/clear", None);
+    }
+
+    fn downloads_of(&self, kind: &str) -> usize {
+        self.requests()
+            .iter()
+            .filter(|request| request.starts_with(&format!("GET /v3/{kind}/")))
+            .count()
+    }
+
+    /// Let `after` more blob or asset chunk downloads succeed, then fail the
+    /// rest until called again with `None`.
+    fn fail_downloads_after(&self, after: Option<usize>) {
+        self.debug_request(reqwest::Method::POST, "fail-downloads", Some(json!({ "after": after })));
+    }
+
+    fn expire_previous(&self) {
+        self.debug_request(reqwest::Method::POST, "expire-previous", None);
+    }
+
+    fn delete_asset(&self, token: &str) {
+        self.debug_request(reqwest::Method::POST, "delete-asset", Some(json!({ "token": token })));
+    }
+
+    /// `(token, ciphertext bytes, complete)` for each asset the relay holds.
+    fn assets(&self) -> Vec<(String, u64, bool)> {
+        self.debug_request(reqwest::Method::GET, "assets", None)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|asset| {
+                (
+                    asset["token"].as_str().unwrap().to_string(),
+                    asset["bytes"].as_u64().unwrap(),
+                    asset["complete"].as_bool().unwrap(),
+                )
+            })
+            .collect()
     }
 }
 
@@ -1321,9 +1415,9 @@ fn background_sync_advances_through_more_than_one_pass_of_small_batches() {
     );
 }
 
-#[test]
-fn a_foreground_joiner_can_promote_one_oversized_operation() {
-    let relay = ReferenceRelay::start();
+/// One operation far larger than a relay batch: travels as an asset when the
+/// relay supports them, or is promoted to a checkpoint on an older relay.
+fn send_one_oversized_operation(relay: &ReferenceRelay) -> (relay_client::SyncPassResult, String) {
     let sa = Scratch::new("large-joiner-a");
     let sb = Scratch::new("large-joiner-b");
     let a = open_seeded(&sa.path, "key-a", &state("device-A", json!([])));
@@ -1362,14 +1456,13 @@ fn a_foreground_joiner_can_promote_one_oversized_operation() {
     )
     .unwrap();
 
-    let compacted = relay_client::sync_once(
+    let sent = relay_client::sync_once(
         &b,
         &relay.url,
         &key,
         relay_client::SyncOptions::foreground(true),
     )
     .unwrap();
-    assert!(compacted.checkpoint_committed);
 
     let received = relay_client::sync_once(
         &a,
@@ -1383,6 +1476,26 @@ fn a_foreground_joiner_can_promote_one_oversized_operation() {
         read_app_state_from_database(&a).unwrap().unwrap()["activePlanDate"],
         large_value,
     );
+    (sent, large_value)
+}
+
+#[test]
+fn one_oversized_operation_travels_as_an_asset_without_a_checkpoint() {
+    let relay = ReferenceRelay::debug();
+    let (sent, _) = send_one_oversized_operation(&relay);
+    assert!(!sent.checkpoint_committed);
+    assert_eq!(sent.pushed_operations, 1);
+    let assets = relay.assets();
+    assert_eq!(assets.len(), 1, "{assets:?}");
+    assert!(assets[0].2);
+}
+
+#[test]
+fn a_foreground_joiner_promotes_one_oversized_operation_on_an_older_relay() {
+    let relay = ReferenceRelay::legacy();
+    let (sent, _) = send_one_oversized_operation(&relay);
+    assert!(sent.checkpoint_committed);
+    assert!(relay.assets().is_empty());
 }
 
 #[test]
@@ -3681,4 +3794,415 @@ fn paired_devices_on_one_network_discover_each_other_and_sync() {
         served.join().unwrap().unwrap();
     });
     assert_eq!(b.state()["goals"], json!([{ "id": "g1", "name": "Read" }]));
+}
+
+// ---------------------------------------------------------------------------
+// Efficient relay checkpoints: assets, rebuilt checkpoints, resumable downloads
+// ---------------------------------------------------------------------------
+
+/// Deterministic high-entropy text, so compression cannot shrink fixtures.
+fn noise(len: usize, seed: u64) -> String {
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut state = seed | 1;
+    (0..len)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            alphabet[(state as usize) & 63] as char
+        })
+        .collect()
+}
+
+fn foreground_sync(conn: &Connection, relay: &ReferenceRelay, key: &SyncKey) -> relay_client::SyncPassResult {
+    relay_client::sync_once(conn, &relay.url, key, relay_client::SyncOptions::foreground(true)).unwrap()
+}
+
+fn force_compaction(conn: &Connection, relay: &ReferenceRelay, key: &SyncKey) -> relay_client::SyncPassResult {
+    relay_client::sync_once(
+        conn,
+        &relay.url,
+        key,
+        relay_client::SyncOptions::foreground(true).forcing_checkpoint(true),
+    )
+    .unwrap()
+}
+
+fn stat(conn: &Connection, name: &str) -> i64 {
+    rebuild_stats(conn)[name].as_i64().unwrap_or(0)
+}
+
+fn assert_converged(a: &Connection, b: &Connection) {
+    assert_eq!(
+        domain(&read_app_state_from_database(a).unwrap().unwrap()),
+        domain(&read_app_state_from_database(b).unwrap().unwrap())
+    );
+}
+
+fn theme_op(id: &str, device: &str, sequence: i64, theme: &str) -> Value {
+    patch_preferences_op(
+        id,
+        device,
+        sequence,
+        &format!("2026-08-20T10:{:02}:00.000Z", sequence % 60),
+        json!({ "themeId": theme }),
+    )
+}
+
+/// Two devices on one relay, both caught up.
+struct Pair {
+    relay: ReferenceRelay,
+    key: SyncKey,
+    a: Connection,
+    b: Connection,
+    _scratch: (Scratch, Scratch),
+}
+
+fn synced_pair(tag: &str, relay: ReferenceRelay, primary: Value) -> Pair {
+    let sa = Scratch::new(&format!("{tag}-a"));
+    let sb = Scratch::new(&format!("{tag}-b"));
+    let a = open_seeded(&sa.path, "key-a", &primary);
+    let b = open_seeded(&sb.path, "key-b", &state("device-B", json!([])));
+    enable_primary(&a).unwrap();
+    enable_joiner(&b).unwrap();
+    let key = SyncKey::generate();
+    foreground_sync(&a, &relay, &key);
+    foreground_sync(&b, &relay, &key);
+    foreground_sync(&a, &relay, &key);
+    assert_converged(&a, &b);
+    Pair {
+        relay,
+        key,
+        a,
+        b,
+        _scratch: (sa, sb),
+    }
+}
+
+#[test]
+fn a_caught_up_device_rebuilds_a_new_checkpoint_instead_of_downloading_it() {
+    let mut pair = synced_pair("rebuild-idle", ReferenceRelay::debug(), state("device-A", json!([])));
+    for sequence in 1..=5 {
+        persist_operation_to_database(&mut pair.a, &theme_op(&format!("idle-{sequence}"), "device-A", sequence, &format!("theme-{sequence}"))).unwrap();
+        foreground_sync(&pair.a, &pair.relay, &pair.key);
+    }
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_converged(&pair.a, &pair.b);
+    let rebuilt_before = stat(&pair.b, "rebuilt");
+
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+    pair.relay.clear_requests();
+    let pulled = foreground_sync(&pair.b, &pair.relay, &pair.key);
+
+    assert_eq!(pair.relay.downloads_of("blobs"), 0, "{:?}", pair.relay.requests());
+    assert_eq!(stat(&pair.b, "rebuilt"), rebuilt_before + 1);
+    assert_eq!(stat(&pair.b, "mismatched"), 0);
+    assert!(pulled.pulled_operations > 0);
+    assert_converged(&pair.a, &pair.b);
+
+    // Both devices keep exchanging edits on the new generation.
+    persist_operation_to_database(&mut pair.b, &theme_op("after-rebuild-b", "device-B", 1, "from-b")).unwrap();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    persist_operation_to_database(&mut pair.a, &theme_op("after-rebuild-a", "device-A", 6, "from-a")).unwrap();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_converged(&pair.a, &pair.b);
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "from-a");
+}
+
+#[test]
+fn operations_the_author_had_not_sent_reach_devices_that_rebuild() {
+    let mut pair = synced_pair("rebuild-tail", ReferenceRelay::debug(), state("device-A", json!([])));
+    // Edits made offline: the compaction pass covers them before they are sent.
+    persist_operation_to_database(&mut pair.a, &theme_op("tail-1", "device-A", 1, "tail-one")).unwrap();
+    persist_operation_to_database(&mut pair.a, &theme_op("tail-2", "device-A", 2, "tail-two")).unwrap();
+    let compacted = force_compaction(&pair.a, &pair.relay, &pair.key);
+    assert!(compacted.checkpoint_committed);
+    assert_eq!(compacted.pushed_operations, 0);
+
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_eq!(pair.relay.downloads_of("blobs"), 0, "{:?}", pair.relay.requests());
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "tail-two");
+    assert_converged(&pair.a, &pair.b);
+}
+
+#[test]
+fn a_device_on_the_previous_generation_finishes_its_batches_then_rebuilds() {
+    let mut pair = synced_pair("rebuild-previous", ReferenceRelay::debug(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("previous-1", "device-A", 1, "sent-before")).unwrap();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    persist_operation_to_database(&mut pair.a, &theme_op("previous-2", "device-A", 2, "unsent")).unwrap();
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    // Only the previous generation's one batch; the checkpoint is rebuilt.
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
+    assert_eq!(stat(&pair.b, "mismatched"), 0);
+    assert_converged(&pair.a, &pair.b);
+}
+
+#[test]
+fn a_device_downloads_the_checkpoint_once_the_previous_generation_is_gone() {
+    let mut pair = synced_pair("rebuild-expired", ReferenceRelay::debug(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("expired-1", "device-A", 1, "sent-before")).unwrap();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+    pair.relay.expire_previous();
+    let downloaded_before = stat(&pair.b, "downloaded");
+
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
+    assert_eq!(stat(&pair.b, "downloaded"), downloaded_before + 1);
+    assert_eq!(stat(&pair.b, "mismatched"), 0);
+    assert_converged(&pair.a, &pair.b);
+}
+
+#[test]
+fn a_rebuild_that_misses_its_fingerprint_downloads_and_heals_the_drift() {
+    let mut pair = synced_pair("rebuild-drift", ReferenceRelay::debug(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("drift-1", "device-A", 1, "author")).unwrap();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    // Corrupt the receiver's copy of one operation, as a storage or replay
+    // bug might; its rebuilt checkpoint can no longer match the author's.
+    let tampered = pair
+        .b
+        .execute(
+            "UPDATE operations SET payload_json = ?1 WHERE id = 'drift-1'",
+            [json!({ "patch": { "themeId": "drifted" } }).to_string()],
+        )
+        .unwrap();
+    assert_eq!(tampered, 1);
+    crate::sync::rematerialize(&pair.b).unwrap();
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "drifted");
+
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+
+    assert_eq!(stat(&pair.b, "mismatched"), 1);
+    assert!(rebuild_stats(&pair.b)["lastMismatchAtMs"].as_i64().unwrap() > 0);
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "author");
+    assert_converged(&pair.a, &pair.b);
+}
+
+#[test]
+fn a_large_string_is_uploaded_once_and_downloaded_once_per_device() {
+    let mut pair = synced_pair("assets-once", ReferenceRelay::debug(), state("device-A", json!([])));
+    let image = format!("data:image/png;base64,{}", noise(200 * 1024, 7));
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-1", "device-A", 1, "2026-08-20T10:00:00Z", &image)).unwrap();
+    pair.relay.clear_requests();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    let assets = pair.relay.assets();
+    assert_eq!(assets.len(), 1, "{assets:?}");
+    let uploads = |relay: &ReferenceRelay| relay.requests().iter().filter(|request| request.starts_with("PUT /v3/assets/")).count();
+    let chunks = assets[0].1.div_ceil(96 * 1024) as usize;
+    assert_eq!(uploads(&pair.relay), chunks);
+
+    // The same string again: nothing new to upload.
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-2", "device-A", 2, "2026-08-20T10:01:00Z", "2026-08-21")).unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-3", "device-A", 3, "2026-08-20T10:02:00Z", &image)).unwrap();
+    pair.relay.clear_requests();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    assert_eq!(uploads(&pair.relay), 0);
+    assert_eq!(pair.relay.assets().len(), 1);
+
+    // The other device fetches it once, though two operations carry it.
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_eq!(pair.relay.downloads_of("assets"), chunks, "{:?}", pair.relay.requests());
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["activePlanDate"], image);
+
+    // A device already holding the string never fetches it again.
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-4", "device-A", 4, "2026-08-20T10:03:00Z", "2026-08-22")).unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-5", "device-A", 5, "2026-08-20T10:04:00Z", &image)).unwrap();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_eq!(pair.relay.downloads_of("assets"), 0, "{:?}", pair.relay.requests());
+    assert_converged(&pair.a, &pair.b);
+}
+
+#[test]
+fn a_new_device_receives_checkpointed_large_strings_as_assets() {
+    let relay = ReferenceRelay::debug();
+    let image = noise(300 * 1024, 11);
+    let mut primary = state("device-A", json!([]));
+    primary["notes"] = json!([{ "id": "note-image", "title": image, "items": [], "createdAt": "c", "updatedAt": "u" }]);
+    let pair = synced_pair("assets-checkpoint", relay, primary);
+    assert_eq!(pair.relay.assets().len(), 1);
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["notes"][0]["title"], image);
+}
+
+#[test]
+fn a_missing_asset_holds_the_cursor_until_a_checkpoint_restores_it() {
+    let mut pair = synced_pair("assets-missing", ReferenceRelay::debug(), state("device-A", json!([])));
+    let image = noise(40 * 1024, 13);
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("lost-image", "device-A", 1, "2026-08-20T10:00:00Z", &image)).unwrap();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    let token = pair.relay.assets()[0].0.clone();
+    pair.relay.delete_asset(&token);
+
+    let cursor = |conn: &Connection| -> i64 {
+        conn.query_row("SELECT cursor FROM sync_relay_state", [], |row| row.get(0)).unwrap()
+    };
+    let before = cursor(&pair.b);
+    let error = relay_client::sync_once(&pair.b, &pair.relay.url, &pair.key, relay_client::SyncOptions::foreground(true)).unwrap_err();
+    assert!(error.to_string().contains("asset"), "{error}");
+    assert_eq!(cursor(&pair.b), before, "never acknowledge past a batch missing its asset");
+    let quarantined: i64 = pair.b.query_row("SELECT count(*) FROM sync_relay_quarantine", [], |row| row.get(0)).unwrap();
+    assert_eq!(quarantined, 1);
+
+    // The author's next compaction uploads every asset its checkpoint needs.
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+    assert_eq!(pair.relay.assets().len(), 1);
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["activePlanDate"], image);
+    assert_converged(&pair.a, &pair.b);
+}
+
+/// A primary whose checkpoint body spans several relay chunks: many notes,
+/// each below the asset threshold.
+fn multi_chunk_primary() -> Value {
+    let mut primary = state("device-A", json!([]));
+    primary["notes"] = (0..60)
+        .map(|index| json!({ "id": format!("note-{index}"), "title": noise(10 * 1024, index + 100), "items": [], "createdAt": "c", "updatedAt": "u" }))
+        .collect::<Vec<_>>()
+        .into();
+    primary
+}
+
+fn cached_chunks(directory: &std::path::Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        if entry.path().is_dir() {
+            found.extend(cached_chunks(&entry.path()));
+        } else if entry.path().extension().is_some_and(|extension| extension == "chunk") {
+            found.push(entry.path());
+        }
+    }
+    found
+}
+
+#[test]
+fn an_interrupted_checkpoint_download_resumes_and_a_corrupt_cache_heals() {
+    for corrupt in [false, true] {
+        let relay = ReferenceRelay::debug();
+        let sa = Scratch::new("resume-a");
+        let sb = Scratch::new("resume-b");
+        let a = open_seeded(&sa.path, "key-a", &multi_chunk_primary());
+        let b = open_seeded(&sb.path, "key-b", &state("device-B", json!([])));
+        enable_primary(&a).unwrap();
+        enable_joiner(&b).unwrap();
+        let key = SyncKey::generate();
+        assert!(foreground_sync(&a, &relay, &key).checkpoint_committed);
+        let cache = std::env::temp_dir().join(format!("balance-resume-{}-{corrupt}-{}", std::process::id(), noise(8, corrupt as u64 + 3)));
+        let options = || relay_client::SyncOptions::foreground(true).with_download_cache(cache.clone());
+
+        relay.fail_downloads_after(Some(2));
+        assert!(relay_client::sync_once(&b, &relay.url, &key, options()).is_err());
+        assert_eq!(cached_chunks(&cache).len(), 2);
+        relay.fail_downloads_after(None);
+        relay.clear_requests();
+        if corrupt {
+            for chunk in cached_chunks(&cache) {
+                let length = std::fs::metadata(&chunk).unwrap().len() as usize;
+                std::fs::write(&chunk, vec![7_u8; length]).unwrap();
+            }
+        }
+        relay_client::sync_once(&b, &relay.url, &key, options()).unwrap();
+        let chunks = relay.checkpoint_chunks();
+        assert!(chunks >= 3, "the fixture must span several chunks");
+        // Chunks 0 and 1 come from the cache. Bad cached chunks fail the
+        // whole blob, which is then fetched once more from scratch.
+        let expected = if corrupt { chunks - 2 + chunks } else { chunks - 2 };
+        assert_eq!(relay.downloads_of("blobs"), expected, "{:?}", relay.requests());
+        assert_converged(&a, &b);
+        assert!(cached_chunks(&cache).is_empty(), "the cache is cleared after use");
+        let _ = std::fs::remove_dir_all(&cache);
+    }
+}
+
+#[test]
+fn a_large_download_reports_progress_up_to_its_full_size() {
+    let relay = ReferenceRelay::debug();
+    let sa = Scratch::new("progress-a");
+    let sb = Scratch::new("progress-b");
+    let mut primary = multi_chunk_primary();
+    primary["notes"][0]["title"] = json!(noise(400 * 1024, 21));
+    let a = open_seeded(&sa.path, "key-a", &primary);
+    let b = open_seeded(&sb.path, "key-b", &state("device-B", json!([])));
+    enable_primary(&a).unwrap();
+    enable_joiner(&b).unwrap();
+    let key = SyncKey::generate();
+    foreground_sync(&a, &relay, &key);
+
+    let events = Arc::new(Mutex::new(Vec::<relay_client::DownloadProgress>::new()));
+    let sink = {
+        let events = events.clone();
+        Arc::new(move |progress| events.lock().unwrap().push(progress)) as relay_client::ProgressSink
+    };
+    relay_client::sync_once(
+        &b,
+        &relay.url,
+        &key,
+        relay_client::SyncOptions::foreground(true).with_progress(sink),
+    )
+    .unwrap();
+    assert_converged(&a, &b);
+
+    let events = events.lock().unwrap();
+    assert!(events.len() >= 2, "{events:?}");
+    assert!(events.windows(2).all(|pair| pair[0].received_bytes <= pair[1].received_bytes), "{events:?}");
+    assert!(events.iter().all(|event| event.received_bytes <= event.expected_bytes), "{events:?}");
+    let last = events.last().unwrap();
+    assert_eq!(last.received_bytes, last.expected_bytes, "the last report is complete");
+    // The body spans several chunks and the large title is an asset of its own.
+    assert!(last.received_bytes > 3 * 96 * 1024, "{last:?}");
+}
+
+#[test]
+fn a_checkpoint_whose_header_would_be_too_large_is_simply_downloaded() {
+    let mut pair = synced_pair("header-too-large", ReferenceRelay::debug(), state("device-A", json!([])));
+    // Many unsent mid-sized edits: too much to describe in a manifest header.
+    for sequence in 1..=30 {
+        persist_operation_to_database(
+            &mut pair.a,
+            &patch_preferences_op(
+                &format!("bulky-{sequence}"),
+                "device-A",
+                sequence,
+                &format!("2026-08-20T11:{sequence:02}:00.000Z"),
+                json!({ format!("futureBulk{sequence}"): noise(12 * 1024, sequence as u64 + 40) }),
+            ),
+        )
+        .unwrap();
+    }
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+    let downloaded_before = stat(&pair.b, "downloaded");
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_eq!(pair.relay.downloads_of("blobs"), pair.relay.checkpoint_chunks());
+    // Without a header there was nothing to try, so nothing is counted.
+    assert_eq!(stat(&pair.b, "downloaded"), downloaded_before);
+    assert_converged(&pair.a, &pair.b);
+}
+
+#[test]
+fn devices_converge_through_compactions_on_a_relay_without_new_features() {
+    let mut pair = synced_pair("legacy-compaction", ReferenceRelay::legacy(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("legacy-1", "device-A", 1, "before")).unwrap();
+    foreground_sync(&pair.a, &pair.relay, &pair.key);
+    persist_operation_to_database(&mut pair.a, &theme_op("legacy-2", "device-A", 2, "unsent")).unwrap();
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+    pair.relay.clear_requests();
+    foreground_sync(&pair.b, &pair.relay, &pair.key);
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
+    assert_eq!(stat(&pair.b, "rebuilt"), 0);
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "unsent");
+    assert_converged(&pair.a, &pair.b);
 }

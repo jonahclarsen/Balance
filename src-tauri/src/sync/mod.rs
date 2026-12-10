@@ -37,6 +37,7 @@ pub mod lan;
 pub mod lan_service;
 #[cfg(test)]
 pub mod relay;
+pub mod relay_assets;
 pub mod relay_client;
 
 /// Wire-protocol version. Bump only for incompatible framing/semantics changes.
@@ -398,6 +399,11 @@ fn checkpoint_generation(op: &Op) -> i64 {
         .ok()
         .and_then(|payload| payload.get("generation").and_then(JsonValue::as_i64))
         .unwrap_or(0)
+}
+
+/// The id of the checkpoint this device's log starts from.
+pub(crate) fn current_checkpoint_id(conn: &Connection) -> Result<Option<String>> {
+    Ok(current_checkpoint(conn)?.map(|(_, id)| id))
 }
 
 fn current_checkpoint(conn: &Connection) -> Result<Option<(i64, String)>> {
@@ -897,6 +903,28 @@ fn snapshot_state_op(conn: &Connection, state: &JsonValue) -> Result<JsonValue> 
     let generation = current_checkpoint(conn)?
         .map(|value| value.0 + 1)
         .unwrap_or(1);
+    Ok(json!({
+        "id": random_id(),
+        "deviceId": device_id,
+        "sequence": 0,
+        "timestamp": CHECKPOINT_TIMESTAMP,
+        "type": "replace_full_state",
+        "payload": checkpoint_payload(conn, state, generation, &frontiers)?,
+    }))
+}
+
+/// Sorts before any real ISO-8601 timestamp, so a checkpoint is the replay
+/// baseline.
+pub(crate) const CHECKPOINT_TIMESTAMP: &str = "0000-00-00T00:00:00.000Z";
+
+/// Relational state and opaque entity rows are replayed together. Frontier
+/// metadata is consulted only by reconciliation.
+fn checkpoint_payload(
+    conn: &Connection,
+    state: &JsonValue,
+    generation: i64,
+    frontiers: &HashMap<String, i64>,
+) -> Result<JsonValue> {
     let mut replicated_entities = entities::snapshot(conn).map_err(Error::Codec)?;
     // Image collection is the one deliberate checkpoint GC. Keep its canonical
     // rows aligned with the retained assets in the supplied state.
@@ -909,20 +937,247 @@ fn snapshot_state_op(conn: &Connection, state: &JsonValue) -> Result<JsonValue> 
         for collection in crate::ENTITY_COLLECTIONS { object.remove(collection); }
     }
     Ok(json!({
-        "id": random_id(),
-        "deviceId": device_id,
-        "sequence": 0,
-        // Sorts before any real ISO-8601 timestamp, so it's the replay baseline.
-        "timestamp": "0000-00-00T00:00:00.000Z",
-        "type": "replace_full_state",
-        // Relational state and opaque entity rows are replayed together.
-        // Frontier metadata is consulted only by reconciliation.
-        "payload": {
-            "state": relational_state,
-            "replicatedEntities": replicated_entities,
-            "generation": generation,
-            "frontiers": frontiers
-        },
+        "state": relational_state,
+        "replicatedEntities": replicated_entities,
+        "generation": generation,
+        "frontiers": frontiers
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// Checkpoint fingerprints and local rebuilds
+// ---------------------------------------------------------------------------
+
+/// Device-specific values a checkpoint's state carries from its author. A
+/// rebuilding device takes them from the blueprint rather than its own
+/// metadata; everything else must come out identical.
+const AUTHOR_STATE_FIELDS: [&str; 4] = ["deviceId", "localSequence", "historyRevision", "activePlanDate"];
+
+/// Write `value` as JSON with object keys sorted at every level, so equal
+/// values always produce equal text whatever order their maps were built in.
+fn write_canonical(value: &JsonValue, out: &mut String) {
+    match value {
+        JsonValue::Object(map) => {
+            out.push('{');
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            for (index, key) in keys.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                out.push_str(&JsonValue::String(key.clone()).to_string());
+                out.push(':');
+                write_canonical(&map[key], out);
+            }
+            out.push('}');
+        }
+        JsonValue::Array(values) => {
+            out.push('[');
+            for (index, value) in values.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                write_canonical(value, out);
+            }
+            out.push(']');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
+/// A keyed fingerprint of a checkpoint payload. Only devices holding the sync
+/// key can compute or check it; the relay learns nothing from it.
+pub(crate) fn checkpoint_digest(key: &crypto::SyncKey, payload: &JsonValue) -> String {
+    use hmac::{Hmac, Mac};
+    let mut canonical = String::new();
+    write_canonical(payload, &mut canonical);
+    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).expect("HMAC accepts any key");
+    mac.update(b"balance-checkpoint-digest-v1\0");
+    mac.update(canonical.as_bytes());
+    hex(&mac.finalize().into_bytes())
+}
+
+/// Everything about a checkpoint except its bulk: enough for a device that
+/// already holds the same operations to rebuild it and prove it got it right.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckpointBlueprint {
+    pub id: String,
+    pub device_id: String,
+    pub generation: i64,
+    pub frontiers: HashMap<String, i64>,
+    pub digest: String,
+    /// The author's values for [`AUTHOR_STATE_FIELDS`].
+    pub author_state: serde_json::Map<String, JsonValue>,
+    pub retained_images: Vec<String>,
+    /// The checkpoint the author's log started from. Only a device on that
+    /// same checkpoint replays to the same state.
+    pub base: Option<String>,
+}
+
+impl CheckpointBlueprint {
+    /// Describe an installed checkpoint operation.
+    pub(crate) fn describe(key: &crypto::SyncKey, op: &Op) -> Result<Self> {
+        let payload: JsonValue = serde_json::from_str(&op.payload_json)
+            .map_err(|error| Error::Codec(format!("invalid checkpoint payload: {error}")))?;
+        let author_state = AUTHOR_STATE_FIELDS
+            .iter()
+            .filter_map(|field| {
+                payload["state"]
+                    .get(*field)
+                    .map(|value| (field.to_string(), value.clone()))
+            })
+            .collect();
+        let retained_images = payload["replicatedEntities"]["upserts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| row["collection"] == "images")
+            .filter_map(|row| row["key"].as_str().map(str::to_string))
+            .collect();
+        Ok(Self {
+            id: op.id.clone(),
+            device_id: op.device_id.clone(),
+            generation: checkpoint_generation(op),
+            frontiers: checkpoint_frontiers(op),
+            digest: checkpoint_digest(key, &payload),
+            author_state,
+            retained_images,
+            base: None,
+        })
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Rebuild {
+    /// The rebuilt checkpoint is provably identical to the author's.
+    Matched(Op),
+    /// This device lacks operations the checkpoint covers (or covers more),
+    /// so it never attempted a comparison.
+    Unavailable(String),
+    /// The device has the covered operations but its rebuilt state differs.
+    /// It must take the author's copy.
+    Mismatched,
+}
+
+/// Rebuild the checkpoint described by `blueprint` from this device's own
+/// operations plus `tail` (operations the author had not yet sent), inside a
+/// transaction that is always rolled back. Nothing on this device changes.
+pub(crate) fn rebuild_checkpoint(
+    conn: &Connection,
+    key: &crypto::SyncKey,
+    blueprint: &CheckpointBlueprint,
+    tail: &[Op],
+) -> Result<Rebuild> {
+    ensure_sync_tables(conn)?;
+    let tx = conn.unchecked_transaction()?;
+    let result = rebuild_checkpoint_uncommitted(&tx, key, blueprint, tail);
+    drop(tx);
+    result
+}
+
+fn rebuild_checkpoint_uncommitted(
+    tx: &rusqlite::Transaction<'_>,
+    key: &crypto::SyncKey,
+    blueprint: &CheckpointBlueprint,
+    tail: &[Op],
+) -> Result<Rebuild> {
+    let local_frontiers = sync_frontiers(tx)?;
+    for (device, covered) in &local_frontiers {
+        if blueprint.frontiers.get(device).is_none_or(|target| target < covered) {
+            return Ok(Rebuild::Unavailable(
+                "this device's checkpoint covers operations the new one does not".into(),
+            ));
+        }
+    }
+    let base = current_checkpoint(tx)?;
+    if base.as_ref().is_some_and(|(generation, _)| *generation >= blueprint.generation) {
+        return Ok(Rebuild::Unavailable("this device already has a newer checkpoint".into()));
+    }
+    if base.map(|(_, id)| id) != blueprint.base {
+        return Ok(Rebuild::Unavailable("this device started from a different checkpoint".into()));
+    }
+    {
+        let mut insert = tx.prepare(
+            "INSERT OR IGNORE INTO operations (id, device_id, sequence, type, timestamp, payload_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        for op in tail {
+            if op.op_type == "replace_full_state" {
+                return Ok(Rebuild::Unavailable("unsent operations include a checkpoint".into()));
+            }
+            validate_current_operation(op)?;
+            insert.execute(params![
+                op.id, op.device_id, op.sequence, op.op_type, op.timestamp, op.payload_json
+            ])?;
+        }
+    }
+
+    let covers = |op: &Op| {
+        blueprint
+            .frontiers
+            .get(&op.device_id)
+            .is_some_and(|target| op.sequence <= *target)
+    };
+    let ops = all_ops(tx)?;
+    let mut sequences: HashMap<&str, HashSet<i64>> = HashMap::new();
+    for op in ops.iter().filter(|op| op.op_type != "replace_full_state" && covers(op)) {
+        sequences.entry(op.device_id.as_str()).or_default().insert(op.sequence);
+    }
+    for (device, target) in &blueprint.frontiers {
+        let present = sequences.get(device.as_str());
+        let first = match local_frontiers.get(device) {
+            Some(covered) => covered + 1,
+            None if present.is_some_and(|set| set.contains(&0)) => 0,
+            None => 1,
+        };
+        if (first..=*target).any(|sequence| !present.is_some_and(|set| set.contains(&sequence))) {
+            return Ok(Rebuild::Unavailable(format!(
+                "operations {first}..={target} from one device are not all here"
+            )));
+        }
+    }
+    {
+        let mut remove = tx.prepare("DELETE FROM operations WHERE id = ?1")?;
+        for op in ops.iter().filter(|op| op.op_type != "replace_full_state" && !covers(op)) {
+            remove.execute(params![op.id])?;
+        }
+    }
+    replay_uncommitted(tx, false)?;
+
+    let mut state = crate::read_app_state_from_database(tx)
+        .map_err(Error::Codec)?
+        .ok_or_else(|| Error::Codec("rebuilt checkpoint has no app state".into()))?;
+    for field in AUTHOR_STATE_FIELDS {
+        match blueprint.author_state.get(field) {
+            Some(value) => state[field] = value.clone(),
+            None => {
+                if let Some(object) = state.as_object_mut() {
+                    object.remove(field);
+                }
+            }
+        }
+    }
+    let retained: HashSet<&str> = blueprint.retained_images.iter().map(String::as_str).collect();
+    if let Some(images) = state["images"].as_array_mut() {
+        images.retain(|asset| asset["id"].as_str().is_some_and(|id| retained.contains(id)));
+        if images.len() != retained.len() {
+            return Ok(Rebuild::Unavailable("an image the checkpoint keeps is not here".into()));
+        }
+    } else if !retained.is_empty() {
+        return Ok(Rebuild::Unavailable("an image the checkpoint keeps is not here".into()));
+    }
+    let payload = checkpoint_payload(tx, &state, blueprint.generation, &blueprint.frontiers)?;
+    if checkpoint_digest(key, &payload) != blueprint.digest {
+        return Ok(Rebuild::Mismatched);
+    }
+    Ok(Rebuild::Matched(Op {
+        id: blueprint.id.clone(),
+        device_id: blueprint.device_id.clone(),
+        sequence: 0,
+        op_type: "replace_full_state".into(),
+        timestamp: CHECKPOINT_TIMESTAMP.into(),
+        payload_json: payload.to_string(),
     }))
 }
 
@@ -1067,6 +1322,13 @@ pub fn rematerialize(conn: &Connection) -> Result<()> {
 }
 
 fn rematerialize_uncommitted(tx: &rusqlite::Transaction<'_>) -> Result<()> {
+    replay_uncommitted(tx, true)
+}
+
+/// Rebuild the materialized tables from the log. `restore_images` republishes
+/// image bytes that local work still references after a remote collection;
+/// a throwaway checkpoint rebuild must not create such operations.
+fn replay_uncommitted(tx: &rusqlite::Transaction<'_>, restore_images: bool) -> Result<()> {
     let ops = read_operations_canonical(tx)?;
     let previous_images = crate::read_entity_collection(tx, "images").map_err(Error::Codec)?;
     tx.execute_batch(
@@ -1091,7 +1353,9 @@ fn rematerialize_uncommitted(tx: &rusqlite::Transaction<'_>) -> Result<()> {
             ))
         })?;
     }
-    crate::images::restore_offline_references(tx, &previous_images).map_err(Error::Codec)?;
+    if restore_images {
+        crate::images::restore_offline_references(tx, &previous_images).map_err(Error::Codec)?;
+    }
     Ok(())
 }
 
