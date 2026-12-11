@@ -855,6 +855,42 @@ async function keyboardViewport(page: import('@playwright/test').Page, height: n
   }, { height, offsetTop })
 }
 
+test('mobile Today indents and outdents an empty task with Space and Backspace', async ({ page }, testInfo) => {
+  test.skip(!isMobileProject(testInfo.project.name), 'Uses the mobile keyboard shortcuts')
+  await page.getByRole('button', { name: '+ Add item', exact: true }).click()
+  const focusedEditor = page.locator('[data-plan-text-input]:focus')
+  await expect(focusedEditor).toHaveText('')
+  const id = await focusedEditor.getAttribute('data-plan-text-input-id')
+  const editor = page.locator(`[data-plan-text-input-id="${id}"]`)
+  const row = page.locator(`[data-plan-item-id="${id}"]`)
+  await expect(row).toHaveAttribute('data-plan-item-depth', '0')
+
+  await page.keyboard.insertText(' ')
+  await expect(row).toHaveAttribute('data-plan-item-depth', '1')
+  await expect(editor).toBeFocused()
+  await expect(editor).toBeEmpty()
+
+  const allowed = await editor.evaluate((element) => element.dispatchEvent(new InputEvent('beforeinput', {
+    inputType: 'deleteContentBackward',
+    bubbles: true,
+    cancelable: true,
+  })))
+  expect(allowed).toBe(false)
+  await expect(row).toHaveAttribute('data-plan-item-depth', '0')
+  await expect(editor).toBeFocused()
+
+  await page.keyboard.press('Space')
+  await expect(row).toHaveAttribute('data-plan-item-depth', '1')
+  await expect(editor).toBeFocused()
+  await page.keyboard.press('Backspace')
+  await expect(row).toHaveAttribute('data-plan-item-depth', '0')
+  await expect(editor).toBeFocused()
+
+  await page.keyboard.type('New task')
+  await expect(editor).toHaveText('New task')
+  await expect(row).toHaveAttribute('data-plan-item-depth', '0')
+})
+
 // Android keyboards can also commit Enter as text, often mid-composition.
 for (const input of ['keyboard', 'beforeinput', 'ime-newline', 'ime-composition']) {
   test(`mobile Enter via ${input} adds one line and starts the next task on an empty last line`, async ({ page }, testInfo) => {

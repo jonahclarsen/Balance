@@ -35,6 +35,8 @@
     mergeHistory?: boolean
   }
 
+  const SINGLE_SPACE = /^[ \u00a0]$/
+
   export let html = ''
   export let text = ''
   export let inputId: Id
@@ -67,6 +69,7 @@
   export let onTabKey:
     | ((direction: 'in' | 'out', editor: HTMLDivElement, event: KeyboardEvent) => void | Promise<void>)
     | null = null
+  export let onEmptyIndent: ((direction: 'in' | 'out', editor: HTMLDivElement) => boolean) | null = null
   export let onFocusChange: ((focused: boolean) => void) | null = null
   export let onBeforeInput: ((editor: HTMLDivElement, event: InputEvent) => void) | null = null
   export let onKeyDown: ((editor: HTMLDivElement, event: KeyboardEvent) => void) | null = null
@@ -91,6 +94,7 @@
   let restoreRequest = 0
   let pendingPasteInput = false
   let pendingNativeEnter: { split: boolean } | null = null
+  let pendingNativeIndent: string | null = null
   let focusListeners: AbortController | null = null
 
   onMount(() => {
@@ -206,6 +210,7 @@
       isCaretAtStart(activeEditor)
     ) {
       event.preventDefault()
+      if (!event.isComposing && onEmptyIndent && isEmptyForIndent(activeEditor) && onEmptyIndent('out', activeEditor)) return
       await onBackspaceStart(activeEditor, event)
       return
     }
@@ -467,6 +472,13 @@
     return !activeEditor.querySelector(IMAGE_SELECTOR) && htmlToPlainText(sanitizeInlineHTML(activeEditor.innerHTML)).trim() === ''
   }
 
+  function isEmptyForIndent(activeEditor: HTMLDivElement) {
+    // An empty contenteditable may have one browser placeholder break.
+    return activeEditor.textContent === '' &&
+      !activeEditor.querySelector(IMAGE_SELECTOR) &&
+      activeEditor.querySelectorAll('br').length <= 1
+  }
+
   function isCaretAtStart(activeEditor: HTMLDivElement) {
     const selection = document.getSelection()
     if (!selection || !selection.isCollapsed || selection.rangeCount === 0) return false
@@ -499,6 +511,13 @@
 
   function handleInput(event: Event) {
     const activeEditor = event.currentTarget as HTMLDivElement
+    const nativeIndent = pendingNativeIndent
+    pendingNativeIndent = null
+    if (nativeIndent !== null && onEmptyIndent && SINGLE_SPACE.test(activeEditor.textContent ?? '')) {
+      activeEditor.innerHTML = nativeIndent
+      document.getSelection()?.collapse(activeEditor, 0)
+      if (onEmptyIndent('in', activeEditor)) return
+    }
     const nativeEnter = pendingNativeEnter
     pendingNativeEnter = null
     if (nativeEnter && usesMobileEnter()) {
@@ -661,8 +680,26 @@
 
   function handleBeforeInput(event: InputEvent) {
     const activeEditor = event.currentTarget as HTMLDivElement
+    pendingNativeIndent = null
     onBeforeInput?.(activeEditor, event)
     if (event.defaultPrevented) return
+    if (onEmptyIndent && isEmptyForIndent(activeEditor) && isCaretAtStart(activeEditor)) {
+      if (event.inputType === 'deleteContentBackward' && event.cancelable && onEmptyIndent('out', activeEditor)) {
+        event.preventDefault()
+        return
+      }
+      if ((event.inputType === 'insertText' || event.inputType === 'insertCompositionText') && SINGLE_SPACE.test(event.data ?? '')) {
+        if (!event.cancelable) {
+          // Some mobile keyboards commit a space through a native composition edit.
+          pendingNativeIndent = activeEditor.innerHTML
+          return
+        }
+        if (onEmptyIndent('in', activeEditor)) {
+          event.preventDefault()
+          return
+        }
+      }
+    }
     const enterText = usesMobileEnter() ? mobileEnterText(event) : null
     if (enterText !== null) {
       if (event.cancelable && !event.isComposing) {

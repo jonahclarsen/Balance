@@ -7893,6 +7893,7 @@ return rows`
                     selectedItemIds={selectedItemIdSet}
                     selectionDragging={selectingItems}
                     mobile={phoneLayout}
+                    mobileIndent={isMobile}
                     mobileSelectionMode={phoneLayout && selectedItemIds.length > 0}
                     onSelectionPointerDown={beginItemSelection}
                     onSelectionPointerMove={handleSelectionPointerMove}

@@ -66,6 +66,7 @@
   export let selectedItemIds: Set<Id> = new Set()
   export let selectionDragging = false
   export let mobile = false
+  export let mobileIndent = false
   export let mobileSelectionMode = false
   export let onSelectionPointerDown: (itemId: Id, event: PointerEvent) => void = () => {}
   export let onSelectionPointerMove: (event: PointerEvent) => void = () => {}
@@ -713,6 +714,12 @@
     return element.closest<HTMLElement>('[data-plan-item-scope]') ?? document
   }
 
+  function handleEmptyIndent(direction: 'in' | 'out', current: HTMLDivElement) {
+    if (direction === 'out' && !parentId) return false
+    void handleTextTab(direction, current)
+    return true
+  }
+
   async function handleTextTab(direction: 'in' | 'out', current: HTMLDivElement) {
     const caretOffset = textOffsetForCaret(current)
 
@@ -1072,6 +1079,7 @@
         onMetaBackspaceEnd={handleMetaBackspaceEnd}
         onHorizontalBoundaryKey={handleHorizontalBoundaryKey}
         onTabKey={handleTextTab}
+        onEmptyIndent={mobileIndent ? handleEmptyIndent : null}
         internalLinkSegments={linkSegments}
         onInternalLinkClick={(link) => onOpenLink(link, item.id)}
       />
@@ -1214,6 +1222,7 @@
             {selectedItemIds}
             {selectionDragging}
             {mobile}
+            {mobileIndent}
             {mobileSelectionMode}
             {onSelectionPointerDown}
             {onSelectionPointerMove}
