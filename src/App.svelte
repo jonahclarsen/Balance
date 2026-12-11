@@ -574,6 +574,9 @@ return rows`
   let updateChecksReady = false
   let lastUpdateCheckAt = 0
   let updateInstallError = ''
+  // Settings' manual check: 'current' once GitHub has no newer release.
+  let updateCheckState: 'idle' | 'checking' | 'current' | 'error' = 'idle'
+  let updateCheckError = ''
   let exportSettingsStatus = ''
   let exportSettingsStatusIsError = false
   let exportSettingsBusy = false
@@ -2853,6 +2856,33 @@ return rows`
     }).catch((error) => {
       console.error('Failed to check GitHub Releases', error)
     })
+  }
+
+  async function checkForUpdateNow() {
+    if (updateCheckState === 'checking') return
+    updateCheckState = 'checking'
+    updateCheckError = ''
+    try {
+      const update = await invoke<AvailableUpdate | null>('check_for_update')
+      lastUpdateCheckAt = Date.now()
+      latestUpdate = update
+      updateCheckState = update ? 'idle' : 'current'
+    } catch (error) {
+      updateCheckState = 'error'
+      updateCheckError = error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  async function openLatestUpdate(update: AvailableUpdate) {
+    if (isAndroid) {
+      await installUpdate(update)
+      return
+    }
+    try {
+      await invoke('open_external_url', { url: update.url })
+    } catch (error) {
+      console.error('Could not open the GitHub release', error)
+    }
   }
 
   function refreshCurrentDay() {
@@ -9207,14 +9237,20 @@ return rows`
 
             <div class="path-row">
               <span>Balance {buildInfo.version} · {buildInfo.commit}</span>
-              {#if isAndroid && latestUpdate}
-                <button type="button" disabled={updateInstallState !== 'idle'} on:click={() => { if (latestUpdate) void installUpdate(latestUpdate) }}>
+              {#if latestUpdate}
+                <button type="button" disabled={updateInstallState !== 'idle'} on:click={() => { if (latestUpdate) void openLatestUpdate(latestUpdate) }}>
                   {updateInstallState === 'downloading' ? 'Downloading…' : updateInstallState === 'installing' ? 'Installing…' : `Update to ${latestUpdate.version}`}
+                </button>
+              {:else}
+                <button type="button" disabled={updateCheckState === 'checking'} on:click={() => { void checkForUpdateNow() }}>
+                  {updateCheckState === 'checking' ? 'Checking…' : updateCheckState === 'current' ? 'Up to date' : 'Check for updates'}
                 </button>
               {/if}
             </div>
             {#if isAndroid && latestUpdate && updateInstallError}
               <p class="export-status error">{updateInstallError}</p>
+            {:else if updateCheckState === 'error'}
+              <p class="export-status error">{updateCheckError}</p>
             {/if}
           </section>
         {/if}
