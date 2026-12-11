@@ -11,7 +11,7 @@ const panel = $('panel')
 const state = { saved: {}, draft: {}, favorites: new Set(), hover: null, role: 'heading', category: 'all', query: '', page: '/', highlight: null }
 const candidates = new WeakMap()
 // Preview copy, refreshed from the homepage so it tracks the real wording.
-const copy = { hero: 'Plan your day and track your goals at the same time.', lede: 'A daily planner for Mac and Android.' }
+const copy = { hero: 'A day plan that writes itself.', lede: 'A daily planner for Mac and Android.' }
 
 const roleById = (id) => ROLES.find((role) => role.id === id)
 const describe = ({ font, weight }) => `${font.family} ${weight}`
@@ -68,10 +68,10 @@ function withChoice(roleId, family) {
 }
 
 const CONTEXTS = {
-  heading: () => [element('span', { className: 'h', textContent: 'Goals that count themselves' }), element('span', { className: 'muted', textContent: 'Check things off as you go and every goal keeps score.' })],
+  heading: () => [element('span', { className: 'h', textContent: 'Templates with odds' }), element('span', { className: 'muted', textContent: 'Give each task a chance, from always to now and then.' })],
   hero: () => [element('span', { className: 'h', textContent: copy.hero }), element('span', { className: 'muted', textContent: copy.lede })],
   wordmark: () => [element('img', { src: '/assets/logo.png', alt: '' }), element('span', { className: 'h', textContent: 'Balance' }), element('nav', {}, [element('span', { textContent: 'Docs' }), element('span', { textContent: 'GitHub' })])],
-  body: () => [element('p', {}, ['Check things off as you go and Balance keeps score. ', element('strong', { textContent: 'Goals fill in on their own' }), ', day by day, so you can see the rhythm of a month at a glance.'])],
+  body: () => [element('p', {}, ['Give each task a chance, from always to now and then. ', element('strong', { textContent: 'Generate the day' }), ' and the plan rolls itself.'])],
   ui: () => [
     element('div', { className: 'row' }, [element('span', { className: 'btn' }, ['Mac ', element('small', { textContent: 'Apple silicon' })]), element('span', { className: 'btn alt' }, ['Android ', element('small', { textContent: 'APK' })])]),
     element('nav', {}, [element('span', { textContent: 'Docs' }), element('span', { textContent: 'GitHub' }), element('span', { textContent: 'Releases' })]),

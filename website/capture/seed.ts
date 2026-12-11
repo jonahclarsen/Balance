@@ -18,7 +18,6 @@ import {
   generateListFromTemplate,
   shiftCalendarDateISO,
 } from '../../src/lib/planner'
-import { createGoal, reconcileGoalCompletionsForDate } from '../../src/lib/goals'
 import { projectActiveUntil } from '../../src/lib/projects'
 import { noteTimeHTML } from '../../src/lib/noteTimeMarkup'
 import type { AppState, DailyTemplate, NoteItem, NoteItemKind, PlanItem, TemplateItem } from '../../src/lib/types'
@@ -76,7 +75,7 @@ function weekdayTemplate(): DailyTemplate {
         templateRow([['Phone in another room', 100]]),
       ]),
       templateRow([['Lunch walk', 70], ['Lunch with a friend', 30]], [time(12, 30), time(13, 15)]),
-      templateRow([['2 goals', 100]]),
+      templateRow([['Practice piano', 60], ['Meditate 10 min', 40]]),
       templateRow([['Admin and email', 100]], [time(14), time(15)]),
       templateRow([['Read 20 pages', 80]]),
       templateRow([['Cook dinner', 60], ['Leftovers', 40]], [time(18, 30), time(19, 30)]),
@@ -96,7 +95,7 @@ function weekendTemplate(): DailyTemplate {
       templateRow([['Slow breakfast', 100]]),
       templateRow([['Long run', 50], ['Bike ride', 50]], [time(9), time(10, 30)]),
       templateRow([['Farmers market', 60]]),
-      templateRow([['3 goals', 100]]),
+      templateRow([['Clean the kitchen', 50]]),
       templateRow([['Call family', 50]]),
     ],
   }
@@ -110,19 +109,7 @@ export function createScreenshotState(today: string): AppState {
   state.templates = [weekday, weekend]
   state.activePlanDate = today
 
-  const start = shiftCalendarDateISO(today, -120)
-  const goal = (name: string, cadence: number, terms: string[], hue: number) =>
-    createGoal(name, cadence, terms, hue, 50, start, createId('goal'))
-  state.goals = [
-    goal('Exercise', 2, ['run', 'swim', 'yoga', 'bike'], 160),
-    goal('Read', 1, ['read'], 275),
-    goal('Practice piano', 3, ['piano'], 330),
-    goal('Call family', 7, ['call'], 30),
-    goal('Meditate', 2, ['meditate'], 200),
-    goal('Deep clean', 14, ['clean'], 95),
-  ]
-
-  // Past days: varied, mostly finished plans so Goal Rhythm has history.
+  // Past days: varied, mostly finished plans.
   const pastTasks: Array<[string, number]> = [
     ['Run 5k', 0.45], ['Yoga', 0.2], ['Swim', 0.15], ['Read 20 pages', 0.8],
     ['Practice piano', 0.4], ['Meditate 10 min', 0.55], ['Call Grandma', 0.12],
@@ -176,10 +163,6 @@ export function createScreenshotState(today: string): AppState {
       task('Evening reset', false, [time(21, 30), time(22)]),
     ],
   })
-
-  for (const plan of state.plans) {
-    state.goalCompletions = reconcileGoalCompletionsForDate(state, plan.date, { force: true })
-  }
 
   const evening = createListTemplate('Evening reset')
   const stretch = createListTemplateItem('Stretch for five minutes')

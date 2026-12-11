@@ -1053,6 +1053,12 @@ h3 {
   }
 }
 
+@media (max-width: 760px) {
+  :root[data-balance-css-zoom] .app-shell > .sidebar {
+    height: calc(100dvh / var(--app-default-zoom));
+  }
+}
+
 .app-shell.sidebar-hidden {
   grid-template-columns: minmax(0, 1fr);
 }

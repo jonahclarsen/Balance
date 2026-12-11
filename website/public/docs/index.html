@@ -32,7 +32,6 @@
         <li><a href="#times">Times and reminders</a></li>
         <li><a href="#next">Next</a></li>
         <li class="group">Track</li>
-        <li><a href="#goals">Goals</a></li>
         <li><a href="#quizzes">Quizzes</a></li>
         <li><a href="#projects">Projects</a></li>
         <li class="group">Organize</li>
@@ -54,9 +53,9 @@
 
     <main>
       <h1>Balance Docs</h1>
-      <p class="lead">A daily planner. Templates generate each day; checked tasks complete goals.</p>
+      <p class="lead">A daily planner. Templates generate each day.</p>
       <figure>
-        <div class="mac"><div class="bar"><i></i><i></i><i></i></div><picture><source srcset="/images/mac-today-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/mac-today.webp" width="1920" height="1200" alt="Today with Goal Rhythm below"></picture></div>
+        <div class="mac"><div class="bar"><i></i><i></i><i></i></div><picture><source srcset="/images/mac-today-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/mac-today.webp" width="1920" height="1200" alt="Today"></picture></div>
       </figure>
 
       <h2 id="install">Install</h2>
@@ -107,7 +106,6 @@
         <li><strong>Several options (<kbd>±</kbd>):</strong> one is drawn by weight. An empty option means skip.</li>
         <li><strong>Question (<kbd>?</kbd>):</strong> asks you at generation instead of rolling. Leave a question's only answer blank to type one; the row becomes the question followed by your answer.</li>
         <li><strong>Only when no active project:</strong> right-click a row to drop it, question included, when a project is active at noon that day.</li>
-        <li><strong>“3 goals”:</strong> becomes your three most urgent goals.</li>
         <li><strong>A list’s name:</strong> tick the list icon to expand its items into the day.</li>
       </ul>
       <p>Use <strong>New day</strong> for more templates, such as Weekday and Weekend.</p>
@@ -129,19 +127,6 @@
       <figure>
         <div class="mac"><div class="bar"><i></i><i></i><i></i></div><picture><source srcset="/images/mac-next-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/mac-next.webp" width="1920" height="1200" alt="Next page showing one task" loading="lazy"></picture></div>
       </figure>
-
-      <h2 id="goals">Goals</h2>
-      <p>A goal has a name, a cadence and matching words. Checking a task that contains a word completes it for that day.</p>
-      <figure>
-        <div class="mac"><div class="bar"><i></i><i></i><i></i></div><picture><source srcset="/images/mac-goals-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/mac-goals.webp" width="1920" height="1200" alt="Goals page" loading="lazy"></picture></div>
-      </figure>
-      <ul>
-        <li><strong>Example:</strong> Exercise, every 2 days, matches <code>run, swim, yoga</code>. Checking “Run 5k” counts.</li>
-        <li>Single words match whole words. Phrases match anywhere. Case doesn’t matter.</li>
-        <li><strong>Goal Rhythm</strong>, under Today, shows each goal’s days and what’s due. Drag a goal onto a task to add its name, or between tasks to make it a task of its own. <kbd>Alt</kbd>+<kbd>K</kbd> hides it for 6 hours.</li>
-        <li><strong>Stats</strong> charts completions over time.</li>
-        <li>Today and the two days before recalculate; older days are kept as recorded.</li>
-      </ul>
 
       <h2 id="quizzes">Quizzes</h2>
       <p>Questions you answer regularly: text, number or yes/no. Answers become charts.</p>
@@ -171,7 +156,7 @@
       </ul>
 
       <h2 id="links">Links</h2>
-      <p>Right-click a task, day, note, paragraph, template, quiz, goal, project, or idea group and choose <strong>Copy link</strong>. Right-click navigation buttons for page links. Days, lists, and Ideas also offer <strong>Copy review link</strong>.</p>
+      <p>Right-click a task, day, note, paragraph, template, quiz, project, or idea group and choose <strong>Copy link</strong>. Right-click navigation buttons for page links. Days, lists, and Ideas also offer <strong>Copy review link</strong>.</p>
       <p>Right-click <strong>Genuinely Worth Doing</strong>, <strong>Possibly Worth Doing</strong>, or <strong>Idea Afterlife</strong> and choose <strong>Copy review link</strong> to review that group.</p>
       <p>Paste links into tasks or notes, or open them from another app with Balance installed on macOS or Android. Links use IDs, so renaming keeps them working. The destination must exist in your workspace; a link does not share its contents. Hold Shift while right-clicking for the browser’s text-editing menu.</p>
 
@@ -259,7 +244,7 @@ npx wrangler secret put RELAY_SECRET</code></pre>
       <div class="table-scroll"><table>
         <tr><th>Keys</th><th>Does</th></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>Today; again jumps to the next unchecked task</td></tr>
-        <tr><td><kbd>Alt</kbd>+<kbd>X</kbd> <kbd>D</kbd> <kbd>E</kbd> <kbd>N</kbd> <kbd>V</kbd> <kbd>G</kbd> <kbd>P</kbd> <kbd>B</kbd> <kbd>Z</kbd> <kbd>S</kbd></td><td>Next, Days, Lists, Notes, Quizzes, Goals, Projects, Ideas, Situate, Settings</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>X</kbd> <kbd>D</kbd> <kbd>E</kbd> <kbd>N</kbd> <kbd>V</kbd> <kbd>P</kbd> <kbd>B</kbd> <kbd>Z</kbd> <kbd>S</kbd></td><td>Next, Days, Lists, Notes, Quizzes, Projects, Ideas, Situate, Settings</td></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>Q</kbd> / <kbd>W</kbd></td><td>Previous / next day, template or quiz</td></tr>
         <tr><td><kbd>⌘</kbd><kbd>K</kbd> or <kbd>Alt</kbd>+<kbd>C</kbd></td><td>Search everything</td></tr>
         <tr><td><kbd>⌘</kbd><kbd>F</kbd></td><td>Find in view</td></tr>
@@ -272,7 +257,6 @@ npx wrangler secret put RELAY_SECRET</code></pre>
         <tr><td><kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd></td><td>Generate selected day (while Find is closed)</td></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td>Capture an idea</td></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>E</kbd></td><td>In Add idea: edit the idea saved in the last 5 minutes</td></tr>
-        <tr><td><kbd>Alt</kbd>+<kbd>K</kbd></td><td>Hide Goal Rhythm for 6 hours, or show it again</td></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>I</kbd></td><td>IMAX mode: content fills the window</td></tr>
         <tr><td><kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⌘</kbd><kbd>⇧</kbd><kbd>Z</kbd></td><td>Undo / redo</td></tr>
       </table></div>

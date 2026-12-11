@@ -74,7 +74,6 @@ test.describe('desktop', () => {
       ['Lists', 'mac-lists'],
       ['Notes', 'mac-notes'],
       ['Quizzes', 'mac-quizzes'],
-      ['Goals', 'mac-goals'],
       ['Projects', 'mac-projects'],
       ['Ideas', 'mac-ideas'],
       ['Situate', 'mac-situate'],
@@ -98,7 +97,7 @@ test.describe('mobile', () => {
     await shot(page, scheme, 'android-menu')
     for (const [view, name] of [
       ['Notes', 'android-notes'],
-      ['Goals', 'android-goals'],
+      ['Projects', 'android-projects'],
       ['Lists', 'android-lists'],
     ]) {
       await openView(page, view)
