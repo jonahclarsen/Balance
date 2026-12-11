@@ -120,7 +120,8 @@ export function scrollMovedItemsIntoView(kind: ItemRowKind, itemIds: Id[], direc
   else if (bottomDelta > 0) delta = bottomDelta
   if (delta === 0) return
 
-  if (scrollContainer) scrollContainer.scrollBy({ top: delta })
+  const zoom = rows[firstIndex].currentCSSZoom || 1
+  if (scrollContainer) scrollContainer.scrollBy({ top: delta / zoom })
   else window.scrollBy({ top: delta })
 }
 
