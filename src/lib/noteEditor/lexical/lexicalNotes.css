@@ -405,6 +405,17 @@
   line-height: 1.3;
 }
 
+/* Narrow panes (split view, half-screen windows). */
+@media (min-width: 761px) {
+  .notes-workspace.narrow-pane .lexical-note-editor {
+    --note-child-indent: 18px;
+  }
+
+  .notes-workspace.narrow-pane .lexical-note-editor .note-children::before {
+    left: -11px;
+  }
+}
+
 /* Mobile ------------------------------------------------------------------- */
 
 @media (max-width: 760px) {

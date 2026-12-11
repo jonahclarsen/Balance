@@ -6832,7 +6832,55 @@ textarea.note-title {
 }
 
 .note-actions {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* A narrow pane (split view, half-screen window) puts the notes menu button
+   above the title and trims the side padding, like the phone layout. */
+@media (min-width: 761px) {
+  .app-shell .notes-workspace.narrow-pane > .notes-drawer ~ .note-document {
+    padding-inline: 14px;
+  }
+
+  .app-shell .notes-workspace.narrow-pane > .notes-drawer ~ .note-document .note-document-head {
+    padding-top: 52px;
+  }
+
+  .notes-workspace.narrow-pane .note-actions {
+    gap: 6px;
+  }
+
+  .notes-workspace.narrow-pane .note-actions > button {
+    padding: 6px 10px;
+  }
+
+  /* The close button takes the free corner opposite the menu button. */
+  .notes-workspace.narrow-pane .note-actions > .note-pane-close {
+    position: absolute;
+    top: 14px;
+    right: 0;
+  }
+
+  .notes-workspace.narrow-pane .notes-drawer-toggle {
+    background: color-mix(in srgb, var(--paper) 92%, transparent);
+    backdrop-filter: blur(12px);
+  }
+
+  /* Stick below the menu button rather than under it. */
+  .notes-workspace.narrow-pane .note-format-toolbar {
+    top: 50px;
+    gap: 2px;
+  }
+
+  .notes-workspace.narrow-pane .note-format-group {
+    padding-right: 2px;
+  }
+
+  .notes-workspace.narrow-pane .note-format-hint {
+    display: none;
+  }
 }
 
 .note-resurface-toggle {
@@ -7033,7 +7081,8 @@ textarea.note-title {
   background: color-mix(in srgb, var(--paper) 92%, transparent);
   padding: 4px;
   box-shadow: 0 5px 18px rgba(38, 35, 27, 0.08);
-  overflow-x: auto;
+  flex-wrap: wrap;
+  row-gap: 4px;
   backdrop-filter: blur(12px);
   transform: translateZ(0);
 }
@@ -7427,6 +7476,8 @@ textarea.note-title {
   .note-format-toolbar {
     top: calc(var(--mobile-header-height) + 4px);
     width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
 
   .note-format-hint {

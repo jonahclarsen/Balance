@@ -670,6 +670,16 @@
     })
   }
 
+  // Split panes and narrow windows: wrap the header rows and trim side padding
+  // so every control and the full text width stay visible.
+  const NARROW_PANE_WIDTH = 560
+  let narrowPane = false
+  function trackPaneWidth(node: HTMLElement) {
+    const observer = new ResizeObserver(([entry]) => { narrowPane = entry.contentRect.width < NARROW_PANE_WIDTH })
+    observer.observe(node)
+    return { destroy: () => observer.disconnect() }
+  }
+
   onMount(() => {
     const storedPercent = localStorage.getItem(NOTE_SCROLL_SPACE_PERCENT_KEY)
     noteScrollSpacePercent = storedPercent === null
@@ -696,7 +706,7 @@
   on:pagehide={leaveOnPageHide}
 />
 
-<div class="notes-workspace">
+<div class="notes-workspace" class:narrow-pane={narrowPane} use:trackPaneWidth>
     <div
       class="notes-drawer"
       class:open={drawerOpen}

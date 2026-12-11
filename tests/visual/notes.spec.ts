@@ -2522,6 +2522,44 @@ test('dragging a note from the list to a side opens it in a split view', async (
   await expect(titles).toHaveValue('Alpha')
 })
 
+test('narrow split panes keep every note control and the text inside the pane', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'touch has no drag and drop; split view is for wide screens')
+  await page.setViewportSize({ width: 900, height: 800 })
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await openNotesView(page)
+
+  await page.getByRole('button', { name: '+ New note' }).click()
+  await page.getByLabel('Note title').fill('Alpha')
+  await typeNoteText(page.locator('.note-text'), 'First body')
+  await openNoteList(page)
+  await page.locator('.note-new').click()
+  await page.getByLabel('Note title').fill('Beta')
+  await typeNoteText(page.locator('.note-text'), 'Second body')
+  await expect.poll(() => storedNoteCount(page)).toBe(2)
+
+  const split = page.locator('.notes-split')
+  await openNoteList(page)
+  const box = (await split.boundingBox())!
+  await page.locator('.note-card').filter({ hasText: 'Alpha' }).dragTo(split, {
+    targetPosition: { x: box.width * 0.85, y: box.height / 2 },
+  })
+  const panes = page.locator('.notes-split > .notes-workspace')
+  await expect(panes).toHaveCount(2)
+
+  await expect.poll(() => panes.evaluateAll((elements) => elements.flatMap((pane) => {
+    const bounds = pane.getBoundingClientRect()
+    return [...pane.querySelectorAll<HTMLElement>('.note-document-head button, .note-format-toolbar button, .note-text')]
+      .filter((element) => element.getClientRects().length > 0)
+      .filter((element) => {
+        const rect = element.getBoundingClientRect()
+        return rect.left < bounds.left - 1 || rect.right > bounds.right + 1
+      })
+      .map((element) => element.getAttribute('aria-label') ?? element.className)
+  }))).toEqual([])
+})
+
 test('undo and redo in a long note bring back the changed text with the caret in it', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
