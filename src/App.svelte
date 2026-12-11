@@ -28,6 +28,8 @@
   import { installMouseButtonPresses } from './lib/mouseButtonPresses'
   import GoalColorPicker from './lib/GoalColorPicker.svelte'
   import GoalCopyButton from './lib/GoalCopyButton.svelte'
+  import { goalNoteListBlocks } from './lib/goalNoteList'
+  import { noteClipboardHTML, noteClipboardPlainText } from './lib/noteClipboard'
   import RecentPage from './lib/RecentPage.svelte'
   import { createRecentPages } from './lib/recentPages'
   import GoalHistoryPanel from './lib/GoalHistoryPanel.svelte'
@@ -732,6 +734,8 @@ return rows`
   let projectsPanel: ProjectsPanel | null = null
   let ideasPanel: IdeasPanel | null = null
   let goalStatsOpen = false
+  let goalsCopyState: 'idle' | 'copied' | 'failed' = 'idle'
+  let goalsCopyResetTimer: ReturnType<typeof setTimeout> | undefined
   let highlightedGoalCardId: Id | null = null
   let lockedGoalOrder: Id[] | null = null
 
@@ -5125,6 +5129,37 @@ return rows`
     }
   }
 
+  // Copies every goal, active then archived, as a bulleted note list. Rich HTML
+  // makes real bullets when pasted into a note; plain text keeps "- " markers.
+  async function copyGoalsAsNote() {
+    const ordered = [
+      ...displayedGoals.filter((goal) => isGoalActiveOnDate(goal, currentDay)),
+      ...displayedGoals.filter((goal) => !isGoalActiveOnDate(goal, currentDay)),
+    ]
+    const blocks = goalNoteListBlocks(ordered, goalCompletions, currentDay)
+    const plainText = noteClipboardPlainText(blocks)
+    const html = noteClipboardHTML(blocks)
+    try {
+      if (isTauri()) {
+        await invoke('write_note_clipboard', { plainText, html: `<meta charset='utf-8'>${html}` })
+          .catch(() => writeRichClipboard(plainText, html))
+      } else await writeRichClipboard(plainText, html)
+      goalsCopyState = 'copied'
+    } catch {
+      goalsCopyState = 'failed'
+    }
+    clearTimeout(goalsCopyResetTimer)
+    goalsCopyResetTimer = setTimeout(() => { goalsCopyState = 'idle' }, 1500)
+  }
+
+  async function writeRichClipboard(plainText: string, html: string) {
+    if (typeof ClipboardItem === 'undefined') return navigator.clipboard.writeText(plainText)
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/plain': new Blob([plainText], { type: 'text/plain' }),
+      'text/html': new Blob([html], { type: 'text/html' }),
+    })]).catch(() => navigator.clipboard.writeText(plainText))
+  }
+
   function goalDueLabel(days: number) {
     if (days < 0) return `Overdue by ${-days} day${days === -1 ? '' : 's'}`
     if (days === 0) return 'Due today'
@@ -8654,6 +8689,15 @@ return rows`
             on:click={() => (goalStatsOpen = true)}
           >
             <span>Stats</span><kbd class="nav-shortcut" aria-hidden="true">{primaryShortcutLabel('S')}</kbd>
+          </button>
+          <button
+            class="page-action"
+            type="button"
+            title="Copy goals as a note list"
+            disabled={goals.length === 0}
+            on:click={() => { void copyGoalsAsNote() }}
+          >
+            {goalsCopyState === 'copied' ? 'Copied' : goalsCopyState === 'failed' ? 'Copy failed' : 'Copy'}
           </button>
           <input
             class="goal-search-input"

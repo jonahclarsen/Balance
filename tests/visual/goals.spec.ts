@@ -2711,3 +2711,25 @@ test('goal stats survive navigation and their copied link opens the modal from a
   await page.getByRole('link', { name: 'Review stats', exact: true }).click()
   await expect(dialog).toBeVisible()
 })
+
+test('goals page copies every goal as a bulleted note list', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'desktop keyboard paste')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: playwrightOrigin })
+  await createGoal(page, 'Exercise', 3, 'lift, swim')
+  await page.locator('.goal-search-input').fill('nothing matches')
+
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  const text = await page.evaluate(() => navigator.clipboard.readText())
+  expect(text.split('\n')).toHaveLength(2)
+  expect(text).toContain('- Exercise: every 3 days · due in 2 days · never done · since ')
+  expect(text).toContain('matches lift, swim')
+
+  await openView(page, 'Notes')
+  await page.getByRole('button', { name: '+ New note' }).click()
+  await page.locator('[data-note-text-input]').first().click()
+  await page.keyboard.press('ControlOrMeta+V')
+  await expect.poll(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!)))
+    .notes.at(-1).items.map((item: { kind: string; html: string }) => [item.kind, item.html.startsWith('<b>') || item.html.startsWith('<strong>')]))
+    .toEqual([['bullet', true], ['bullet', true]])
+})
