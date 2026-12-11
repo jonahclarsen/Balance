@@ -10,7 +10,7 @@ import { writeFile } from 'node:fs/promises'
 const packageName = 'app.balance.local.debug'
 const devToolsPort = 9225
 const recordingPath = '/sdcard/sidebar-tap.mp4'
-const destinations = ['notes', 'goals', 'settings', 'today']
+const destinations = ['notes', 'metrics', 'settings', 'today']
 
 function log(message) {
   console.log(`[sidebar-tap] ${message}`)

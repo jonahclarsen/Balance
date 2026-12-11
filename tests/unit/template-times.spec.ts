@@ -44,7 +44,7 @@ test('clock-time notifications use Vancouver time and roll early-morning times t
   const template = createDailyTemplate('Synthetic')
   template.items = [createTemplateItem('Stretch {10am}, bed {sunset+4h <10pm}, lights [1am]')]
   const records: TaskNotification[] = []
-  generatePlanFromTemplate(template, '2026-06-21', '', [], [], {}, [], [], records)
+  generatePlanFromTemplate(template, '2026-06-21', '', {}, [], [], records)
   expect(records.map(record => record.at)).toEqual([
     Date.parse('2026-06-21T17:00:00Z'),
     Date.parse('2026-06-22T05:00:00Z'),
@@ -53,7 +53,7 @@ test('clock-time notifications use Vancouver time and roll early-morning times t
   const winter = createDailyTemplate('Synthetic')
   winter.items = [createTemplateItem('{10am}')]
   const winterRecords: TaskNotification[] = []
-  generatePlanFromTemplate(winter, '2026-12-01', '', [], [], {}, [], [], winterRecords)
+  generatePlanFromTemplate(winter, '2026-12-01', '', {}, [], [], winterRecords)
   expect(winterRecords).toHaveLength(1)
   // Future UTC offsets can differ between timezone-data releases. The
   // notification must still land at 10 a.m. on the requested Vancouver date.
@@ -139,7 +139,7 @@ test('notification snapshots retain generated text and absolute rollover dates, 
   const template = createDailyTemplate('Synthetic')
   template.items = [createTemplateItem('{sunset+6h} then [sunset+6h] and {sunset-20h}')]
   const records: TaskNotification[] = []
-  const plan = generatePlanFromTemplate(template, date, '', [], [], {}, [], [], records)
+  const plan = generatePlanFromTemplate(template, date, '', {}, [], [], records)
   expect(records.map(record => record.at)).toEqual([Date.parse('2026-10-02T07:51:00Z'), Date.parse('2026-10-01T05:51:00Z')])
   expect(records.every(record => record.sourceId === plan.id && record.itemId === plan.items[0].id && record.text === plan.items[0].text)).toBe(true)
   const before = { ...createInitialState(), plans: [plan], taskNotifications: records }
@@ -160,7 +160,7 @@ test('linked-list expansion remaps sunset notification snapshots to the generate
   const template = createDailyTemplate('Synthetic')
   template.items = [createTemplateItem('Synthetic walks'), createTemplateItem('Synthetic walks')]
   const records: TaskNotification[] = []
-  const plan = generatePlanFromTemplate(template, date, '', [], [], {}, [list], template.items.map(item => ({ id: item.options[0].id, listTemplateIds: [list.id] })), records)
+  const plan = generatePlanFromTemplate(template, date, '', {}, [list], template.items.map(item => ({ id: item.options[0].id, listTemplateIds: [list.id] })), records)
   expect(plan.items.map(item => item.text)).toEqual(['Walk 6:56 PM', 'Walk 6:56 PM'])
   expect(records).toHaveLength(2)
   for (const [index, record] of records.entries()) {

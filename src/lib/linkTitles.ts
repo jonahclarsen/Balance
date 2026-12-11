@@ -2,15 +2,15 @@ import { getProjectSortLayouts } from './legacyProjectSort'
 import { IDEA_REVIEW_LABELS, ideasLinkFromURL } from './ideaLinks'
 import { IDEA_GROUPS } from './ideas'
 import { parseNavigationURL, type LinkableView } from './navigationLinks'
-import { escapeHTML, isGoalStatsURL, noteIdFromURL, projectIdFromURL, templateReviewFromURL, templateReviewLabel } from './planner'
+import { escapeHTML, noteIdFromURL, projectIdFromURL, templateReviewFromURL, templateReviewLabel } from './planner'
 import type { AppState, Id } from './types'
 
-type LinkTitleState = Pick<AppState, 'notes' | 'projects' | 'templates' | 'listTemplates' | 'lists' | 'plans' | 'metrics' | 'goals' | 'ideaBuckets'> & Partial<Pick<AppState, 'projectSortLayouts' | 'projectSorts'>>
+type LinkTitleState = Pick<AppState, 'notes' | 'projects' | 'templates' | 'listTemplates' | 'lists' | 'plans' | 'metrics' | 'ideaBuckets'> & Partial<Pick<AppState, 'projectSortLayouts' | 'projectSorts'>>
 type Tree = { id: Id; children: Tree[] }
 
 const VIEW_TITLES: Record<LinkableView, string> = {
   situate: 'Situate', next: 'Next', today: 'Today', templates: 'Days', listTemplates: 'Lists', lists: 'List History',
-  notes: 'Notes', projects: 'Projects', projectSort: 'Project sort', projectHistory: 'Project History', ideas: 'Ideas', metrics: 'Quizzes', goals: 'Goals', settings: 'Settings',
+  notes: 'Notes', projects: 'Projects', projectSort: 'Project sort', projectHistory: 'Project History', ideas: 'Ideas', metrics: 'Quizzes', settings: 'Settings',
 }
 
 function findItem<T extends Tree>(items: T[], id: Id): T | null {
@@ -39,7 +39,6 @@ export function balanceLinkTitle(value: string, state: LinkTitleState): string |
   const projectId = projectIdFromURL(url)
   if (projectId === '') return 'Projects'
   if (projectId !== null) return shorten(state.projects.find((project) => project.id === projectId)?.name) || null
-  if (isGoalStatsURL(url)) return 'Goal stats'
   const ideas = ideasLinkFromURL(url)
   if (ideas) return ideas === 'page' ? 'Ideas' : IDEA_REVIEW_LABELS[ideas]
   const review = templateReviewFromURL(url)
@@ -83,7 +82,6 @@ export function balanceLinkTitle(value: string, state: LinkTitleState): string |
     if (!metric) return null
     return target.itemId ? shorten(metric.questions.find((question) => question.id === target.itemId)?.prompt) || null : shorten(metric.name) || null
   }
-  if (target.kind === 'goal') return shorten(state.goals.find((goal) => goal.id === target.id)?.name) || null
   return IDEA_GROUPS.find((group) => group.kind === target.id)?.label ?? null
 }
 

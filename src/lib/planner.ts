@@ -8,8 +8,6 @@ import type {
   AppState,
   DailyPlan,
   DailyTemplate,
-  Goal,
-  GoalCompletion,
   Id,
   ListInstance,
   ListTemplate,
@@ -30,7 +28,6 @@ import type {
   TemplateQuizAnswers,
   TaskNotification,
 } from './types'
-import { createGoal, goalDaysUntilLapse, isGoalActiveOnDate } from './goals'
 import { createDefaultReplicatedPreferences } from './preferences'
 import { expandTemplateTimes, templateTimeNotificationTimes } from './templateTimes'
 
@@ -93,6 +90,12 @@ export function todayISO(now = new Date()): string {
   return calendarDateISO(day)
 }
 
+export function shiftISODate(date: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) return todayISO()
+  return calendarDateISO(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days))
+}
+
 export function calendarDateISO(day = new Date()): string {
   const year = day.getFullYear()
   const month = String(day.getMonth() + 1).padStart(2, '0')
@@ -133,22 +136,6 @@ export function createDefaultTemplate(): DailyTemplate {
         children: [createTemplateItem('Pick the first useful task'), createTemplateItem('Write down next action')],
       },
     ],
-  }
-}
-
-// The starter goal sends you back through the default day every ten days so the
-// template stays something you actively chose, not something you inherited. It
-// shows up in Goal Rhythm and on the Goals page; a template "N goals" row also
-// presents it in generated days.
-export const DEFAULT_TEMPLATE_REVIEW_GOAL_CADENCE_DAYS = 10
-
-export function createDefaultTemplateReviewGoal(template: DailyTemplate): Goal {
-  const name = `Recommit to ${template.name}`
-  return {
-    ...createGoal(name, DEFAULT_TEMPLATE_REVIEW_GOAL_CADENCE_DAYS, [name], 200, 50, todayISO(), createId('goal')),
-    // Set directly: this markup is a trusted constant, and the DOM-backed
-    // sanitizer is unavailable when the initial state is built outside a browser.
-    nameHtml: `Recommit to <a href="${templateReviewURL('day', template.id)}">${escapeHTML(template.name)}</a>`,
   }
 }
 
@@ -196,8 +183,6 @@ export function createInitialState(): AppState {
     audio: [],
     notes: [],
     images: [],
-    goals: [createDefaultTemplateReviewGoal(template)],
-    goalCompletions: [],
     operations: [],
   }
 }
@@ -438,23 +423,19 @@ export function generatePlanFromTemplate(
   template: DailyTemplate,
   date: string,
   dailyReminder = DEFAULT_DAILY_REMINDER,
-  goals: Goal[] = [],
-  goalCompletions: GoalCompletion[] = [],
   quizAnswers: TemplateQuizAnswers = {},
   listTemplates: ListTemplate[] = [],
   listExpansions: TemplateListExpansion[] = [],
   notifications: TaskNotification[] = [],
 ): DailyPlan {
   const id = createId('plan')
-  const generatedGoalIds = new Set<Id>()
-  const items = generatePlanItems(template.items, date, goals, goalCompletions, generatedGoalIds, quizAnswers, listTemplates, listExpansions, id, notifications)
+  const items = generatePlanItems(template.items, date, quizAnswers, listTemplates, listExpansions, id, notifications)
   return {
     id,
     date,
     title: formatPlanTitle(date),
     dailyReminder,
     generatedFromTemplateId: template.id,
-    generatedGoalIds: [...generatedGoalIds],
     createdAt: nowISO(),
     items,
   }
@@ -564,14 +545,9 @@ export function listTemplateQuizSteps(
   return steps
 }
 
-const N_GOALS_PATTERN = /^(\d+)\s+goals$/i
-
 function generatePlanItems(
   items: TemplateItem[],
   date: string,
-  goals: Goal[],
-  goalCompletions: GoalCompletion[],
-  generatedGoalIds: Set<Id>,
   quizAnswers: TemplateQuizAnswers,
   listTemplates: ListTemplate[],
   listExpansions: TemplateListExpansion[],
@@ -613,22 +589,7 @@ function generatePlanItems(
         return copied
       })
       // Template children follow the expanded block once, rather than being duplicated.
-      return [...expanded, ...generatePlanItems(item.children, date, goals, goalCompletions, generatedGoalIds, quizAnswers, listTemplates, listExpansions, planId, notifications)]
-    }
-
-    const nGoalsMatch = N_GOALS_PATTERN.exec(text)
-    if (nGoalsMatch) {
-      return selectGoalsForExpansion(goals, goalCompletions, date, Number(nGoalsMatch[1])).map((goal) => {
-        generatedGoalIds.add(goal.id)
-        return {
-          ...createPlanItem(goal.name),
-          html: goal.nameHtml || escapeHTML(goal.name),
-          generatedGoalId: goal.id,
-          startMinutes: item.startMinutes,
-          endMinutes: item.endMinutes,
-          timeHidden: item.timeHidden,
-        }
-      })
+      return [...expanded, ...generatePlanItems(item.children, date, quizAnswers, listTemplates, listExpansions, planId, notifications)]
     }
 
     const expanded = expandTemplateTimes(option.text, option.html || escapeHTML(option.text), date)
@@ -641,72 +602,10 @@ function generatePlanItems(
         startMinutes: item.startMinutes,
         endMinutes: item.endMinutes,
         timeHidden: item.timeHidden,
-        children: generatePlanItems(item.children, date, goals, goalCompletions, generatedGoalIds, quizAnswers, listTemplates, listExpansions, planId, notifications),
+        children: generatePlanItems(item.children, date, quizAnswers, listTemplates, listExpansions, planId, notifications),
       },
     ]
   })
-}
-
-/**
- * Selects up to `n` goals to expand an "n goals" template item into, ordered by
- * urgency (fewest days until lapse first). Whole urgency tiers are added greedily;
- * the tier that would overflow `n` is sampled at random to reach exactly `n`.
- */
-function selectGoalsForExpansion(
-  goals: Goal[],
-  goalCompletions: GoalCompletion[],
-  date: string,
-  n: number,
-): Goal[] {
-  if (n <= 0) return []
-
-  const eligible = goals.flatMap((goal) => {
-    if (goal.cadenceDays === 1) return []
-    if (!isGoalActiveOnDate(goal, date)) return []
-    if (goal.matchTerms.length === 0) return []
-
-    const daysUntilLapse = goalDaysUntilLapse(goal, goalCompletions, date)
-    if (daysUntilLapse === null) return []
-
-    return [{ goal, daysUntilLapse }]
-  })
-
-  const tiers = new Map<number, Goal[]>()
-  for (const entry of eligible) {
-    const tier = tiers.get(entry.daysUntilLapse) ?? []
-    tier.push(entry.goal)
-    tiers.set(entry.daysUntilLapse, tier)
-  }
-
-  const sortedTiers = [...tiers.entries()].sort(([left], [right]) => left - right)
-  const selected: Goal[] = []
-
-  for (const [, tierGoals] of sortedTiers) {
-    if (selected.length >= n) break
-
-    if (selected.length + tierGoals.length <= n) {
-      selected.push(...tierGoals)
-      continue
-    }
-
-    const needed = n - selected.length
-    selected.push(...sampleRandom(tierGoals, needed))
-    break
-  }
-
-  return selected
-}
-
-function sampleRandom<T>(values: T[], count: number): T[] {
-  const pool = [...values]
-  const picked: T[] = []
-
-  for (let index = 0; index < count && pool.length > 0; index += 1) {
-    const choice = Math.floor(Math.random() * pool.length)
-    picked.push(pool.splice(choice, 1)[0])
-  }
-
-  return picked
 }
 
 function pickOption(options: TemplateOption[]): TemplateOption | null {
@@ -1119,9 +1018,8 @@ export function isPlanItemTextEmpty(item: PlanItem): boolean {
 }
 
 function clonePlanItemForPaste(item: PlanItem): PlanItem {
-  const { generatedGoalId: _generatedGoalId, ...copy } = item
   return {
-    ...copy,
+    ...item,
     id: createId('plan_item'),
     children: item.children.map(clonePlanItemForPaste),
   }
@@ -1985,12 +1883,6 @@ export function isURL(value: string): boolean {
   return OPAQUE_LINK_SCHEMES.has(scheme)
 }
 
-export const GOAL_STATS_URL = 'balance://goals/stats'
-
-export function isGoalStatsURL(value: string): boolean {
-  return value.trim() === GOAL_STATS_URL
-}
-
 // A template review walks every row of a day or list template, forcing a quick
 // discard or a deliberate (cooldown-gated) keep for each one.
 export type TemplateReviewKind = 'day' | 'list'
@@ -2758,14 +2650,12 @@ export function createMetricEntry(metricId: Id, date: string): MetricEntry {
 // ---------------------------------------------------------------------------
 // Internal links — a plan/list item whose text contains a list template name
 // or a metric name (case-insensitive substring) becomes a clickable opener.
-// Matching mirrors the cheap lowercase-substring scan goal completion uses: we
-// only ever walk the handful of list templates / metrics, never the full text
-// repeatedly, so this stays fast even on long item text.
+// Matching is a cheap lowercase-substring scan: we only ever walk the handful
+// of list templates / metrics, never the full text repeatedly, so this stays fast even on long item text.
 // ---------------------------------------------------------------------------
 
 export type ItemLink =
   | { kind: 'navigation'; url: string; label: string }
-  | { kind: 'goalStats'; label: string }
   | { kind: 'list'; listTemplateId: Id; label: string }
   | { kind: 'metric'; metricId: Id; label: string }
   | { kind: 'note'; noteId: Id; label: string }
@@ -2779,7 +2669,6 @@ export function itemLinkFromURL(value: string, notes: import('./types').Note[] =
   if (noteId) return { kind: 'note', noteId, label: notes.find(note => note.id === noteId)?.title.trim() || 'Note' }
   const projectId = projectIdFromURL(url)
   if (projectId !== null) return { kind: 'projects', projectId, label: 'Project vibes' }
-  if (isGoalStatsURL(url)) return { kind: 'goalStats', label: 'Goal stats' }
   const ideas = ideasLinkFromURL(url)
   if (ideas) return { kind: 'ideas', review: ideas === 'page' ? null : ideas, label: ideas === 'page' ? 'Ideas' : IDEA_REVIEW_LABELS[ideas] }
   const review = templateReviewFromURL(url)
@@ -2888,7 +2777,6 @@ export function detectedTemplateLists(text: string, listTemplates: ListTemplate[
 
 export function internalLinkId(link: ItemLink): string {
   if (link.kind === 'navigation') return link.url
-  if (link.kind === 'goalStats') return 'stats'
   if (link.kind === 'ideas') return link.review ? `review/${link.review}` : 'page'
   if (link.kind === 'templateReview') return `${link.templateKind}:${link.templateId}`
   if (link.kind === 'projects') return link.projectId || 'all'
@@ -2959,7 +2847,6 @@ export function itemLinkFromAnchor(anchor: HTMLElement): ItemLink | null {
   if (kind === 'navigation' && id) return itemLinkFromURL(id)
   const direct = itemLinkFromURL(anchor.getAttribute('href') ?? '')
   if (direct) return { ...direct, label: label || direct.label }
-  if (kind === 'goalStats') return { kind: 'goalStats', label }
   if (kind === 'projects') return { kind, projectId: id === 'all' ? '' : id ?? '', label }
   if (kind === 'ideas' && id) {
     const link = itemLinkFromURL(id === 'page' ? 'balance://ideas' : `balance://ideas/${id}`)

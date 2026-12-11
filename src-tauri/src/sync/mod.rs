@@ -1506,7 +1506,7 @@ pub(crate) fn notification_selftest_fixture(scratch_dir: &Path, at: i64) -> Resu
         ] {
             crate::replace_app_state(connection, &json!({"schemaVersion":1, "deviceId":device,
                 "localSequence":0, "historyRevision":0, "activePlanDate":"2026-10-01",
-                "plans":[], "templates":[], "goals":[], "goalCompletions":[], "operations":[],
+                "plans":[], "templates":[], "operations":[],
                 "lists":[], "listTemplates":[], "notes":[], "metrics":[], "metricEntries":[], "taskNotifications":[]
             })).map_err(Error::Codec)?;
         }
@@ -1632,7 +1632,7 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
             })
             .collect::<Vec<_>>();
         let target_plan_id = "fixture-plan-0";
-        let app_state = |device_id: &str, goals: JsonValue, plans: JsonValue| {
+        let app_state = |device_id: &str, notes: JsonValue, plans: JsonValue| {
             json!({
                 "schemaVersion": 1,
                 "deviceId": device_id,
@@ -1641,13 +1641,11 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
                 "activePlanDate": "2026-07-14",
                 "templates": [],
                 "plans": plans,
-                "goals": goals,
-                "goalCompletions": [],
                 "listTemplates": [],
                 "lists": [],
                 "metrics": [],
                 "metricEntries": [],
-                "notes": [],
+                "notes": notes,
                 "operations": [],
             })
         };
@@ -1663,7 +1661,7 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
             &mut primary,
             &app_state(
                 "selftest-primary",
-                json!([{ "id": "ci-sync-goal", "name": "Android E2E sync reached the joiner" }]),
+                json!([{ "id": "ci-sync-note", "title": "Android E2E sync reached the joiner" }]),
                 JsonValue::Array(plans),
             ),
         )
@@ -1672,7 +1670,7 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
             &mut joiner,
             &app_state(
                 "selftest-joiner",
-                json!([{ "id": "joiner-only", "name": "Must be replaced" }]),
+                json!([{ "id": "joiner-only", "title": "Must be replaced" }]),
                 json!([]),
             ),
         )
@@ -1695,7 +1693,7 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
         let cleared = crate::read_app_state_from_database(&joiner)
             .map_err(Error::Codec)?
             .ok_or_else(|| Error::Codec("joiner state missing after pairing".into()))?;
-        if cleared["goals"] != json!([]) {
+        if cleared["notes"] != json!([]) {
             return Err(Error::Codec(
                 "joiner was not cleared before bootstrap".into(),
             ));
@@ -1737,8 +1735,8 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
         let joined_state = crate::read_app_state_from_database(&joiner)
             .map_err(Error::Codec)?
             .ok_or_else(|| Error::Codec("joiner state missing after sync".into()))?;
-        if joined_state["goals"]
-            != json!([{ "id": "ci-sync-goal", "name": "Android E2E sync reached the joiner" }])
+        if joined_state["notes"]
+            != json!([{ "id": "ci-sync-note", "title": "Android E2E sync reached the joiner" }])
         {
             return Err(Error::Codec(
                 "paired joiner did not receive the primary's user data".into(),

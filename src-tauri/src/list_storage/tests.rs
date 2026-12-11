@@ -61,7 +61,7 @@ fn daily(template: &Value, day: usize) -> Value {
 fn state() -> Value {
     json!({"schemaVersion":1,"deviceId":"synthetic-device","localSequence":0,"historyRevision":0,
         "activePlanDate":"2020-01-01","templates":[],"plans":[],"preferences":crate::default_replicated_preferences(),
-        "listTemplates":[],"lists":[],"goals":[],"goalCompletions":[],"operations":[]})
+        "listTemplates":[],"lists":[],"operations":[]})
 }
 
 fn now(day: i64) -> i64 {

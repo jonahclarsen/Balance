@@ -1,7 +1,7 @@
 import type { AppState } from './types'
 
 export type HistoryDestination = {
-  view: 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'projects' | 'ideas' | 'metrics' | 'goals'
+  view: 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'projects' | 'ideas' | 'metrics'
   entityId: string
   itemId?: string
   date?: string
@@ -67,7 +67,7 @@ function changedItem(before: Item[], after: Item[]) {
 export function historyDestination(before: AppState, after: AppState): HistoryDestination | null {
   const collections = [
     ['plans', 'today'], ['templates', 'templates'], ['listTemplates', 'listTemplates'],
-    ['projects', 'projects'], ['lists', 'lists'], ['notes', 'notes'], ['metrics', 'metrics'], ['goals', 'goals'],
+    ['projects', 'projects'], ['lists', 'lists'], ['notes', 'notes'], ['metrics', 'metrics'],
     ['ideaBuckets', 'ideas'],
   ] as const
   for (const [collection, view] of collections) {
@@ -80,7 +80,7 @@ export function historyDestination(before: AppState, after: AppState): HistoryDe
     for (const id of new Set([...next.keys(), ...previous.keys()])) {
       const a = previous.get(id)
       const b = next.get(id)
-      if (a && b && id !== movedId && sameFields(a, b, ['updatedAt', 'presentationTrackingStartedAt'])) continue
+      if (a && b && id !== movedId && sameFields(a, b, ['updatedAt'])) continue
       const entity = (b ?? a)! as {
         id: string; items?: Item[]; questions?: Item[]; date?: string
         listTemplateId?: string; title?: string; name?: string
@@ -90,7 +90,7 @@ export function historyDestination(before: AppState, after: AppState): HistoryDe
       const change = changedItem(old?.items ?? old?.questions ?? [], current?.items ?? current?.questions ?? [])
       const name = entity.title || entity.name
       const subject = change?.completion ? 'completion' : change ? 'item change' : 'change'
-      const context = entity.date ? null : name ?? ({ today: 'Today', templates: 'Days', listTemplates: 'Lists', lists: 'List History', notes: 'Notes', projects: 'Projects', ideas: 'Ideas', metrics: 'Quizzes', goals: 'Goals' }[view])
+      const context = entity.date ? null : name ?? ({ today: 'Today', templates: 'Days', listTemplates: 'Lists', lists: 'List History', notes: 'Notes', projects: 'Projects', ideas: 'Ideas', metrics: 'Quizzes' }[view])
       const destination: HistoryDestination = {
         view, entityId: id, itemId: change?.itemId, date: entity.date,
         listTemplateId: entity.listTemplateId,

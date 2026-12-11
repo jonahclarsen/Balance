@@ -69,7 +69,6 @@ import { pastedBalanceLinkHTML } from '../../linkTitles'
 import { plannerStore } from '../../store'
 import {
   escapeHTML,
-  isGoalStatsURL,
   itemLinkFromURL,
   templateReviewFromURL,
   templateReviewLabel,
@@ -2004,7 +2003,6 @@ class LexicalNoteEditorView implements NoteEditorView {
     }
     const projectId = projectIdFromURL(href)
     if (projectId !== null) return { kind: 'projects', projectId, label: 'Project vibes' }
-    if (isGoalStatsURL(href)) return { kind: 'goalStats', label: 'Goal stats' }
     const review = templateReviewFromURL(href)
     if (review) return { kind: 'templateReview', templateKind: review.kind, templateId: review.templateId, label: templateReviewLabel(review.kind) }
     return itemLinkFromURL(href, this.context.notes)

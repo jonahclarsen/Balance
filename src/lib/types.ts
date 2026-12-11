@@ -51,10 +51,6 @@ export type PlanItem = {
   text: string
   html: string
   done: boolean
-  // Set when an "n goals" day-template row expands into this item. Keeping the
-  // source on the item lets checking it complete the intended goal even when
-  // the goal name does not contain one of its matching terms.
-  generatedGoalId?: Id
   // List instances only: when the row was checked off, in seconds after the
   // list's createdAt. Kept when the row is reopened to reread it, so it can be
   // present on an unchecked row. Kept compact because every checked list row
@@ -234,9 +230,6 @@ export type DailyPlan = {
   title: string
   dailyReminder: string
   generatedFromTemplateId: Id | null
-  // Goal IDs presented by an "n goals" expansion. This plan-level snapshot
-  // survives item edits/deletion and is used to count skipped presentation days.
-  generatedGoalIds?: Id[]
   createdAt: string
   items: PlanItem[]
 }
@@ -247,46 +240,6 @@ export type DailyTemplate = {
   items: TemplateItem[]
   createdAt: string
   updatedAt: string
-}
-
-export type GoalActivityPeriod = {
-  startDate: string
-  endDate: string | null
-}
-
-export type GoalCadencePeriod = {
-  startDate: string
-  cadenceDays: number
-}
-
-export type Goal = {
-  id: Id
-  name: string
-  nameHtml: string
-  cadenceDays: number
-  matchTerms: string[]
-  matchTermsHtml: string
-  hue: number
-  // 0–100 lightness control; 50 is the neutral baseline (no shift from the
-  // designed colors). Renders as a ±25pp shift applied to every goal color.
-  lightness: number
-  activityPeriods: GoalActivityPeriod[]
-  // Optional so states written before cadence history remain valid. Normalized
-  // and newly created goals always populate it.
-  cadenceHistory?: GoalCadencePeriod[]
-  // Missing on pre-feature goals. The first template generation gives legacy
-  // overdue goals one review, then future reviews use tracked presentations.
-  presentationTrackingStartedAt?: string
-  createdAt: string
-  updatedAt: string
-}
-
-export type GoalCompletion = {
-  goalId: Id
-  date: string
-  itemIds: Id[]
-  matchedTerms: string[]
-  computedAt: string
 }
 
 export type Operation = {
@@ -480,7 +433,5 @@ export type AppState = {
   audio: AudioAsset[]
   notes: Note[]
   noteResurfacing: NoteResurfacing[]
-  goals: Goal[]
-  goalCompletions: GoalCompletion[]
   operations: Operation[]
 }

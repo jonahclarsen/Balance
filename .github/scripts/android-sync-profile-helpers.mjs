@@ -185,8 +185,6 @@ export function syntheticState() {
     activePlanDate: '2026-01-01',
     templates: [],
     plans,
-    goals: [],
-    goalCompletions: [],
     listTemplates: [],
     lists: [],
     metrics: [],

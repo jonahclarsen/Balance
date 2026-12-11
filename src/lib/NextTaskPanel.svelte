@@ -1,19 +1,16 @@
 <script lang="ts">
   import { openExternalURL } from './externalLinks'
-  import { goalLightnessShift, goalsMatchingItemText } from './goals'
   import { formatMinutes, hasActiveTimeRange, isURL, itemLinkFromAnchor, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
   import type { NextTask } from './nextTask'
-  import type { DailyPlan, Goal, Id, ListTemplate, Metric, Note } from './types'
+  import type { DailyPlan, Id, ListTemplate, Metric, Note } from './types'
 
   export let plan: DailyPlan | undefined
   export let next: NextTask | null
-  export let goals: Goal[]
   export let listTemplates: ListTemplate[]
   export let metrics: Metric[]
   export let notes: Note[]
   export let onComplete: (planId: Id, itemId: Id) => void
   export let onOpenLink: (link: ItemLink, itemId: Id) => void
-  export let onGoalClick: (goalId: Id) => void
   export let onOpenToday: () => void
 
   // The task to do now is selected, as on Today; its unfinished parents sit
@@ -74,23 +71,6 @@
             <div class="next-task-text" on:click={(event) => handleLinkClick(event, row.id)}>{@html displayHTML(row)}</div>
             {#if hasActiveTimeRange(row)}
               <span class="next-task-time">{formatMinutes(row.startMinutes)}–{formatMinutes(row.endMinutes)}</span>
-            {/if}
-            {#if plan}
-              {@const rowGoals = goalsMatchingItemText(row, goals, plan.date)}
-              {#if rowGoals.length > 0}
-                <div class="plan-goal-badges next-task-goals" aria-label="Goals matched by this item">
-                  {#each rowGoals as goal (goal.id)}
-                    <button
-                      type="button"
-                      class="plan-goal-badge"
-                      style={`--goal-hue: ${goal.hue}; --goal-lightness-shift: ${goalLightnessShift(goal.lightness)}%`}
-                      title={`Will complete goal: ${goal.name} — show in Goals`}
-                      aria-label={`${goal.name} — show in Goals`}
-                      on:click={() => onGoalClick(goal.id)}
-                    >{goal.name}</button>
-                  {/each}
-                </div>
-              {/if}
             {/if}
           </li>
         {/each}
@@ -161,15 +141,6 @@
     line-height: 1.5;
   }
 
-  .next-task-goals {
-    flex: none;
-    margin: 2px 0 0;
-  }
-
-  .next-task-row.selected .next-task-goals {
-    margin-top: 8px;
-  }
-
   .next-task-row.selected {
     padding-block: 12px;
     background: color-mix(in srgb, var(--drop-inside) 72%, transparent);
@@ -232,9 +203,7 @@
     }
 
     .next-task-time,
-    .next-task-row.selected .next-task-time,
-    .next-task-goals,
-    .next-task-row.selected .next-task-goals {
+    .next-task-row.selected .next-task-time {
       margin: 0 0 0 34px;
     }
 

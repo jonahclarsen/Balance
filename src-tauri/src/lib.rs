@@ -177,6 +177,9 @@ const SYNC_LOG_DIRTY_SINCE_MS: &str = "sync_log_dirty_since_ms";
 const REPLICATED_PREFERENCES: &str = "replicated_preferences";
 const DEVICE_APPEARANCE: &str = "device_appearance";
 const DAY_THEME_PREFERENCE_PREFIX: &str = "dayTheme/";
+// `goals` and `goalCompletions` belong to the retired Goals feature. The app no
+// longer reads or writes them, but their rows stay stored and synced so the
+// feature can be restored from an older commit without data loss.
 const ENTITY_COLLECTIONS: [&str; 25] = [
     "images",
     "uneditedPlanItems",
@@ -769,8 +772,6 @@ fn android_startup_profile_state() -> Value {
         "activePlanDate": "2026-01-01",
         "templates": templates,
         "plans": plans,
-        "goals": [],
-        "goalCompletions": [],
         "listTemplates": [],
         "lists": [],
         "metrics": [],
@@ -3250,9 +3251,6 @@ fn read_app_state_from_database_with_progress(
     let active_plan_date = metadata_value(connection, "active_plan_date")?.unwrap_or_default();
     let preferences = read_replicated_preferences(connection)?;
 
-    progress(35, "Loading goals");
-    let goal_data = read_goal_data(connection)?;
-
     progress(45, "Loading lists, metrics, and notes");
     let lists_metrics_data = read_lists_metrics_data(connection)?;
 
@@ -3296,8 +3294,6 @@ fn read_app_state_from_database_with_progress(
         "ideaBuckets": read_entity_collection(connection, "ideaBuckets")?,
         "voiceClips": read_entity_collection(connection, "voiceClips")?,
         "audio": read_entity_collection(connection, "audio")?,
-        "goals": goal_data["goals"].clone(),
-        "goalCompletions": goal_data["goalCompletions"].clone(),
         "operations": [],
     })))
 }
@@ -3915,13 +3911,6 @@ fn replace_state_entities_from_state(connection: &Connection, state: &Value) -> 
     Ok(())
 }
 
-fn read_goal_data(connection: &Connection) -> Result<Value, String> {
-    Ok(json!({
-        "goals": read_entity_collection(connection, "goals")?,
-        "goalCompletions": read_entity_collection(connection, "goalCompletions")?,
-    }))
-}
-
 fn read_lists_metrics_data(connection: &Connection) -> Result<Value, String> {
     let mut result = serde_json::Map::new();
     for key in LISTS_METRICS_KEYS {
@@ -3932,7 +3921,7 @@ fn read_lists_metrics_data(connection: &Connection) -> Result<Value, String> {
 
 fn is_lists_metrics_operation(operation_type: &str) -> bool {
     // List, metric, note, and project operations use entity changes; no existing
-    // plan/template/goal operation type does.
+    // plan/template operation type does.
     operation_type.contains("list")
         || operation_type.contains("metric")
         || operation_type.contains("note")
@@ -5337,6 +5326,7 @@ fn apply_operation(tx: &Connection, operation: &Value) -> Result<(), String> {
             .map_err(|error| error.to_string())?;
             Ok(())
         }
+        // Written by the retired Goals feature; its entity changes still apply.
         "replace_goal_data" => Ok(()),
         // A full-state snapshot, used by multi-device sync to bootstrap a fresh
         // device (and as the replay baseline). Restores the entire domain state
@@ -11424,7 +11414,7 @@ mod tests {
         assert_eq!(content["templates"], expected["templates"]);
         assert_eq!(
             content.as_object().unwrap().keys().map(String::as_str).collect::<std::collections::BTreeSet<_>>(),
-            ["plans", "templates", "goals", "listTemplates", "lists", "metrics", "metricEntries", "notes", "projects", "projectCheckIns"]
+            ["plans", "templates", "listTemplates", "lists", "metrics", "metricEntries", "notes", "projects", "projectCheckIns"]
                 .into_iter().collect::<std::collections::BTreeSet<_>>()
         );
         assert!(!content.to_string().contains("synthetic-private-value"));
@@ -11694,12 +11684,10 @@ mod tests {
                 apply_source.contains(&match_arm),
                 "Frontend operation {operation_type:?} has no apply_operation handler"
             );
-            if operation_type != "replace_goal_data" {
-                assert!(
-                    undo_source.contains(&match_arm),
-                    "Frontend operation {operation_type:?} has no undo handler"
-                );
-            }
+            assert!(
+                undo_source.contains(&match_arm),
+                "Frontend operation {operation_type:?} has no undo handler"
+            );
         }
     }
 
@@ -12486,7 +12474,6 @@ mod tests {
             reported,
             [
                 (25, "Reading workspace settings"),
-                (35, "Loading goals"),
                 (45, "Loading lists, metrics, and notes"),
                 (60, "Loading templates"),
                 (75, "Loading plans"),
@@ -17398,14 +17385,13 @@ mod tests {
     fn undo_performance_profile() {
         let plan_count = undo_performance_size("BALANCE_UNDO_PERF_PLANS", 180);
         let items_per_plan = undo_performance_size("BALANCE_UNDO_PERF_ITEMS_PER_PLAN", 25);
-        let goal_count = undo_performance_size("BALANCE_UNDO_PERF_GOALS", 80);
         let target_plan_index = plan_count - 1;
         let target_item_index = items_per_plan - 1;
         let original_target_text = format!("Plan {target_plan_index} item {target_item_index}");
 
         let database = TestDatabase::new("undo-performance");
         let recovery_key = generate_recovery_key();
-        let state = undo_performance_state(plan_count, items_per_plan, goal_count);
+        let state = undo_performance_state(plan_count, items_per_plan);
 
         let setup_started = std::time::Instant::now();
         {
@@ -17462,55 +17448,12 @@ mod tests {
             },
         );
 
-        let mut changed_goal = loaded["goals"][0].clone();
-        changed_goal["name"] = json!("Linked goal");
-        changed_goal["nameHtml"] = json!(
-            "<a href=\"https://example.com\" target=\"_blank\" rel=\"noreferrer\">Linked goal</a>"
-        );
-        let goal_operation = json!({
-            "id": "op_device_perf_6",
-            "deviceId": "device_perf",
-            "sequence": 6,
-            "type": "replace_goal_data",
-            "timestamp": "2026-07-30T12:01:00Z",
-            "payload": {
-                "action": "patch_goal",
-                "goalId": "goal_0",
-                "entityChanges": {
-                    "version": 1,
-                    "upserts": [{
-                        "collection": "goals",
-                        "key": "goal_0",
-                        "position": 0,
-                        "value": changed_goal
-                    }],
-                    "deletes": []
-                }
-            }
-        });
-        let goal_profile =
-            profile_native_undo(&database.path, &recovery_key, &goal_operation, |undone| {
-                assert_eq!(undone["goals"][0]["name"], "Goal 0");
-            });
-        let mut goal_snapshot_operation = goal_operation.clone();
-        goal_snapshot_operation["id"] = json!("op_device_perf_8");
-        goal_snapshot_operation["sequence"] = json!(8);
-        let goal_snapshot_profile = profile_native_snapshot_undo(
-            &database.path,
-            &recovery_key,
-            &goal_snapshot_operation,
-            |undone| {
-                assert_eq!(undone["goals"][0]["name"], "Goal 0");
-            },
-        );
-
         let database_bytes = fs::metadata(&database.path).unwrap().len();
         eprintln!(
             "UNDO_PERF backend {}",
             json!({
                 "plans": plan_count,
                 "items": plan_count * items_per_plan,
-                "goals": goal_count,
                 "stateBytes": state_bytes,
                 "databaseBytes": database_bytes,
                 "setupMs": setup_ms,
@@ -17518,8 +17461,6 @@ mod tests {
                 "baselineFullStateReadMs": read_ms,
                 "planText": plan_profile,
                 "planTextSnapshot": plan_snapshot_profile,
-                "goalTitle": goal_profile,
-                "goalTitleSnapshot": goal_snapshot_profile,
             })
         );
     }
@@ -17532,7 +17473,7 @@ mod tests {
         let mut connection = open_database_at(&database.path, &key).unwrap();
         let plans = undo_performance_size("BALANCE_UNDO_PERF_PLANS", 1500);
         let items = undo_performance_size("BALANCE_UNDO_PERF_ITEMS_PER_PLAN", 60);
-        let mut state = undo_performance_state(plans, items, 0);
+        let mut state = undo_performance_state(plans, items);
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         state["plans"][plans - 1]["date"] = json!(date);
         state["activePlanDate"] = json!(date);
@@ -17742,7 +17683,6 @@ mod tests {
     fn undo_performance_state(
         plan_count: usize,
         items_per_plan: usize,
-        goal_count: usize,
     ) -> Value {
         let plans = (0..plan_count)
             .map(|plan_index| {
@@ -17772,27 +17712,6 @@ mod tests {
                 })
             })
             .collect::<Vec<_>>();
-        let goals = (0..goal_count)
-            .map(|goal_index| {
-                json!({
-                    "id": format!("goal_{goal_index}"),
-                    "name": format!("Goal {goal_index}"),
-                    "nameHtml": format!("Goal {goal_index}"),
-                    "cadenceDays": 3,
-                    "matchTerms": [format!("term-{goal_index}")],
-                    "matchTermsHtml": format!("term-{goal_index}"),
-                    "hue": goal_index * 360 / goal_count,
-                    "lightness": 50,
-                    "activityPeriods": [{
-                        "startDate": "2026-01-01",
-                        "endDate": null
-                    }],
-                    "createdAt": "2026-01-01T00:00:00Z",
-                    "updatedAt": "2026-01-01T00:00:00Z"
-                })
-            })
-            .collect::<Vec<_>>();
-
         json!({
             "schemaVersion": 1,
             "deviceId": "device_perf",
@@ -17805,8 +17724,6 @@ mod tests {
             "lists": [],
             "metrics": [],
             "metricEntries": [],
-            "goals": goals,
-            "goalCompletions": [],
             "operations": []
         })
     }

@@ -7,7 +7,6 @@
   import OverlayModal from './OverlayModal.svelte'
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
   import { openExternalURL } from './externalLinks'
-  import { appendGoalNameToItemText, goalFromDrag, goalLightnessShift, goalMatchesForItem, goalsMatchingItemText, hasGoalDrag } from './goals'
   import { defaultPlanItemTimeRange, formatMinutes, hasActiveTimeRange, isURL, itemLinkFromAnchor, linkifyItemText, MAX_TIMELINE_MINUTES, renderItemDisplayHTML, type ItemLink, type ItemTextSegment, type ItemTimeWarning } from './planner'
   import { revealCaret, scrollMovedItemsIntoView } from './itemScroll'
   import { focusTaskBelow } from './taskCompletionFocus'
@@ -15,7 +14,7 @@
   import TimeRange, { type TimeShiftTarget } from './TimeRange.svelte'
   import TreeItemRow from './TreeItemRow.svelte'
   import TaskCheckbox from './TaskCheckbox.svelte'
-  import type { Goal, GoalCompletion, Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, PlanItem } from './types'
+  import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, PlanItem } from './types'
 
   type TextChangeOptions = {
     mergeHistory?: boolean
@@ -60,8 +59,6 @@
   ) => boolean | void
   export let outdentItem: (planId: Id, itemId: Id) => void
   export let historyRevision: number
-  export let goals: Goal[] = []
-  export let goalCompletions: GoalCompletion[] = []
   export let planDate = ''
   export let selectedItemIds: Set<Id> = new Set()
   export let selectionDragging = false
@@ -77,10 +74,6 @@
   export let onPasteItem: (planId: Id, itemId: Id) => void | Promise<void> = () => {}
   export let onCutItem: (planId: Id, itemId: Id) => void = () => {}
   export let onTextShiftArrow: (itemId: Id, direction: MoveDirection) => void = () => {}
-  export let onGoalBadgeClick: (goalId: Id) => void = () => {}
-  // Dropping a goal near a row's top or bottom edge makes it a new task there;
-  // without this, the whole row appends the goal name instead.
-  export let insertGoalTask: ((planId: Id, goal: { name: string; html: string }, targetId: Id, placement: 'before' | 'after') => void) | null = null
   // Internal links: a plan/list item whose text matches a list template name or
   // contains a metric name becomes a clickable opener.
   export let listTemplates: ListTemplate[] = []
@@ -107,39 +100,6 @@
   export let projectName = false
 
   $: selected = selectedItemIds.has(item.id)
-  let matchedGoals: Goal[] = []
-  let matchedGoalItemId: Id | null = null
-  let matchedGoalDate: string | null = null
-  let matchedGoalSource: Goal[] | null = null
-  let matchedCompletionSource: GoalCompletion[] | null = null
-  $: if (
-    item.id !== matchedGoalItemId ||
-    planDate !== matchedGoalDate ||
-    goals !== matchedGoalSource ||
-    goalCompletions !== matchedCompletionSource
-  ) {
-    matchedGoalItemId = item.id
-    matchedGoalDate = planDate
-    matchedGoalSource = goals
-    matchedCompletionSource = goalCompletions
-    matchedGoals = goalMatchesForItem(goals, goalCompletions, planDate, item.id)
-  }
-  // Only rescan the item text when it or the available goals actually change:
-  // in legacy mode the `item` and `goals` props invalidate on every
-  // parent render, so a plain reactive call would rescan on each keystroke
-  // anywhere in the plan.
-  let matchingGoals: Goal[] = []
-  let goalScanText: string | null = null
-  let goalScanDate: string | null = null
-  let goalScanSource: Goal[] | null = null
-  $: if (item.text !== goalScanText || planDate !== goalScanDate || goals !== goalScanSource) {
-    goalScanText = item.text
-    goalScanDate = planDate
-    goalScanSource = goals
-    matchingGoals = goalsMatchingItemText(item, goals, planDate)
-  }
-  $: matchedGoalIds = new Set(matchedGoals.map((goal) => goal.id))
-  $: previewGoals = item.done ? [] : matchingGoals.filter((goal) => !matchedGoalIds.has(goal.id))
   $: timeWarning = timeWarnings.get(item.id)
 
   $: hasChildren = item.children.length > 0
@@ -860,58 +820,6 @@
     onLockedSelect(item.id)
   }
 
-  // Counts nested dragenter/dragleave pairs so moving across the row's
-  // children does not flicker its drop highlight.
-  let goalDragDepth = 0
-  let goalDropPlacement: MovePlacement = 'inside'
-
-  // Same edge bands as dragging a task, so the line lands where it would for
-  // a moved task; the middle still appends to this task's text.
-  function goalPlacementForEvent(event: DragEvent): MovePlacement {
-    if (!insertGoalTask) return 'inside'
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    const y = event.clientY - rect.top
-    if (y < rect.height * 0.28) return 'before'
-    if (y > rect.height * 0.72) return 'after'
-    return 'inside'
-  }
-
-  function handleGoalDragEnter(event: DragEvent) {
-    if (locked || !hasGoalDrag(event)) return
-    event.preventDefault()
-    goalDragDepth += 1
-  }
-
-  function handleGoalDragOver(event: DragEvent) {
-    if (locked || !hasGoalDrag(event)) return
-    event.preventDefault()
-    event.dataTransfer!.dropEffect = 'copy'
-    goalDropPlacement = goalPlacementForEvent(event)
-  }
-
-  function handleGoalDragLeave(event: DragEvent) {
-    if (goalDragDepth > 0 && hasGoalDrag(event)) goalDragDepth -= 1
-  }
-
-  function handleGoalDrop(event: DragEvent) {
-    if (!hasGoalDrag(event)) return
-    goalDragDepth = 0
-    event.preventDefault()
-    if (locked) return
-    const goal = goalFromDrag(event.dataTransfer!)
-    if (!goal) return
-    const placement = goalPlacementForEvent(event)
-    if (placement !== 'inside' && insertGoalTask) {
-      insertGoalTask(planId, goal, item.id, placement)
-      return
-    }
-    // A focused editor keeps its live DOM over incoming props, so let it
-    // persist and release focus before the appended text arrives.
-    const row = event.currentTarget as HTMLElement
-    if (document.activeElement instanceof HTMLElement && row.contains(document.activeElement)) document.activeElement.blur()
-    patchItem(planId, item.id, appendGoalNameToItemText(item.html, item.text, goal))
-  }
-
   function focusTextInputAtOffset(input: HTMLDivElement, offset: number) {
     input.focus()
 
@@ -970,11 +878,6 @@
   {onSelectionPointerEnter}
   onWholeRowSelectionToggle={onMobileSelectionToggle}
   onRowClick={handleLockedRowClick}
-  onRowDragEnter={handleGoalDragEnter}
-  onRowDragOver={handleGoalDragOver}
-  onRowDragLeave={handleGoalDragLeave}
-  onRowDrop={handleGoalDrop}
-  dropPlacement={goalDragDepth > 0 ? goalDropPlacement : null}
 >
   <TaskCheckbox
     checked={item.done}
@@ -1086,32 +989,6 @@
     {/if}
   </div>
 
-  {#if matchedGoals.length > 0 || previewGoals.length > 0}
-      <div class="plan-goal-badges" aria-label="Goals matched by this item">
-        {#each previewGoals as goal (goal.id)}
-          <button
-            type="button"
-            class="plan-goal-badge"
-            style={`--goal-hue: ${goal.hue}; --goal-lightness-shift: ${goalLightnessShift(goal.lightness)}%`}
-            title={`Will complete goal: ${goal.name} — show in goal rhythm`}
-            aria-label={`${goal.name} — show in goal rhythm`}
-            on:click|stopPropagation={() => onGoalBadgeClick(goal.id)}
-          >{goal.name}</button>
-        {/each}
-        {#each matchedGoals as goal (goal.id)}
-          <button
-            type="button"
-            class="plan-goal-badge"
-            style={`--goal-hue: ${goal.hue}; --goal-lightness-shift: ${goalLightnessShift(goal.lightness)}%`}
-            title={`Completes goal: ${goal.name} — show in goal rhythm`}
-            on:click|stopPropagation={() => onGoalBadgeClick(goal.id)}
-          >
-            <span aria-hidden="true">✓</span>{goal.name}
-          </button>
-        {/each}
-      </div>
-  {/if}
-
   <slot name="trailing" />
 
   {#if mobile && !locked}
@@ -1216,8 +1093,6 @@
             {moveItemWithinLevel}
             {outdentItem}
             {historyRevision}
-            {goals}
-            {goalCompletions}
             {planDate}
             {selectedItemIds}
             {selectionDragging}
@@ -1233,8 +1108,6 @@
             {onPasteItem}
             {onCutItem}
             {onTextShiftArrow}
-            {onGoalBadgeClick}
-            {insertGoalTask}
             {listTemplates}
             {metrics}
             {notes}

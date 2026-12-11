@@ -2,17 +2,31 @@ import { expect, test } from '@playwright/test'
 
 const PLAN_COUNT = performanceSize('BALANCE_UNDO_PERF_PLANS', 180)
 const ITEMS_PER_PLAN = performanceSize('BALANCE_UNDO_PERF_ITEMS_PER_PLAN', 25)
-const GOAL_COUNT = performanceSize('BALANCE_UNDO_PERF_GOALS', 80)
+const ACTIVE_DATE = performanceDate(PLAN_COUNT - 1)
+const EDITOR_SELECTOR = `[data-plan-text-input-id="plan_${PLAN_COUNT - 1}_item_1"]`
+const EDITOR_TEXT = `Plan ${PLAN_COUNT - 1} item 1`
 
 function performanceSize(variable: string, fallback: number) {
   const value = Number(process.env[variable])
   return Number.isInteger(value) && value > 0 ? value : fallback
 }
 
+function performanceDate(index: number) {
+  const daysPerTestYear = 12 * 28
+  const year = 2020 + Math.floor(index / daysPerTestYear)
+  const dayOfYear = index % daysPerTestYear
+  const month = Math.floor(dayOfYear / 28) + 1
+  const day = (dayOfYear % 28) + 1
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
 test('profiles pasted-link undo through the frontend store and renderer', async ({ page }, testInfo) => {
+  // The app opens on the current Balance day, so pin the clock to the
+  // fixture's last day and edit one of its tasks.
+  await page.clock.setFixedTime(new Date(`${ACTIVE_DATE}T12:00:00`))
   await page.goto('/')
   await page.evaluate(
-    ({ planCount, itemsPerPlan, goalCount }) => {
+    ({ planCount, itemsPerPlan, activeDate }) => {
       const plans = Array.from({ length: planCount }, (_, planIndex) => ({
         id: `plan_${planIndex}`,
         date: performanceDate(planIndex),
@@ -30,21 +44,7 @@ test('profiles pasted-link undo through the frontend store and renderer', async 
           children: [],
         })),
       }))
-      const goals = Array.from({ length: goalCount }, (_, goalIndex) => ({
-        id: `goal_${goalIndex}`,
-        name: `Goal ${goalIndex}`,
-        nameHtml: `Goal ${goalIndex}`,
-        cadenceDays: 3,
-        matchTerms: [`term-${goalIndex}`],
-        matchTermsHtml: `term-${goalIndex}`,
-        hue: Math.floor((goalIndex * 360) / goalCount),
-        lightness: 50,
-        activityPeriods: [{ startDate: '2026-01-01', endDate: null }],
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      }))
-
-      localStorage.setItem('balance:activePlanDate', performanceDate(planCount - 1))
+      localStorage.setItem('balance:activePlanDate', activeDate)
       localStorage.setItem(
         'balance.appState.v1',
         JSON.stringify({
@@ -52,15 +52,13 @@ test('profiles pasted-link undo through the frontend store and renderer', async 
           deviceId: 'device_perf',
           localSequence: 0,
           historyRevision: 0,
-          activePlanDate: performanceDate(planCount - 1),
+          activePlanDate: activeDate,
           templates: [],
           plans,
           listTemplates: [],
           lists: [],
           metrics: [],
           metricEntries: [],
-          goals,
-          goalCompletions: [],
           operations: [],
         }),
       )
@@ -74,15 +72,15 @@ test('profiles pasted-link undo through the frontend store and renderer', async 
         return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
       }
     },
-    { planCount: PLAN_COUNT, itemsPerPlan: ITEMS_PER_PLAN, goalCount: GOAL_COUNT },
+    { planCount: PLAN_COUNT, itemsPerPlan: ITEMS_PER_PLAN, activeDate: ACTIVE_DATE },
   )
   await page.reload()
-  await page.getByRole('button', { name: 'Goals', exact: true }).click()
 
-  const editor = page.getByRole('textbox', { name: 'Goal name: Goal 0' })
+  const editor = page.locator(EDITOR_SELECTOR)
+  await expect(editor).toHaveText(EDITOR_TEXT)
   await editor.evaluate((element) => {
     const text = element.firstChild
-    if (!text) throw new Error('Expected goal-title text')
+    if (!text) throw new Error('Expected task text')
 
     element.focus()
     const range = document.createRange()
@@ -92,7 +90,7 @@ test('profiles pasted-link undo through the frontend store and renderer', async 
     selection?.addRange(range)
 
     const clipboard = new DataTransfer()
-    clipboard.setData('text/plain', 'https://example.com/goal')
+    clipboard.setData('text/plain', 'https://example.com/task')
     element.dispatchEvent(
       new ClipboardEvent('paste', {
         bubbles: true,
@@ -101,7 +99,7 @@ test('profiles pasted-link undo through the frontend store and renderer', async 
       }),
     )
   })
-  await expect(editor.getByRole('link', { name: 'Goal 0' })).toBeVisible()
+  await expect(editor.getByRole('link', { name: EDITOR_TEXT })).toBeVisible()
 
   const undoMs = await editor.evaluate(async (element) => {
     const started = performance.now()
@@ -125,7 +123,6 @@ test('profiles pasted-link undo through the frontend store and renderer', async 
   const profile = {
     plans: PLAN_COUNT,
     items: PLAN_COUNT * ITEMS_PER_PLAN,
-    goals: GOAL_COUNT,
     undoAndRenderMs: undoMs,
   }
   console.log(`UNDO_PERF frontend ${JSON.stringify(profile)}`)
@@ -134,7 +131,7 @@ test('profiles pasted-link undo through the frontend store and renderer', async 
     contentType: 'application/json',
   })
 
-  await expect(editor).toHaveText('Goal 0')
+  await expect(editor).toHaveText(EDITOR_TEXT)
 })
 
 for (const reload of ['none', 'unchanged', 'changed', 'sequence'] as const) {
@@ -182,8 +179,6 @@ for (const reload of ['none', 'unchanged', 'changed', 'sequence'] as const) {
         metrics: [],
         metricEntries: [],
         notes: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }
       localStorage.setItem('balance:activePlanDate', '2026-08-16')

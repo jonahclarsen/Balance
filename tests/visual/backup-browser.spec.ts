@@ -17,7 +17,7 @@ async function setup(page: Page, mode: 'normal' | 'locked' | 'empty' = 'normal')
         return {
           plans: [{ id: 'plan', date: '2026-09-03', title: 'Synthetic saved day', dailyReminder: 'Remember', items: [item(args?.filename === backups[0].filename ? 'Newest saved task' : 'Recovered kumquat task')] }],
           notes: [{ id: 'note', title: 'Synthetic note', items: [item('Hidden orchid note')] }],
-          templates: [], lists: [], listTemplates: [], metrics: [], metricEntries: [], goals: [],
+          templates: [], lists: [], listTemplates: [], metrics: [], metricEntries: [],
         }
       }
       if (command === 'list_recovery_entries' || command === 'list_metadata') return JSON.stringify({ entries: [] })

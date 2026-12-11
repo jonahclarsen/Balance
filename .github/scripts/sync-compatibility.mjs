@@ -23,7 +23,7 @@ function run(binary, database, command, extra = {}, allowError = false) {
   if (!allowError) assert.equal(response.error, null, `${database}: ${command}: ${response.error}`)
   return response
 }
-const state = (deviceId) => ({ schemaVersion: 1, deviceId, localSequence: 0, historyRevision: 0, activePlanDate: '', templates: [], plans: [], goals: [], goalCompletions: [], listTemplates: [], lists: [], metrics: [], metricEntries: [], notes: [], images: [], projects: [], projectCheckIns: [], uneditedPlanItems: [], operations: [] })
+const state = (deviceId) => ({ schemaVersion: 1, deviceId, localSequence: 0, historyRevision: 0, activePlanDate: '', templates: [], plans: [], listTemplates: [], lists: [], metrics: [], metricEntries: [], notes: [], images: [], projects: [], projectCheckIns: [], uneditedPlanItems: [], operations: [] })
 const operation = (device, sequence, type, payload) => ({ id: `${device}-${sequence}`, deviceId: device, sequence, type, timestamp: `2026-09-08T12:00:${String(sequence).padStart(2, '0')}.000Z`, payload })
 const record = (collection, key, value, patches = []) => ({ collection, key, position: 0, value, patches })
 const generic = (device, seq, upserts, deletes = []) => operation(device, seq, 'apply_entity_changes', { action: 'future_feature_action', entityChanges: { version: 2, upserts, deletes } })
@@ -234,14 +234,13 @@ function comparable(collection, values) {
   if (collection === 'templateListExpansions') return values ?? []
   if (collection === 'uneditedPlanItems') return [...values].sort((a, b) => a.id.localeCompare(b.id))
   if (collection !== 'plans') return values
-  // SQL rows normalize optional time visibility and do not expose the existing
-  // frontend-only generation diagnostics. Compare all persisted planner data.
+  // SQL rows normalize optional time visibility. Compare all persisted planner data.
   const items = (rows) => rows.map(({ id, text, html, done, startMinutes, endMinutes, timeHidden, children }) =>
     ({ id, text, html, done, startMinutes, endMinutes, timeHidden: timeHidden === true, children: items(children) }))
-  return values.map(({ generatedGoalIds, items: rows, ...plan }) => ({ ...plan, items: items(rows) }))
+  return values.map(({ items: rows, ...plan }) => ({ ...plan, items: items(rows) }))
 }
 if (frontendFixtures) {
-  const collections = ['templateListExpansions', 'notes', 'listTemplates', 'lists', 'metrics', 'metricEntries', 'goals', 'goalCompletions', 'projects', 'projectCheckIns', 'ideaBuckets', 'voiceClips', 'uneditedPlanItems', 'plans']
+  const collections = ['templateListExpansions', 'notes', 'listTemplates', 'lists', 'metrics', 'metricEntries', 'projects', 'projectCheckIns', 'ideaBuckets', 'voiceClips', 'uneditedPlanItems', 'plans']
   for (const [index, filename] of readdirSync(frontendFixtures).filter((name) => name.endsWith('.json')).entries()) {
     const fixture = JSON.parse(readFileSync(join(frontendFixtures, filename), 'utf8'))
     const database = `frontend-${index}`

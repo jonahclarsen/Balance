@@ -35,7 +35,7 @@ test('navigation routes round trip dates, page names and generated row IDs', () 
   for (const kind of ['day-template', 'list-template', 'note', 'list', 'quiz'] as const) {
     expect(parseNavigationURL(navigationURL(kind, 'synthetic_id', 'row_123.generated-456'))).toEqual({ kind, id: 'synthetic_id', itemId: 'row_123.generated-456' })
   }
-  for (const kind of ['task', 'goal', 'idea-group'] as const) expect(parseNavigationURL(navigationURL(kind, 'synthetic_id'))).toEqual({ kind, id: 'synthetic_id' })
+  for (const kind of ['task', 'idea-group'] as const) expect(parseNavigationURL(navigationURL(kind, 'synthetic_id'))).toEqual({ kind, id: 'synthetic_id' })
 })
 
 test('malformed navigation URLs cannot navigate to an accepted prefix', () => {

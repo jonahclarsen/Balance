@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const outcome of ['saved', 'new', 'error'] as const) {
-  test(`Goal Rhythm waits for database startup: ${outcome}`, async ({ page }) => {
+  test(`Today waits for database startup: ${outcome}`, async ({ page }) => {
     await page.addInitScript(() => {
       const runtime = window as any
       runtime.isTauri = true
@@ -26,7 +26,6 @@ for (const outcome of ['saved', 'new', 'error'] as const) {
     })
     await page.goto('/')
     await expect(page.getByRole('progressbar', { name: 'Database loading progress' })).toBeVisible()
-    await expect(page.locator('.goal-history-panel')).toHaveCount(0)
 
     await page.evaluate(async (outcome) => {
       const runtime = window as any
@@ -39,25 +38,26 @@ for (const outcome of ['saved', 'new', 'error'] as const) {
         return
       }
       const plannerPath = '/src/lib/planner.ts'
-      const goalsPath = '/src/lib/goals.ts'
       const { createInitialState } = await import(/* @vite-ignore */ plannerPath)
-      const { createGoal } = await import(/* @vite-ignore */ goalsPath)
       const state = createInitialState()
-      state.goals = [createGoal('Synthetic saved goal', 1, [], 180, 50, undefined, 'synthetic-goal')]
+      const text = 'Synthetic saved task'
+      state.plans = [{
+        id: 'plan_saved',
+        date: state.activePlanDate,
+        title: '',
+        dailyReminder: '',
+        items: [{ id: 'saved_task', text, html: text, done: false, startMinutes: null, endMinutes: null, children: [] }],
+      }]
       runtime.__finishStartup({ state })
     }, outcome)
 
     await expect(page.getByRole('progressbar', { name: 'Database loading progress' })).toHaveCount(0)
     if (outcome === 'error') {
       await expect(page.getByRole('alertdialog', { name: /couldn.t open your encrypted database/i })).toBeVisible()
-      await expect(page.locator('.goal-history-panel')).toHaveCount(0)
     } else {
-      await expect(page.locator('.goal-history-panel')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
       if (outcome === 'saved') {
-        // The placeholder workspace's starter goal must never flash in.
-        expect(await page.locator('.goal-history-name', { hasText: 'Recommit' }).count()).toBe(0)
-        await expect(page.locator('.goal-history-name')).toHaveCount(1)
-        await expect(page.locator('.goal-history-name')).toContainText('Synthetic saved goal')
+        await expect(page.getByRole('listitem', { name: 'Plan item: Synthetic saved task' })).toBeVisible()
       }
     }
   })

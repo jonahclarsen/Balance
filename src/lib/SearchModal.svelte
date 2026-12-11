@@ -14,7 +14,6 @@
   const groups: { kind: SearchResult['kind']; label: string }[] = [
     { kind: 'note', label: 'Notes' },
     { kind: 'idea', label: 'Ideas' },
-    { kind: 'goal', label: 'Goals' },
     { kind: 'project', label: 'Projects' },
     { kind: 'quiz', label: 'Quizzes' },
     { kind: 'list-template', label: 'Lists' },

@@ -35,7 +35,7 @@ async function seed(page: Page) {
       plans: [{ id: 'plan', date, title: 'Day', dailyReminder: '', items: [item({ id: 'link', text: 'Errands' })] }],
       listTemplates: [{ id: 'errands', name: 'Errands', maxExpectedWords: 0, items: tree.map(templateItem), archivedItems: [], createdAt: now, updatedAt: now }],
       lists: [{ id: 'errands_today', date, listTemplateId: 'errands', createdAt: now, items: tree.map(item) }],
-      metrics: [], metricEntries: [], goals: [], goalCompletions: [], operations: [],
+      metrics: [], metricEntries: [], operations: [],
     }))
   }, { tree, date: todayISO() })
   await page.reload()

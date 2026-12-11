@@ -197,7 +197,6 @@
   color: inherit;
 }
 
-
 :root[data-theme='windows98'] .sidebar {
   border-right: 2px solid var(--retro-dark);
   box-shadow: inset -1px 0 var(--retro-light);
@@ -220,7 +219,7 @@
   box-shadow: inset 1px 1px var(--retro-light), inset -1px -1px var(--retro-shadow), 1px 1px var(--retro-dark);
 }
 
-:root[data-theme='windows98'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.plan-goal-badge):not(.select-handle)) {
+:root[data-theme='windows98'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.select-handle)) {
   border-radius: 0;
   border: 1px solid;
   border-color: var(--retro-light) var(--retro-dark) var(--retro-dark) var(--retro-light);
@@ -228,7 +227,7 @@
   box-shadow: inset -1px -1px var(--retro-shadow);
 }
 
-:root[data-theme='windows98'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.plan-goal-badge):not(.select-handle)):active,
+:root[data-theme='windows98'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.select-handle)):active,
 :root[data-theme='windows98'] button[aria-pressed='true']:not(.check) {
   border-color: var(--retro-dark) var(--retro-light) var(--retro-light) var(--retro-dark);
   box-shadow: inset 1px 1px var(--retro-shadow);
@@ -270,13 +269,13 @@
   text-decoration: underline;
 }
 
-:root[data-theme='system1'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.plan-goal-badge):not(.select-handle)) {
+:root[data-theme='system1'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.select-handle)) {
   border-radius: 4px;
   border-color: var(--ink);
   box-shadow: none;
 }
 
-:root[data-theme='system1'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.plan-goal-badge):not(.select-handle)):active {
+:root[data-theme='system1'] button:where(:not(.ghost):not(.check):not(.time-part):not(.daily-reminder-button):not(.quiet):not(.select-handle)):active {
   background: var(--ink);
   color: var(--paper);
 }
@@ -309,7 +308,7 @@
 
 /* Active-fill tokens are deliberately pale. Most shared controls pair them
    with accent text; only explicit inverted selections use black/white. */
-:root[data-theme='system1'] :is(.sidebar nav button.active, .rail-chip.active, .goal-date-head.viewed) {
+:root[data-theme='system1'] :is(.sidebar nav button.active, .rail-chip.active) {
   background: var(--ink);
   color: var(--paper);
 }
@@ -379,7 +378,7 @@
 :root[data-theme='system1'] .time-range button.time-part {
   font-size: inherit;
 }
-:root[data-theme='system1'] :is(button.mobile-time-summary, .generation-template-field, .nav-shortcut, .goal-history-name, .goal-history-name small, .sidebar-stats) {
+:root[data-theme='system1'] :is(button.mobile-time-summary, .generation-template-field, .nav-shortcut, .sidebar-stats) {
   font-size: 16px;
 }
 :root[data-theme='system1'] button.note-empty-editor {

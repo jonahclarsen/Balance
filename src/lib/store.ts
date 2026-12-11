@@ -112,25 +112,11 @@ import {
   shiftCalendarDateISO,
 } from './planner'
 import type { SiriReminderInsertion } from './planner'
-import {
-  createGoal,
-  goalCompletionsEqual,
-  normalizeGoal,
-  normalizeGoalCompletion,
-  normalizeMatchTerms,
-  planItemGoalMatchesChanged,
-  reconcileGoalCompletionsForDate,
-  reconcileRecentGoalCompletions,
-  setGoalActiveOnDate,
-  setGoalCadence,
-  setGoalStartDate,
-} from './goals'
 import type {
   AppState,
   ArchivedListTemplateItem,
   DailyPlan,
   DailyTemplate,
-  Goal,
   Id,
   IdeaGroup,
   IdeaGroupKind,
@@ -220,8 +206,6 @@ function withoutResurfacingOfMissingNotes(state: AppState): AppState {
 
 const ENTITY_COLLECTIONS = [
   'images',
-  'goals',
-  'goalCompletions',
   'listTemplates',
   'lists',
   'metrics',
@@ -255,8 +239,6 @@ type CommitOptions = {
   undoable?: boolean
   mergeKey?: string
   mergeWindowMs?: number
-  reconcileGoals?: boolean | ((before: AppState, after: AppState) => boolean)
-  forcedGoalRecalculationDates?: string[] | ((before: AppState, after: AppState) => string[])
 }
 type TextChangeOptions = {
   mergeHistory?: boolean
@@ -643,16 +625,10 @@ function queueOperationPersistence(operation: Operation): void {
   scheduleOperationFlush()
 }
 
-function entityKeys(collection: EntityCollection, values: unknown[]): string[] {
-  const occurrences = new Map<string, number>()
+function entityKeys(values: unknown[]): string[] {
   return values.map((value, index) => {
     const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
-    const base = collection === 'goalCompletions'
-      ? `${String(record.goalId ?? '')}\u001f${String(record.date ?? '')}`
-      : String(record.id ?? `missing-id-${index}`)
-    const occurrence = occurrences.get(base) ?? 0
-    occurrences.set(base, occurrence + 1)
-    return collection === 'goalCompletions' ? `${base}\u001f${occurrence}` : base
+    return String(record.id ?? `missing-id-${index}`)
   })
 }
 
@@ -665,8 +641,8 @@ function entityChangesBetween(before: AppState, after: AppState): EntityChanges 
     const afterValues = after[collection] as unknown[]
     if (beforeValues === afterValues) continue
 
-    const beforeKeys = entityKeys(collection, beforeValues)
-    const afterKeys = entityKeys(collection, afterValues)
+    const beforeKeys = entityKeys(beforeValues)
+    const afterKeys = entityKeys(afterValues)
     const beforeByKey = new Map(beforeKeys.map((key, index) => [key, { value: beforeValues[index], position: index }]))
     const afterKeySet = new Set(afterKeys)
 
@@ -1015,24 +991,6 @@ function createPlannerStore() {
         pendingImages.delete(id)
       }
 
-      const shouldReconcileGoals =
-        typeof options.reconcileGoals === 'function'
-          ? options.reconcileGoals(state, next)
-          : options.reconcileGoals !== false
-      const forcedGoalRecalculationDates =
-        typeof options.forcedGoalRecalculationDates === 'function'
-          ? options.forcedGoalRecalculationDates(state, next)
-          : (options.forcedGoalRecalculationDates ?? [])
-      const reconciledGoalCompletions = shouldReconcileGoals
-        ? reconcileChangedGoalCompletions(state, next, forcedGoalRecalculationDates)
-        : next.goalCompletions
-      if (
-        reconciledGoalCompletions !== next.goalCompletions &&
-        !goalCompletionsEqual(reconciledGoalCompletions, next.goalCompletions)
-      ) {
-        next = { ...next, goalCompletions: reconciledGoalCompletions }
-      }
-
       const now = Date.now()
       const timestamp = nowISO()
       const lastOperation = state.operations.at(-1)
@@ -1270,11 +1228,11 @@ function createPlannerStore() {
         return JSON.stringify(preferences) === JSON.stringify(state.preferences)
           ? state
           : { ...state, preferences }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
     },
 
     publishSituateRules(rules: { id: string }) {
-      commitEntities('sync_situate_rules', {}, (state) => ({ ...state, situateRules: [rules] }), { undoable: false, reconcileGoals: false })
+      commitEntities('sync_situate_rules', {}, (state) => ({ ...state, situateRules: [rules] }), { undoable: false })
     },
 
     recordDayTheme(date: string, themeId: string): boolean {
@@ -1296,7 +1254,7 @@ function createPlannerStore() {
           // renormalizing every historical day-theme key on this hot path.
           preferences,
         }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
       return true
     },
 
@@ -1311,8 +1269,6 @@ function createPlannerStore() {
         templateForGeneration(template, current.templateItemConditions, current.projects, date),
         date,
         dailyReminderForGeneratedPlan(current.plans, date),
-        current.goals,
-        current.goalCompletions,
         quizAnswers,
         current.listTemplates,
         current.templateListExpansions,
@@ -1342,16 +1298,9 @@ function createPlannerStore() {
       // Keep the legacy wire field empty; the selected day belongs to this device.
       commit('regenerate_plan', { templateId, date, replaceExisting, activePlanDate: '', generatedPlan: generated, replaceItems, requireUntouched: true, ...insertPositions }, (state) => {
         const plans = replaceExisting ? state.plans.filter((plan) => plan.date !== date) : state.plans
-        const goals = state.goals.some((goal) => !goal.presentationTrackingStartedAt)
-          ? state.goals.map((goal) => goal.presentationTrackingStartedAt
-            ? goal
-            : { ...goal, presentationTrackingStartedAt: generated.createdAt })
-          : state.goals
-
         return {
           ...state,
           activePlanDate: date,
-          goals,
           plans: [...plans, visiblePlan].sort((a, b) => b.date.localeCompare(a.date)),
           uneditedPlanItems: [...state.uneditedPlanItems.filter(({ id }) => !previousIds.has(id)), ...freshMarkers],
           taskNotifications: [...state.taskNotifications, ...notifications.map(record => ({ ...record, sourceId: generated.id }))],
@@ -1404,7 +1353,6 @@ function createPlannerStore() {
       options: TextChangeOptions = {},
     ) {
       const isTextPatch = 'text' in patch || 'html' in patch
-      let goalMatchesChanged = false
       const completedParentIds: Id[] = []
       const completedDescendantIds: Id[] = []
       const mergeOptions =
@@ -1414,56 +1362,22 @@ function createPlannerStore() {
             ? { mergeKey: `plan-item-text:${planId}:${itemId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS }
             : {}
       commit('patch_plan_item', { planId, itemId, patch, completedParentIds, completedDescendantIds }, (state) => updatePlan(state, planId, (plan) => {
-        let items = updatePlanItem(plan.items, itemId, (item) => {
-          const nextItem = applyPatch(item, patch)
-          goalMatchesChanged = planItemGoalMatchesChanged(state.goals, plan.date, item, nextItem, { force: true })
-          return nextItem
-        })
+        let items = updatePlanItem(plan.items, itemId, (item) => applyPatch(item, patch))
         if (patch.done === true) {
           const completedDescendants = completePlanItemDescendants(items, [itemId])
           items = completedDescendants.items
           completedDescendantIds.push(...completedDescendants.completedDescendantIds)
-          for (const descendantId of completedDescendants.completedDescendantIds) {
-            const previousDescendant = findPlanItem(plan.items, descendantId)
-            const completedDescendant = findPlanItem(items, descendantId)
-            if (
-              previousDescendant &&
-              completedDescendant &&
-              planItemGoalMatchesChanged(state.goals, plan.date, previousDescendant, completedDescendant, { force: true })
-            ) {
-              goalMatchesChanged = true
-            }
-          }
           const completed = completePlanItemAncestors(items, [itemId])
           items = completed.items
           completedParentIds.push(...completed.completedParentIds)
-          for (const parentId of completed.completedParentIds) {
-            const previousParent = findPlanItem(plan.items, parentId)
-            const completedParent = findPlanItem(items, parentId)
-            if (
-              previousParent &&
-              completedParent &&
-              planItemGoalMatchesChanged(state.goals, plan.date, previousParent, completedParent, { force: true })
-            ) {
-              goalMatchesChanged = true
-            }
-          }
         }
         return items === plan.items ? plan : { ...plan, items }
-      }), {
-        ...mergeOptions,
-        reconcileGoals: () => goalMatchesChanged,
-        forcedGoalRecalculationDates: (_before, after) => {
-          const plan = after.plans.find((candidate) => candidate.id === planId)
-          return plan && goalMatchesChanged ? [plan.date] : []
-        },
-      })
+      }), mergeOptions)
     },
 
     patchPlanItemsDone(planId: Id, itemIds: Id[], done: boolean) {
       if (itemIds.length === 0) return
 
-      let goalMatchesChanged = false
       const completedParentIds: Id[] = []
       const completedDescendantIds: Id[] = []
 
@@ -1471,54 +1385,20 @@ function createPlannerStore() {
         let items = plan.items
 
         for (const itemId of itemIds) {
-          items = updatePlanItem(items, itemId, (item) => {
-            const nextItem = applyPatch(item, { done })
-            if (planItemGoalMatchesChanged(state.goals, plan.date, item, nextItem, { force: true })) {
-              goalMatchesChanged = true
-            }
-            return nextItem
-          })
+          items = updatePlanItem(items, itemId, (item) => applyPatch(item, { done }))
         }
 
         if (done) {
           const completedDescendants = completePlanItemDescendants(items, itemIds)
           items = completedDescendants.items
           completedDescendantIds.push(...completedDescendants.completedDescendantIds)
-          for (const descendantId of completedDescendants.completedDescendantIds) {
-            const previousDescendant = findPlanItem(plan.items, descendantId)
-            const completedDescendant = findPlanItem(items, descendantId)
-            if (
-              previousDescendant &&
-              completedDescendant &&
-              planItemGoalMatchesChanged(state.goals, plan.date, previousDescendant, completedDescendant, { force: true })
-            ) {
-              goalMatchesChanged = true
-            }
-          }
           const completed = completePlanItemAncestors(items, itemIds)
           items = completed.items
           completedParentIds.push(...completed.completedParentIds)
-          for (const parentId of completed.completedParentIds) {
-            const previousParent = findPlanItem(plan.items, parentId)
-            const completedParent = findPlanItem(items, parentId)
-            if (
-              previousParent &&
-              completedParent &&
-              planItemGoalMatchesChanged(state.goals, plan.date, previousParent, completedParent, { force: true })
-            ) {
-              goalMatchesChanged = true
-            }
-          }
         }
 
         return items === plan.items ? plan : { ...plan, items }
-      }), {
-        reconcileGoals: () => goalMatchesChanged,
-        forcedGoalRecalculationDates: (_before, after) => {
-          const plan = after.plans.find((candidate) => candidate.id === planId)
-          return plan && goalMatchesChanged ? [plan.date] : []
-        },
-      })
+      }))
     },
 
     splitPlanItem(
@@ -1779,89 +1659,6 @@ function createPlannerStore() {
       )
     },
 
-    addGoal(name: string, cadenceDays: number, matchTerms: string[], hue: number, lightness = 50, matchTermsHtml?: string, nameHtml?: string) {
-      const goal = createGoal(name, cadenceDays, matchTerms, hue, lightness, todayISO(), createId('goal'), matchTermsHtml, nameHtml)
-      commitEntities('replace_goal_data', { action: 'add_goal', goalId: goal.id }, (state) => ({
-        ...state,
-        goals: [...state.goals, goal],
-      }))
-      return goal.id
-    },
-
-    patchGoal(goalId: Id, patch: Partial<Pick<Goal, 'name' | 'nameHtml' | 'cadenceDays' | 'matchTerms' | 'matchTermsHtml' | 'hue' | 'lightness'>>) {
-      commitEntities(
-        'replace_goal_data',
-        { action: 'patch_goal', goalId, patch },
-        (state) => {
-          let changed = false
-          const goals = state.goals.map((goal) => {
-            if (goal.id !== goalId) return goal
-
-            const cadencePatchedGoal = patch.cadenceDays == null
-              ? goal
-              : setGoalCadence(goal, patch.cadenceDays)
-            const next = normalizeGoal({
-              ...cadencePatchedGoal,
-              ...patch,
-              cadenceHistory: cadencePatchedGoal.cadenceHistory,
-              nameHtml: patch.nameHtml ?? (patch.name != null ? escapeHTML(patch.name.trim()) : goal.nameHtml),
-              matchTerms: patch.matchTerms ? normalizeMatchTerms(patch.matchTerms) : goal.matchTerms,
-              matchTermsHtml:
-                patch.matchTermsHtml ??
-                (patch.matchTerms ? escapeHTML(normalizeMatchTerms(patch.matchTerms).join(', ')) : goal.matchTermsHtml),
-              updatedAt: nowISO(),
-            })
-            if (JSON.stringify(next) !== JSON.stringify(goal)) changed = true
-            return next
-          })
-
-          return changed ? { ...state, goals } : state
-        },
-        {
-          mergeKey: `goal:${goalId}`,
-          mergeWindowMs: TEXT_MERGE_WINDOW_MS,
-          // Names and colors do not affect which checked plan items satisfy a
-          // goal. Avoid rescanning every saved plan on each character/color
-          // input; matching-term edits still reconcile immediately.
-          reconcileGoals: 'matchTerms' in patch,
-        },
-      )
-    },
-
-    setGoalStartDate(goalId: Id, date: string) {
-      commitEntities('replace_goal_data', { action: 'set_goal_start_date', goalId, date }, (state) => {
-        let changed = false
-        const goals = state.goals.map((goal) => {
-          if (goal.id !== goalId) return goal
-          const next = setGoalStartDate(goal, date)
-          if (next !== goal) changed = true
-          return next
-        })
-        return changed ? { ...state, goals } : state
-      })
-    },
-
-    setGoalActive(goalId: Id, active: boolean, date = todayISO()) {
-      commitEntities('replace_goal_data', { action: 'set_goal_active', goalId, active, date }, (state) => {
-        let changed = false
-        const goals = state.goals.map((goal) => {
-          if (goal.id !== goalId) return goal
-          const next = setGoalActiveOnDate(goal, active, date)
-          if (next !== goal) changed = true
-          return next
-        })
-        return changed ? { ...state, goals } : state
-      })
-    },
-
-    deleteGoal(goalId: Id) {
-      commitEntities('replace_goal_data', { action: 'delete_goal', goalId }, (state) => ({
-        ...state,
-        goals: state.goals.filter((goal) => goal.id !== goalId),
-        goalCompletions: state.goalCompletions.filter((completion) => completion.goalId !== goalId),
-      }))
-    },
-
     renameTemplate(templateId: Id, name: string) {
       commit(
         'rename_template',
@@ -1938,7 +1735,7 @@ function createPlannerStore() {
         return { ...state, templateListExpansions: existing
           ? state.templateListExpansions.map((record) => record.id === optionId ? { ...record, listTemplateIds } : record)
           : [...state.templateListExpansions, { id: optionId, listTemplateIds }] }
-      }, { reconcileGoals: false })
+      })
     },
 
     // Day and list template rows alike. A null question removes it. Keep
@@ -1960,7 +1757,7 @@ function createPlannerStore() {
               : [...state.templateQuestions, { id: itemId, question }],
           }
         },
-        { mergeKey: `template-question:${itemId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS, reconcileGoals: false },
+        { mergeKey: `template-question:${itemId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS },
       )
     },
 
@@ -1980,7 +1777,7 @@ function createPlannerStore() {
               ? state.templateItemConditions.map((candidate) => (candidate.id === itemId ? record : candidate))
               : [...state.templateItemConditions, record],
         }
-      }, { reconcileGoals: false })
+      })
     },
 
     patchTemplateItem(templateId: Id, itemId: Id, patch: Partial<TemplateItem>, options: TextChangeOptions = {}) {
@@ -2311,7 +2108,7 @@ function createPlannerStore() {
           ? state.projectSortLayouts.map(s => s.id === next.id ? next : s)
           : [next, ...state.projectSortLayouts]
         return { ...state, projectSortLayouts }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
     },
 
     copySortToProjectHistory(sortId: Id) {
@@ -2644,7 +2441,7 @@ function createPlannerStore() {
         const record = existing ? { ...existing, templateId, open: true } : { id: date, templateId, open: true, shownIdeaIds: [] }
         const kept = state.dayGenerations.filter(({ id }) => id !== date && id >= today)
         return { ...state, dayGenerations: [...kept, record] }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
     },
 
     // Closing a dialog keeps the chosen template but stops resuming.
@@ -2652,7 +2449,7 @@ function createPlannerStore() {
       commitEntities('pause_day_generation', { date }, (state) => {
         if (!state.dayGenerations.some(({ id, open }) => id === date && open)) return state
         return { ...state, dayGenerations: state.dayGenerations.map((record) => record.id === date ? { ...record, open: false } : record) }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
     },
 
     answerDayGenerationCalendarCheck(date: string, addToDay: boolean) {
@@ -2660,7 +2457,7 @@ function createPlannerStore() {
         const existing = state.dayGenerations.find(({ id }) => id === date)
         if (!existing || existing.calendarAnswer === addToDay) return state
         return { ...state, dayGenerations: state.dayGenerations.map((record) => record === existing ? { ...record, calendarAnswer: addToDay } : record) }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
     },
 
     // Returns how many ideas earlier passes for the date showed that are no
@@ -2673,7 +2470,7 @@ function createPlannerStore() {
         if (!existing || ideaIds.every((id) => existing.shownIdeaIds.includes(id))) return state
         const shownIdeaIds = [...new Set([...existing.shownIdeaIds, ...ideaIds])]
         return { ...state, dayGenerations: state.dayGenerations.map((record) => record === existing ? { ...record, shownIdeaIds } : record) }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
       return shown.size - ideaIds.length
     },
 
@@ -2681,7 +2478,7 @@ function createPlannerStore() {
       commitEntities('finish_day_generation', { date }, (state) => {
         if (!state.dayGenerations.some(({ id }) => id === date)) return state
         return { ...state, dayGenerations: state.dayGenerations.filter(({ id }) => id !== date) }
-      }, { undoable: false, reconcileGoals: false })
+      }, { undoable: false })
     },
 
     // ---- Idea groups (plan-item trees inside five fixed group records) ----
@@ -3062,7 +2859,7 @@ function createPlannerStore() {
         if (days === null) return { ...state, noteResurfacing: others }
         const record = { ...existing, ...scheduleResurfacing(noteId, days, existing?.last ?? todayISO()) }
         return { ...state, noteResurfacing: existing ? state.noteResurfacing.map((candidate) => candidate.id === noteId ? record : candidate) : [...others, record] }
-      }, { reconcileGoals: false })
+      })
     },
 
     // An empty reason removes it.
@@ -3073,7 +2870,7 @@ function createPlannerStore() {
         const { reason: _previous, ...rest } = existing
         const record = reason ? { ...rest, reason } : rest
         return { ...state, noteResurfacing: state.noteResurfacing.map((candidate) => candidate === existing ? record : candidate) }
-      }, { reconcileGoals: false, mergeKey: `note-resurface-reason:${noteId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS })
+      }, { mergeKey: `note-resurface-reason:${noteId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS })
     },
 
     // The note was read during day generation on date; it comes back after
@@ -3087,7 +2884,7 @@ function createPlannerStore() {
             ? { ...record, ...scheduleResurfacing(noteId, record.days, date) }
             : record),
         }
-      }, { reconcileGoals: false })
+      })
     },
 
     emptyNoteTrash() {
@@ -4221,28 +4018,6 @@ function updatePlan(state: AppState, planId: Id, updater: (plan: DailyPlan) => D
   return changed ? { ...state, plans } : state
 }
 
-function reconcileChangedGoalCompletions(previous: AppState, next: AppState, forcedDates: string[] = []) {
-  if (next.goals !== previous.goals) return reconcileRecentGoalCompletions(next)
-  if (next.plans === previous.plans) return next.goalCompletions
-
-  const forcedDateSet = new Set(forcedDates)
-  const previousPlansByDate = new Map(previous.plans.map((plan) => [plan.date, plan]))
-  const nextPlansByDate = new Map(next.plans.map((plan) => [plan.date, plan]))
-  const changedDates = new Set([...previousPlansByDate.keys(), ...nextPlansByDate.keys()])
-  let goalCompletions = next.goalCompletions
-
-  for (const date of changedDates) {
-    if (previousPlansByDate.get(date) === nextPlansByDate.get(date)) continue
-    goalCompletions = reconcileGoalCompletionsForDate(
-      { ...next, goalCompletions },
-      date,
-      { force: forcedDateSet.has(date) },
-    )
-  }
-
-  return goalCompletions
-}
-
 function updateTemplate(state: AppState, templateId: Id, updater: (template: AppState['templates'][number]) => AppState['templates'][number]): AppState {
   let changed = false
   const templates = state.templates.map((template) => {
@@ -4806,8 +4581,6 @@ export async function inspectDatabase(): Promise<DatabaseInspection | null> {
       audio: [],
       notes: [],
       images: [],
-      goals: [],
-      goalCompletions: [],
       operations: [],
     }).plans,
   }
@@ -4868,8 +4641,6 @@ function normalizeCachedHTML(value: string): string {
 
 function recordNormalizers(normalizeHTML: (value: string) => string) {
   return {
-    goals: normalizeGoal,
-    goalCompletions: normalizeGoalCompletion,
     templates: (template: DailyTemplate): DailyTemplate => ({
       ...template,
       items: normalizeTemplateItems(template.items, normalizeHTML),
@@ -4877,11 +4648,6 @@ function recordNormalizers(normalizeHTML: (value: string) => string) {
     plans: (plan: DailyPlan): DailyPlan => ({
       ...plan,
       dailyReminder: plan.dailyReminder ?? DEFAULT_DAILY_REMINDER,
-      generatedGoalIds: Array.isArray(plan.generatedGoalIds)
-        ? [...new Set(plan.generatedGoalIds.filter(
-          (goalId): goalId is Id => typeof goalId === 'string' && goalId.length > 0,
-        ))]
-        : undefined,
       items: normalizePlanItems(plan.items, normalizeHTML),
     }),
     listTemplates: (template: ListTemplate): ListTemplate => ({
@@ -4953,8 +4719,6 @@ function* normalizeStateSteps(state: AppState): Generator<void, AppState, void> 
     voiceClips: state.voiceClips ?? [],
     audio: state.audio ?? [],
     preferences: normalizeReplicatedPreferences(state.preferences),
-    goals: yield* normalizeRecords(state.goals ?? [], normalize.goals),
-    goalCompletions: yield* normalizeRecords(state.goalCompletions ?? [], normalize.goalCompletions),
     templates: yield* normalizeRecords(state.templates, normalize.templates),
     plans: yield* normalizeRecords(state.plans, normalize.plans),
     listTemplates: yield* normalizeRecords(state.listTemplates ?? [], normalize.listTemplates),
@@ -5035,8 +4799,6 @@ function normalizePlanItems(items: PlanItem[], normalizeHTML: (value: string) =>
       ...item,
       text: item.text ?? htmlToPlainText(html),
       html,
-      generatedGoalId:
-        typeof item.generatedGoalId === 'string' && item.generatedGoalId ? item.generatedGoalId : undefined,
       startMinutes: item.startMinutes ?? null,
       endMinutes: item.endMinutes ?? null,
       timeHidden: item.timeHidden === true || undefined,

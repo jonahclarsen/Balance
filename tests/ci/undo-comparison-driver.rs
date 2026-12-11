@@ -17,7 +17,7 @@ fn undo_comparison_driver() {
         "seed" => {
             let plans = request["args"]["plans"].as_u64().unwrap() as usize;
             let entries = request["args"]["entries"].as_u64().unwrap() as usize;
-            let mut state = undo_performance_state(plans, 60, 100);
+            let mut state = undo_performance_state(plans, 60);
             state["activePlanDate"] = json!(undo_performance_date(plans - 1));
             state["plans"][plans - 1]["items"][0]["startMinutes"] = json!(600);
             state["plans"][plans - 1]["items"][0]["endMinutes"] = json!(630);

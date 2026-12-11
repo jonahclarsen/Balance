@@ -221,14 +221,14 @@ test('Mac System 1 typography and selection readability across the app', async (
   }
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
-    for (const view of ['Today', 'Next', 'Days', 'Lists', 'Notes', 'Quizzes', 'Goals', 'Projects', 'Ideas', 'Situate', 'Settings']) {
+    for (const view of ['Today', 'Next', 'Days', 'Lists', 'Notes', 'Quizzes', 'Projects', 'Ideas', 'Situate', 'Settings']) {
       await openView(page, view)
       await page.evaluate(() => {
         (document.activeElement as HTMLElement | null)?.blur()
         for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0
       })
       // Relative contrast protects readable selected labels without fixing RGB values.
-      const contrast = await page.locator('.rail-chip.active, .sidebar nav button.active, .goal-date-head.viewed').evaluateAll(elements => {
+      const contrast = await page.locator('.rail-chip.active, .sidebar nav button.active').evaluateAll(elements => {
         const rgb = (color: string) => (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
         const lum = (color: number[]) => color.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0)
         return elements.filter(el => (el as HTMLElement).offsetWidth > 0).map(el => {
@@ -395,7 +395,7 @@ test('Wii Sports can be selected, survives reload, frames each view, and every t
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await expect(page.locator('html')).toHaveAttribute('data-color-scheme', scheme)
-    for (const view of ['Today', 'Lists', 'Notes', 'Goals', 'Settings']) {
+    for (const view of ['Today', 'Lists', 'Notes', 'Settings']) {
       await openView(page, view)
       await expect(page.getByRole('navigation', { name: 'Primary', exact: true }).or(page.getByRole('button', { name: 'Open navigation', exact: true }))).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

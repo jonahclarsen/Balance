@@ -92,8 +92,6 @@ test.beforeEach(async ({ page }) => {
         ],
         metrics: [],
         metricEntries: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )

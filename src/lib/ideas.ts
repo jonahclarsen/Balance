@@ -1,6 +1,5 @@
 import { parseNoteBlocksFromClipboard, type ParsedNoteClipboardItem } from './noteClipboard'
-import { shiftISODate } from './goals'
-import { createPlanItem, escapeHTML, htmlToPlainText, linkifyExternalURLs, sanitizeInlineHTML, todayISO } from './planner'
+import { createPlanItem, escapeHTML, htmlToPlainText, linkifyExternalURLs, sanitizeInlineHTML, todayISO, shiftISODate } from './planner'
 import { parseTaskClipboardAsNoteBlocks } from './taskClipboard'
 import type { Id, IdeaGroup, IdeaGroupKind, IdeaItem, PlanItem } from './types'
 

@@ -7,12 +7,9 @@ const ITEMS_PER_PLAN = performanceSize('BALANCE_INTERACTION_PERF_ITEMS_PER_PLAN'
 const ACTIVE_ITEMS = performanceSize('BALANCE_INTERACTION_PERF_ACTIVE_ITEMS', 100)
 const LIST_COUNT = performanceSize('BALANCE_INTERACTION_PERF_LISTS', 180)
 const ITEMS_PER_LIST = performanceSize('BALANCE_INTERACTION_PERF_ITEMS_PER_LIST', 20)
-const GOAL_COUNT = performanceSize('BALANCE_INTERACTION_PERF_GOALS', 80)
 const EXISTING_OPERATION_COUNT = performanceSize('BALANCE_INTERACTION_PERF_OPERATIONS', 5_000)
 const EDIT_COUNT = performanceSize('BALANCE_INTERACTION_PERF_EDITS', 24)
-const GOAL_EDIT_COUNT = performanceSize('BALANCE_INTERACTION_PERF_GOAL_EDITS', 8)
 const IMAX_TOGGLE_COUNT = performanceSize('BALANCE_IMAX_PERF_TOGGLES', 10)
-const GOAL_SCROLL_FRAME_COUNT = performanceSize('BALANCE_GOAL_SCROLL_FRAMES', 120)
 const THEME_ID = process.env.BALANCE_INTERACTION_PERF_THEME ?? 'iridescent'
 const IRIDESCENT_MOTION_PROFILE = process.env.BALANCE_INTERACTION_PERF_IRIDESCENT_MOTION ?? 'full'
 const CLICK_COUNT = performanceSize('BALANCE_INTERACTION_PERF_CLICKS', 12)
@@ -155,7 +152,7 @@ function summarizeDurations(values: number[]) {
 
 async function installSyntheticWorkspace(page: Page) {
   await page.addInitScript(
-    ({ planCount, itemsPerPlan, listCount, itemsPerList, goalCount, operationCount, activeDate, activeItems, themeId, surface }) => {
+    ({ planCount, itemsPerPlan, listCount, itemsPerList, operationCount, activeDate, activeItems, themeId, surface }) => {
       const planDate = (index: number) => {
         if (index === planCount - 1) return activeDate
         const date = new Date(`${activeDate}T12:00:00Z`)
@@ -188,19 +185,6 @@ async function installSyntheticWorkspace(page: Page) {
         items: Array.from({ length: itemsPerList }, (_, itemIndex) => surface === 'list-template'
           ? { ...item(`list_${listIndex}`, itemIndex), id: `template_item_${itemIndex}.${listIndex}`, done: true, doneAt: itemIndex * 60 }
           : item(`list_${listIndex}`, itemIndex)),
-      }))
-      const goals = Array.from({ length: goalCount }, (_, goalIndex) => ({
-        id: `goal_${goalIndex}`,
-        name: `Goal ${goalIndex}`,
-        nameHtml: `Goal ${goalIndex}`,
-        cadenceDays: 3,
-        matchTerms: [`term-${goalIndex}`, `alternate-${goalIndex}`],
-        matchTermsHtml: `term-${goalIndex}, alternate-${goalIndex}`,
-        hue: Math.floor((goalIndex * 360) / goalCount),
-        lightness: 50,
-        activityPeriods: [{ startDate: '2026-01-01', endDate: null }],
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
       }))
       const operations = Array.from({ length: operationCount }, (_, index) => ({
         id: `op_fixture_${index + 1}`,
@@ -235,8 +219,6 @@ async function installSyntheticWorkspace(page: Page) {
         metrics: [],
         metricEntries: [],
         notes: [],
-        goals,
-        goalCompletions: [],
         operations,
       }
 
@@ -269,7 +251,6 @@ async function installSyntheticWorkspace(page: Page) {
       itemsPerPlan: ITEMS_PER_PLAN,
       listCount: LIST_COUNT,
       itemsPerList: ITEMS_PER_LIST,
-      goalCount: GOAL_COUNT,
       operationCount: EXISTING_OPERATION_COUNT,
       activeDate: ACTIVE_DATE,
       activeItems: ACTIVE_ITEMS,
@@ -281,7 +262,7 @@ async function installSyntheticWorkspace(page: Page) {
 
 async function profileEdits(page: Page, selector: string, direction: 'type' | 'backspace', editCount = EDIT_COUNT) {
   // Resolve once: Playwright's shadow-piercing selector engine otherwise scans
-  // the entire Goal Rhythm DOM between every input and dominates CPU samples.
+  // the entire DOM between every input and dominates CPU samples.
   const target = await page.locator(selector).elementHandle()
   if (!target) throw new Error(`Missing editor: ${selector}`)
   await target.evaluate((element) => {
@@ -460,41 +441,8 @@ async function profileImaxToggles(page: Page, toggleCount = 10) {
   )
 }
 
-async function profileGoalRhythmScroll(page: Page, frameCount = GOAL_SCROLL_FRAME_COUNT) {
-  return page.locator('.goal-history-scroll').evaluate(
-    async (element, frameCount) => {
-      const timeline = element as HTMLElement
-
-      timeline.scrollTop = 0
-      timeline.scrollLeft = 0
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-
-      const intervals: number[] = []
-      const verticalMax = Math.max(0, timeline.scrollHeight - timeline.clientHeight)
-      const horizontalMax = Math.max(0, timeline.scrollWidth - timeline.clientWidth)
-      let previous = performance.now()
-
-      for (let frame = 0; frame < frameCount; frame += 1) {
-        await new Promise<void>((resolve) => requestAnimationFrame((now) => {
-          intervals.push(now - previous)
-          previous = now
-          const progress = frame / Math.max(1, frameCount - 1)
-          const sweep = progress <= 0.5 ? progress * 2 : (1 - progress) * 2
-          timeline.scrollTop = Math.round(verticalMax * sweep)
-          timeline.scrollLeft = Math.round(horizontalMax * sweep)
-          resolve()
-        }))
-      }
-
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-      return { intervals: intervals.slice(1), verticalMax, horizontalMax }
-    },
-    frameCount,
-  )
-}
-
 test.beforeEach(async ({ page }, testInfo) => {
-  // Keep Today and goal reconciliation inside the fixture's active day.
+  // Keep Today inside the fixture's active day.
   await page.clock.setFixedTime(new Date(`${ACTIVE_DATE}T12:00:00`))
   await installSyntheticWorkspace(page)
   if (testInfo.project.name.includes('6x-cpu')) {
@@ -607,7 +555,6 @@ test('profiles common typing and backspacing paths', async ({ page }, testInfo) 
       activeItems: ACTIVE_ITEMS,
       lists: LIST_COUNT,
       listItems: LIST_COUNT * ITEMS_PER_LIST,
-      goals: GOAL_COUNT,
       existingOperations: EXISTING_OPERATION_COUNT,
       themeId: THEME_ID,
       appliedThemeId: motionAnimations.appliedThemeId,
@@ -640,62 +587,12 @@ test('profiles common typing and backspacing paths', async ({ page }, testInfo) 
   await expect(page.locator(typingSelector)).toHaveText(originalText)
 })
 
-test('profiles goal-name edits that legitimately change the goal collection', async ({ page }, testInfo) => {
-  if (testInfo.project.name.includes('android-like')) {
-    await page.getByRole('button', { name: 'Open navigation' }).click()
-  }
-  await page.locator('.primary-nav').getByRole('button', { name: 'Goals', exact: true }).click()
-  const selector = '[data-rich-text-input-id="goal-name:goal_0"]'
-  await expect(page.locator(selector)).toBeVisible()
-
-  const typing = await profileEdits(page, selector, 'type', GOAL_EDIT_COUNT)
-  const backspacing = await profileEdits(page, selector, 'backspace', GOAL_EDIT_COUNT)
-  const profile = {
-    project: testInfo.project.name,
-    goals: GOAL_COUNT,
-    typing: summarize(typing),
-    backspacing: summarize(backspacing),
-  }
-
-  console.log(`GOAL_INTERACTION_PERF ${JSON.stringify(profile)}`)
-  await testInfo.attach(`goal-interaction-performance-${testInfo.project.name}.json`, {
-    body: JSON.stringify(profile, null, 2),
-    contentType: 'application/json',
-  })
-  const paintP95BudgetMs = testInfo.project.name.includes('6x-cpu') ? 1_200 : 250
-  if (!process.env.BALANCE_INTERACTION_PERF_PROFILE_ONLY) {
-    expect(profile.typing.paint.p95Ms).toBeLessThan(paintP95BudgetMs)
-    expect(profile.backspacing.paint.p95Ms).toBeLessThan(paintP95BudgetMs)
-  }
-})
-
-test('profiles Goal Rhythm scrolling', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name.includes('android-like'), 'Goal Rhythm scroll profile is desktop-only')
-
-  const scroll = await profileGoalRhythmScroll(page)
-  const profile = {
-    project: testInfo.project.name,
-    goals: GOAL_COUNT,
-    themeId: THEME_ID,
-    frameIntervals: summarizeDurations(scroll.intervals),
-    verticalRange: scroll.verticalMax,
-    horizontalRange: scroll.horizontalMax,
-  }
-
-  console.log(`GOAL_SCROLL_PERF ${JSON.stringify(profile)}`)
-  await testInfo.attach(`goal-scroll-performance-${testInfo.project.name}.json`, {
-    body: JSON.stringify(profile, null, 2),
-    contentType: 'application/json',
-  })
-})
-
 test('profiles entering and exiting IMAX mode', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.includes('android-like'), 'IMAX is desktop-only')
 
   const samples = await profileImaxToggles(page, IMAX_TOGGLE_COUNT)
   const profile = {
     project: testInfo.project.name,
-    goals: GOAL_COUNT,
     entering: summarize(samples.entering),
     exiting: summarize(samples.exiting),
   }

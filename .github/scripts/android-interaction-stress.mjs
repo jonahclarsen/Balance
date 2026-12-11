@@ -353,7 +353,6 @@ const pageSelectors = {
   Lists: '.primary-nav button[aria-keyshortcuts="Alt+E"]',
   Notes: '.primary-nav button[aria-keyshortcuts="Alt+N"]',
   Metrics: '.primary-nav button[aria-keyshortcuts="Alt+V"]',
-  Goals: '.primary-nav button[aria-keyshortcuts="Alt+G"]',
   Settings: '.primary-nav button[aria-keyshortcuts="Alt+S"]',
 }
 
@@ -768,16 +767,6 @@ async function exercisePageFeature(page) {
     if (cycle % 4 === 2) await tap('.metric-card .add-row', 'add metric question')
     return
   }
-  if (page === 'Goals') {
-    if (cycle % 3 === 1) {
-      await setRichText('[aria-label="New goal name"]', `Goal ${seed}-${cycle}`, 'enter goal name')
-      await setRichText('[aria-label="New goal matching terms"]', `term-${cycle}`, 'enter goal match term')
-      await tap('.goal-add-button', 'add goal')
-    } else {
-      await setInput('.goal-search-input', cycle % 2 ? 'Goal' : '', 'change goal search')
-    }
-    return
-  }
   if (page === 'Settings') {
     const themeCount = await client.evaluate(`document.querySelectorAll('.theme-option-select').length`)
     if (themeCount > 0) await tap('.theme-option-select', 'switch color theme', cycle % themeCount)
@@ -947,7 +936,7 @@ try {
       cycle += 1
       console.log(`[interaction-stress] cycle ${cycle}; ${Math.max(0, Math.round((deadline - Date.now()) / 1000))}s remaining`)
       await exerciseNotes()
-      for (const page of shuffle(['Today', 'Day Templates', 'Lists', 'Metrics', 'Goals', 'Settings'])) {
+      for (const page of shuffle(['Today', 'Day Templates', 'Lists', 'Metrics', 'Settings'])) {
         await exercisePageFeature(page)
         if (Date.now() >= deadline && cycle >= 3) break
       }

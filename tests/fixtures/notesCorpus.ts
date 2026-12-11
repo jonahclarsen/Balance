@@ -108,7 +108,7 @@ export function createNotesCorpus(): Note[] {
   notes.push(note('Links', [
     item({ html: 'External: <a href="https://example.com/path?q=1&amp;r=2" target="_blank" rel="noreferrer">example.com</a> and text after.' }),
     item({ html: '<a href="https://example.org" target="_blank" rel="noreferrer"><strong>Bold link</strong></a> at the start.' }),
-    item({ html: 'Goal stats link: <a href="balance://goals/stats">stats</a>.' }),
+    item({ html: 'Ideas link: <a href="balance://ideas">ideas</a>.' }),
     item({ html: 'Two links: <a href="https://a.example" target="_blank" rel="noreferrer">A</a> <a href="https://b.example" target="_blank" rel="noreferrer">B</a>' }),
   ], notes.length))
 
@@ -142,7 +142,7 @@ export function createNotesCorpus(): Note[] {
   notes.push(note('Unknown fields from a newer client', [
     item({ html: 'Item with extra fields', extra: { futureFlag: true, futureMeta: { a: 1, b: [1, 2] } } }),
     item({ kind: 'checklist', html: 'Checklist with reminder', extra: { reminderAt: '2027-01-01T00:00:00.000Z' } }),
-    item({ kind: 'bullet', html: 'Bullet with generatedGoalId', extra: { generatedGoalId: 'goal_0001', timeHidden: true } }),
+    item({ kind: 'bullet', html: 'Bullet with futureSourceId', extra: { futureSourceId: 'future_0001', timeHidden: true } }),
   ], notes.length))
 
   notes.push(note('Messy pasted HTML (already sanitized on save)', [

@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.clear()
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'scroll-test', localSequence: 0, historyRevision: 0,
-      activePlanDate: date, templates: [], goals: [], goalCompletions: [], operations: [],
+      activePlanDate: date, templates: [], operations: [],
       plans: [{ id: 'scroll-plan', date, dailyReminder: '', items: Array.from({ length: 100 }, (_, i) => ({
         id: `task-${i}`, text: `Synthetic task ${i}`, html: `Synthetic task ${i}`,
         children: [], done: false, startMinutes: null, endMinutes: null,

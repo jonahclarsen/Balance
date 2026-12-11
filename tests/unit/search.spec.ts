@@ -125,7 +125,7 @@ test('version labels retain creation order, names and active membership across s
   assertLabels()
 })
 
-test('search finds ideas in every group, goals, projects, quizzes, template questions and deleted list items', () => {
+test('search finds ideas in every group, projects, quizzes, template questions and deleted list items', () => {
   const state = emptyState()
   state.ideaBuckets = [
     { id: 'bucket_trash', kind: 'trash', items: [{ ...item('trashed-idea', 'Build a quince press') }] },
@@ -137,10 +137,6 @@ test('search finds ideas in every group, goals, projects, quizzes, template ques
   state.voiceClips = [{
     id: 'clip', ideaId: 'spoken', dataURL: '', durationMs: 1, peaks: [], createdAt: '',
     transcript: { text: 'what about quince jam', words: [], model: 'test', transcribedAt: '' },
-  }]
-  state.goals = [{
-    id: 'goal', name: 'Orchard', nameHtml: 'Orchard', cadenceDays: 7, matchTerms: ['quince'], matchTermsHtml: 'quince',
-    hue: 0, lightness: 50, activityPeriods: [], createdAt: '', updatedAt: '',
   }]
   state.projects = [{
     id: 'project', name: 'Quince orchard', description: 'Old trees', color: '#000', archived: true, createdAt: '', updatedAt: '',
@@ -173,7 +169,6 @@ test('search finds ideas in every group, goals, projects, quizzes, template ques
     { kind: 'idea', id: 'spoken', meta: 'Idea · Proposition Party', preview: 'what about quince jam', target: { kind: 'link', url: 'balance://task/spoken' } },
     { kind: 'idea', id: 'parent-idea', meta: 'Idea · Proposition Party', preview: 'Plant quince trees', target: { kind: 'link', url: 'balance://task/child-idea' } },
     { kind: 'idea', id: 'trashed-idea', meta: 'Idea · Trash', preview: '', target: { kind: 'link', url: 'balance://task/trashed-idea' } },
-    { kind: 'goal', id: 'goal', meta: 'Goal', preview: 'quince', target: { kind: 'link', url: 'balance://goal/goal' } },
     { kind: 'project', id: 'project', meta: 'Project · Archived', preview: 'Old trees', target: { kind: 'project', projectId: 'project' } },
     { kind: 'project', id: 'project-history-2026-05-04', meta: 'Project History', preview: 'Pruned the quince', target: { kind: 'project-history', itemId: 'history-row' } },
     { kind: 'quiz', id: 'quiz', meta: 'Quiz · Archived', preview: 'Quince?', target: { kind: 'link', url: 'balance://quiz/quiz?item=q-bool' } },

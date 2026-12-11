@@ -61,7 +61,7 @@ async function openToday(page: Page) {
 }
 
 // A bare URL in task text renders as a data-attributed anchor; saved rich-text
-// anchors (such as the starter goal's name) keep the balance:// href itself.
+// anchors keep the balance:// href itself.
 function reviewAnchor(page: Page, kind: 'day' | 'list', templateId: string) {
   return page.locator(
     `a[href="${templateReviewURL(kind, templateId)}"], a[data-internal-link-kind="templateReview"][data-internal-link-id="${kind}:${templateId}"]`,
@@ -165,20 +165,12 @@ test('discarding a list parent drops its children too, and Escape leaves the lis
   expect(snapshot.archived).toEqual(['Eggs'])
 })
 
-test('the starter goal links to the default day review and template pages offer a copyable link', async ({ page }) => {
-  // No fixed clock: the starter goal starts on the real day the state was built.
+test('day template pages offer a copyable review link', async ({ page }) => {
   const state = createInitialState()
   await page.addInitScript((state) => {
     if (!localStorage.getItem('balance.appState.v1')) localStorage.setItem('balance.appState.v1', JSON.stringify(state))
   }, state)
   await page.goto('/')
-  await openView(page, 'Goals')
-  await reviewAnchor(page, 'day', state.templates[0].id).click()
-  const dialog = reviewDialog(page)
-  await expect(dialog.getByText('Recommit to Default day')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
-
   await openView(page, 'Days')
   await page.getByRole('heading', { name: 'Days', exact: true }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Copy review link' }).click()

@@ -26,15 +26,10 @@
   import { startFreezeDiagnostics } from './lib/freezeDiagnostics'
   import { installMobileKeyboardScroll } from './lib/mobileKeyboardScroll'
   import { installMouseButtonPresses } from './lib/mouseButtonPresses'
-  import GoalColorPicker from './lib/GoalColorPicker.svelte'
-  import GoalCopyButton from './lib/GoalCopyButton.svelte'
-  import { goalNoteListBlocks } from './lib/goalNoteList'
-  import { noteClipboardHTML, noteClipboardPlainText } from './lib/noteClipboard'
+  import ColorSwatchPicker from './lib/ColorSwatchPicker.svelte'
   import RecentPage from './lib/RecentPage.svelte'
   import { createRecentPages } from './lib/recentPages'
-  import GoalHistoryPanel from './lib/GoalHistoryPanel.svelte'
   import ProgressBar from './lib/ProgressBar.svelte'
-  import GoalRecentHistory from './lib/GoalRecentHistory.svelte'
   import PlanItemEditor from './lib/PlanItemEditor.svelte'
   import RecentDayPlans from './lib/RecentDayPlans.svelte'
   import NextTaskPanel from './lib/NextTaskPanel.svelte'
@@ -92,23 +87,8 @@
   import DocumentFindBar from './lib/DocumentFindBar.svelte'
   import Celebration from './lib/Celebration.svelte'
   import CelebrationSettings from './lib/CelebrationSettings.svelte'
-  import GoalBurst from './lib/GoalBurst.svelte'
-  import GoalDoabilityModal from './lib/GoalDoabilityModal.svelte'
   import ProjectPickModal from './lib/ProjectPickModal.svelte'
-  import GoalStatsModal from './lib/GoalStatsModal.svelte'
   import { randomIridescentSelectionAnimationDelay, restartElementAnimations } from './lib/iridescentSelectionAnimation'
-  import {
-    filterGoalsByPhrase,
-    goalDaysUntilLapse,
-    goalLightnessShift,
-    goalNameMatchesAnyTerm,
-    goalsMatchingItemText,
-    goalsNeedingDoabilityReview,
-    isGoalActiveOnDate,
-    parseMatchTerms,
-    sortGoalsByUrgency,
-    type GoalDoabilityReview,
-  } from './lib/goals'
   import {
     compactDatabase,
     completeDatabaseMaintenanceStartup,
@@ -132,14 +112,14 @@
     runDatabaseMaintenanceIfNeeded,
   } from './lib/store'
   import type { DatabaseHistoryEntry, DatabaseInspection, DatabaseMaintenanceStatus, DatabaseOperationEntry, MetadataEntry, RecoveryEntry, RecoveryKeyStatus } from './lib/store'
-  import type { ArchivedListTemplateItem, ColorSchemePreference, DailyPlan, DailyTemplate, DeviceAppearancePreferences, Goal, Id, IdeaGroupKind, ListInstance, ListTemplate, ListTemplateItem, Metric, MetricEntry, MetricQuestion, MoveDirection, MovePlacement, Note, NoteViewState, PlanItem, TemplateItem, TemplateQuizAnswers, VoiceClip } from './lib/types'
+  import type { ArchivedListTemplateItem, ColorSchemePreference, DailyPlan, DailyTemplate, DeviceAppearancePreferences, Id, IdeaGroupKind, ListInstance, ListTemplate, ListTemplateItem, Metric, MetricEntry, MetricQuestion, MoveDirection, MovePlacement, Note, NoteViewState, PlanItem, TemplateItem, TemplateQuizAnswers, VoiceClip } from './lib/types'
   import { historyDestination, type HistoryDestination } from './lib/historyNavigation'
   import { captureTreeEditorSelection, restoreTreeEditorSelection } from './lib/treeEditorSelection'
   import type { SearchResult } from './lib/search'
   import { keepBelowPinnedParents, scrollMovedItemsIntoView, type ItemRowKind } from './lib/itemScroll'
   import { focusTaskBelow, focusTaskById, TASK_COMPLETION_FOCUS_EVENT, type TaskCaretOffsets, type TaskCompletionFocusDetail } from './lib/taskCompletionFocus'
   import { rememberFocusReturn, type FocusReturn } from './lib/focusReturn'
-  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, hasActiveTimeRange, hasIncompletePlanItems, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
+  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, hasActiveTimeRange, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
   import { hexToPickerColor, pickerColorToHex, type PickerColor } from './lib/colors'
   import { automaticSyncStatus, requestSync, startAutomaticSync } from './lib/syncScheduler'
   import { DEFAULT_DATABASE_LOADING_MESSAGES, replicatedDayTheme } from './lib/preferences'
@@ -202,7 +182,7 @@
     { id: 'dark', name: 'Dark', description: 'Always use dark mode' },
   ]
 
-  type View = 'situate' | 'next' | 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'projects' | 'projectSort' | 'projectHistory' | 'ideas' | 'metrics' | 'goals' | 'settings'
+  type View = 'situate' | 'next' | 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'projects' | 'projectSort' | 'projectHistory' | 'ideas' | 'metrics' | 'settings'
   const WINDOW_CAPTIONS = {
     situate: { title: 'Situate', icon: 'situate' },
     next: { title: 'Next', icon: 'next' },
@@ -216,7 +196,6 @@
     projectHistory: { title: 'Project History', icon: 'projects' },
     ideas: { title: 'Ideas', icon: 'ideas' },
     metrics: { title: 'Quizzes', icon: 'metrics' },
-    goals: { title: 'Goals', icon: 'goals' },
     settings: { title: 'Settings', icon: 'settings' },
   } as const satisfies Record<View, { title: string; icon: string }>
   type Opener = { container: 'plan' | 'list'; containerId: Id; itemId: Id }
@@ -237,9 +216,6 @@
     focusCelebrationId: CompletionCelebrationId
   }
 
-  const GOAL_RHYTHM_HIDE_MS = 6 * 60 * 60 * 1000
-  const GOAL_HISTORY_UPDATE_DEBOUNCE_MS = 1_000
-  const GOAL_HISTORY_EDIT_UPDATE_DEBOUNCE_MS = 5_000
   const KEYBOARD_SCROLL_SPEED = 950
   const KEYBOARD_SCROLL_ACCELERATION_MS = 1_000
   const KEYBOARD_SCROLL_SPEED_INCREASE = 0.5
@@ -298,8 +274,6 @@
     keyboardScrollFrame = requestAnimationFrame(advanceKeyboardScroll)
   }
 
-  const GOAL_HISTORY_HEIGHT_KEY = 'balance:goalHistoryHeight'
-  const GOAL_RHYTHM_HIDDEN_UNTIL_KEY = 'balance:goalRhythmHiddenUntil'
   const DISMISSED_UPDATE_VERSION_KEY = 'balance:dismissedUpdateVersion'
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000
   const DATABASE_LOADING_MESSAGE_INTERVAL_MS = 10_000
@@ -413,14 +387,10 @@
   let workspaceViewStateReady = false
   let listTemplatesViewStateReady = false
   let dayTemplateSelectionReady = false
-  let goalHistoryHeight: number | null = null
-  let goalRhythmVisible = true
-  let goalRhythmAutoShowTimer: number | null = null
   let maximizedView: View | null = null
   // Leaving an IMAX page and coming back soon after keeps it in IMAX.
   const IMAX_RETURN_MS = 20_000
   let imaxReturn: { view: View; until: number } | null = null
-  let goalRhythmVisibleBeforeMaximize = true
   let maximizeClickHandoff: {
     left: number
     top: number
@@ -468,8 +438,6 @@
   let celebrationPreviewToken = 0
   let celebrationPreviewAnnouncement = ''
   let celebrationPreviewAnnouncementTimer: number | null = null
-  let goalBurst: GoalBurst | null = null
-  let goalDoabilityReviews: GoalDoabilityReview[] = []
   $: projectPickVisible = projectPick?.view === view
   type ProjectPickOutcome = 'picked' | 'add-to-day' | 'cancelled'
   let projectPick: { date: string; view: View; canAddToDay: boolean; resolve: (outcome: ProjectPickOutcome) => void } | null = null
@@ -500,10 +468,6 @@
   $: ideaSortVisible = Boolean(ideaSort && view === ideaSort.view)
   let ideaImportOpen = false
   let activeIdeaGroup = readActiveIdeaGroup()
-  // Tracks each plan item's done state so we can fire a goal burst the moment an
-  // item that contributes to a goal transitions to done (via any completion path).
-  let goalItemDoneById = new Map<Id, boolean>()
-  let goalRhythmScrollRequest: { goalId: string; nonce: number } | null = null
   let selectedTemplateId = ''
   // The day generation whose dialogs this window is showing.
   let dayGenerationRunning: { run: number; date: string } | null = null
@@ -719,41 +683,18 @@ return rows`
   let itemTextDragOrigin: { itemId: Id; input: HTMLElement } | null = null
   let preserveSelectionFocusUntil = 0
   $: syncAndroidBackListener(isAndroid && isTauri())
-  let newGoalName = ''
-  let newGoalNameHtml = ''
-  // Bumped after adding so the still-focused name editor clears its DOM.
-  let newGoalFormResets = 0
-  let newGoalCadenceDays = 1
-  let newGoalTerms = ''
-  let newGoalTermsHtml = ''
-  let newGoalHue = randomGoalHue()
-  let goalFormStatus = ''
-  let newGoalNameMismatch = false
-  let goalSearch = ''
-  let goalSearchInput: HTMLInputElement | null = null
   let projectsPanel: ProjectsPanel | null = null
   let ideasPanel: IdeasPanel | null = null
-  let goalStatsOpen = false
-  let goalsCopyState: 'idle' | 'copied' | 'failed' = 'idle'
-  let goalsCopyResetTimer: ReturnType<typeof setTimeout> | undefined
-  let highlightedGoalCardId: Id | null = null
-  let lockedGoalOrder: Id[] | null = null
 
   // Svelte's legacy prop/store equality treats arrays as changed even when the
   // reference is identical. Keep stable collection references so editing one
-  // plan item does not invalidate unrelated, expensive trees (most notably the
-  // goal-history grid) on every keystroke.
+  // plan item does not invalidate unrelated, expensive trees on every keystroke.
   let templates = $plannerStore.templates
   let listTemplates = $plannerStore.listTemplates
   let lists = $plannerStore.lists
   let metrics = $plannerStore.metrics
   let allNotes = $plannerStore.notes
   let notes = allNotes.filter((note) => !isNoteTrashed(note))
-  let goals = $plannerStore.goals
-  let goalCompletions = $plannerStore.goalCompletions
-  let goalHistoryGoals = goals
-  let goalHistoryUpdateTimer: number | null = null
-  let goalNameEditing = false
   $: if (templates !== $plannerStore.templates) templates = $plannerStore.templates
   $: if (listTemplates !== $plannerStore.listTemplates) listTemplates = $plannerStore.listTemplates
   $: if (lists !== $plannerStore.lists) lists = $plannerStore.lists
@@ -761,25 +702,6 @@ return rows`
   $: if (allNotes !== $plannerStore.notes) {
     allNotes = $plannerStore.notes
     notes = allNotes.filter((note) => !isNoteTrashed(note))
-  }
-  $: if (goals !== $plannerStore.goals) goals = $plannerStore.goals
-  $: if (goalCompletions !== $plannerStore.goalCompletions) goalCompletions = $plannerStore.goalCompletions
-  $: {
-    const matchTerms = parseMatchTerms(newGoalTerms)
-    newGoalNameMismatch = Boolean(
-      newGoalName.trim() && matchTerms.length > 0 && !goalNameMatchesAnyTerm(newGoalName, matchTerms),
-    )
-  }
-  // The native store holds placeholder goals until the database opens. Show the
-  // loaded goals at once instead of debouncing them like an edit.
-  let goalHistoryAwaitingLoad = isTauri()
-  $: if (goals !== goalHistoryGoals) {
-    if (goalHistoryAwaitingLoad) {
-      goalHistoryGoals = goals
-      if (!$databaseLoadPending) goalHistoryAwaitingLoad = false
-    } else {
-      scheduleGoalHistoryUpdate()
-    }
   }
   $: displayedPlanDate = celebrationPreview?.previewDate ?? $plannerStore.activePlanDate
   $: activePlan = $plannerStore.plans.find((plan) => plan.date === displayedPlanDate)
@@ -950,14 +872,6 @@ return rows`
   $: dayTemplateShortcuts = dayTemplateShortcutLetters(templates.map((template) => template.name || 'Untitled day'))
   $: dayGenerationTemplateId = $plannerStore.dayGenerations.find(({ id }) => id === displayedPlanDate)?.templateId
   $: generateButtonLabel = 'Generate day'
-  $: activeGoalCount = goals.filter((goal) => isGoalActiveOnDate(goal, currentDay)).length
-  $: sortedGoals = sortGoalsByUrgency(goals, goalCompletions, currentDay)
-  $: lockGoalOrderForCurrentVisit(view, sortedGoals)
-  $: displayedGoals = lockedGoalOrder ? applyGoalOrder(sortedGoals, lockedGoalOrder) : sortedGoals
-  $: filteredGoals = filterGoalsByPhrase(displayedGoals, goalSearch)
-  $: activeFilteredGoals = filteredGoals.filter((goal) => isGoalActiveOnDate(goal, currentDay))
-  $: archivedFilteredGoals = filteredGoals.filter((goal) => !isGoalActiveOnDate(goal, currentDay))
-  $: groupedFilteredGoals = [...activeFilteredGoals, ...archivedFilteredGoals]
   $: themeId = selectedThemeForDate(deviceAppearance, currentDay)
   $: effectiveThemeId = effectiveThemeForDate(deviceAppearance, currentDay)
   $: randomThemeScheduled = deviceAppearance.themeId !== 'random'
@@ -1045,15 +959,6 @@ return rows`
   ]
     .filter(Boolean)
     .join('; ')
-  $: contentShellStyle = [
-    !goalRhythmVisible || view !== 'today'
-      ? '--goal-history-height: 0px'
-      : goalHistoryHeight != null
-        ? `--goal-history-height: ${goalHistoryHeight}px`
-        : '',
-  ]
-    .filter(Boolean)
-    .join('; ')
   // Before viewMaximized: returning to a recent IMAX page sets maximizedView.
   $: followViewWithImax(view)
   $: viewMaximized = maximizedView === view
@@ -1098,7 +1003,6 @@ return rows`
   $: filteredDatabaseHistoryEntries = filterDatabaseRows(databaseInspection?.historyEntries ?? [], databaseSearch)
   $: filteredDatabasePlans = filterDatabaseRows(databaseInspection?.plans ?? [], databaseSearch)
   $: observeActivePlanCompletion(activePlan, displayedPlanDate, view, completionTrackingReady)
-  $: observeGoalItemCompletions(activePlan, view, completionTrackingReady)
   $: observeListCompletions(
     lists,
     view === 'lists' ? (listViewInstance?.id ?? null) : null,
@@ -1309,8 +1213,6 @@ return rows`
       openProjects()
     } else if (nextView === 'projectHistory') {
       openProjectHistory()
-    } else if (nextView === 'goals') {
-      void openGoals()
     } else {
       view = nextView
     }
@@ -1429,7 +1331,6 @@ return rows`
       const note = $plannerStore.notes.find((note) => note.id === entityId)
       notesTrashOpen = note ? isNoteTrashed(note) : false
     } else if (nextView === 'metrics') selectedMetricId = entityId
-    else if (nextView === 'goals') goalSearch = ''
     // Undoing an add removes the project, so there is nothing to reveal.
     else if (nextView === 'projects') linkedProjectId = !$plannerStore.projects.some((project) => project.id === entityId) || view === 'projectHistory' ? '' : entityId
     // Project History shows stretches, so undoing one stays there.
@@ -1444,16 +1345,15 @@ return rows`
     const attribute = {
       today: 'data-plan-item-id', lists: 'data-plan-item-id', templates: 'data-template-item-id',
       listTemplates: 'data-list-template-item-id', notes: 'data-note-item-id',
-      projects: 'data-plan-item-id', ideas: 'data-plan-item-id', metrics: 'data-metric-question-id', goals: 'data-goal-id',
+      projects: 'data-plan-item-id', ideas: 'data-plan-item-id', metrics: 'data-metric-question-id',
     }[nextView]
-    const targetId = nextView === 'goals' ? entityId : itemId
-    // Goals have no container, and a note's rows only belong to the open note.
-    const containerAttribute = nextView === 'goals' || nextView === 'notes' ? '' : `[data-item-container-id="${CSS.escape(entityId)}"]`
-    const row = targetId ? workspaceEl?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(targetId)}"]${containerAttribute}`) : null
+    // A note's rows only belong to the open note.
+    const containerAttribute = nextView === 'notes' ? '' : `[data-item-container-id="${CSS.escape(entityId)}"]`
+    const row = itemId ? workspaceEl?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(itemId)}"]${containerAttribute}`) : null
     const containerSelector = {
       today: `[data-plan-item-scope="${CSS.escape(entityId)}"]`, lists: '.list-panel',
       templates: '.template-panel', listTemplates: '.template-panel',
-      projects: `#project-${CSS.escape(entityId)}`, ideas: `[data-plan-item-scope="${CSS.escape(entityId)}"]`, notes: '.note-document', metrics: '.metric-card', goals: '.goal-list',
+      projects: `#project-${CSS.escape(entityId)}`, ideas: `[data-plan-item-scope="${CSS.escape(entityId)}"]`, notes: '.note-document', metrics: '.metric-card',
     }[nextView]
     const target = (metricOverlay ? document.querySelector<HTMLElement>('.metric-quiz') : row) ??
       workspaceEl?.querySelector<HTMLElement>(containerSelector) ?? workspaceEl?.querySelector<HTMLElement>('h2')
@@ -1780,77 +1680,6 @@ return rows`
     }
   }
 
-  // Fire a fun burst whenever a plan item that contributes to a goal is checked
-  // off. Diffing done state here (rather than at each checkbox) catches every
-  // completion path — checkbox, keyboard `d`, and bulk toggles alike.
-  function observeGoalItemCompletions(plan: DailyPlan | undefined, currentView: View, ready: boolean) {
-    if (!ready || !plan) return
-
-    const goals = $plannerStore.goals
-    const justCompleted: { item: PlanItem; goals: Goal[] }[] = []
-
-    const visit = (items: PlanItem[]) => {
-      for (const item of items) {
-        const wasDone = goalItemDoneById.get(item.id)
-        if (wasDone === false && item.done) {
-          const matched = goalsMatchingItemText(item, goals, plan.date)
-          if (matched.length > 0) justCompleted.push({ item, goals: matched })
-        }
-        goalItemDoneById.set(item.id, item.done)
-        visit(item.children)
-      }
-    }
-    visit(plan.items)
-
-    // Only celebrate on the plan surface, where the checked item is on screen.
-    if (currentView !== 'today') return
-    for (const { item, goals: matched } of justCompleted) fireGoalBurst(item.id, matched)
-  }
-
-  function fireGoalBurst(itemId: Id, goals: Goal[]) {
-    requestAnimationFrame(() => {
-      const row = document.querySelector<HTMLElement>(`[data-plan-item-id="${CSS.escape(itemId)}"]`)
-      const check = row?.querySelector<HTMLElement>('.check') ?? row
-      const rect = check?.getBoundingClientRect()
-      if (!rect || rect.width === 0) return
-
-      // A quick springy nudge on the completed row, tinted with the goal color.
-      if (row) {
-        const goal = goals[0]
-        row.style.setProperty('--goal-pop-color', `hsla(${goal.hue}, 74%, 55%, 0.65)`)
-        pulseElement(row, 'goal-row-pop', 600)
-      }
-
-      goalBurst?.burst(rect.left + rect.width / 2, rect.top + rect.height / 2, goals, goalRhythmTarget(goals[0]))
-    })
-  }
-
-  // Where the burst's homing comet should fly: the goal's cell for today in the
-  // Goal Rhythm strip, if that panel is open and the goal is showing. The comet
-  // then flares the goal's row so completing an item visibly "feeds" the goal.
-  function goalRhythmTarget(goal: Goal): { x: number; y: number; onArrive?: () => void } | undefined {
-    if (!goalRhythmVisible) return undefined
-    const goalRow = document.querySelector<HTMLElement>(`.goal-history-panel [data-goal-id="${CSS.escape(goal.id)}"]`)
-    const todayHead = document.querySelector<HTMLElement>(`.goal-history-panel [data-goal-date="${todayISO()}"]`)
-    if (!goalRow || !todayHead) return undefined
-
-    const rowRect = goalRow.getBoundingClientRect()
-    const headRect = todayHead.getBoundingClientRect()
-    return {
-      x: headRect.left + headRect.width / 2,
-      y: rowRect.top + rowRect.height / 2,
-      onArrive: () => pulseElement(goalRow, 'goal-rhythm-hit', 700),
-    }
-  }
-
-  function pulseElement(element: HTMLElement, className: string, durationMs: number) {
-    element.classList.remove(className)
-    // Force reflow so re-adding the class restarts the animation on rapid repeats.
-    void element.offsetWidth
-    element.classList.add(className)
-    window.setTimeout(() => element.classList.remove(className), durationMs)
-  }
-
   function planItemCompletion(items: PlanItem[]): { done: number; total: number } {
     return items.reduce(
       (counts, item) => {
@@ -1862,31 +1691,6 @@ return rows`
       },
       { done: 0, total: 0 },
     )
-  }
-
-  // Dates whose saved day still has an unchecked item. Goal Rhythm marks past
-  // ones with a red X. The set keeps its identity while its members are
-  // unchanged so unrelated edits do not re-render the date row.
-  let incompletePlanDates = new Set<string>()
-  // Keep the expensive cached grid quiet while another page is active. Apply
-  // live data on return, and release old render inputs when Today is evicted.
-  let renderedRhythmGoals = goalHistoryGoals
-  let renderedRhythmCompletions = goalCompletions
-  let renderedRhythmIncompleteDates = new Set<string>()
-  let renderedRhythmDate = todayISO()
-  $: rhythmRenderPaused = view !== 'today' && $recentPages.includes('today')
-  $: if (!rhythmRenderPaused && renderedRhythmGoals !== goalHistoryGoals) renderedRhythmGoals = goalHistoryGoals
-  $: if (!rhythmRenderPaused && renderedRhythmCompletions !== goalCompletions) renderedRhythmCompletions = goalCompletions
-  $: if (!rhythmRenderPaused && renderedRhythmIncompleteDates !== incompletePlanDates) renderedRhythmIncompleteDates = incompletePlanDates
-  $: if (!rhythmRenderPaused) renderedRhythmDate = $plannerStore.activePlanDate || todayISO()
-  $: incompletePlanDates = nextIncompletePlanDates($plannerStore.plans, incompletePlanDates)
-  function nextIncompletePlanDates(plans: DailyPlan[], previous: Set<string>): Set<string> {
-    const next = new Set<string>()
-    for (const plan of plans) {
-      if (hasIncompletePlanItems(plan.items)) next.add(plan.date)
-    }
-    if (next.size === previous.size && [...next].every((date) => previous.has(date))) return previous
-    return next
   }
 
   function firstUncheckedItemId(items: PlanItem[]): Id | null {
@@ -1901,9 +1705,6 @@ return rows`
   function openLink(link: ItemLink, opener: Opener | null, date = $plannerStore.activePlanDate) {
     if (link.kind === 'navigation') {
       void openNavigationLink(link.url)
-    } else if (link.kind === 'goalStats') {
-      view = 'goals'
-      goalStatsOpen = true
     } else if (link.kind === 'templateReview') {
       startTemplateReview(link.templateKind, link.templateId)
     } else if (link.kind === 'projects') {
@@ -1982,7 +1783,6 @@ return rows`
     closeMobileDrawer()
     listOverlay = null
     metricOverlay = null
-    goalStatsOpen = false
     clearItemSelection()
     let selector = ''
     if (target.kind === 'page') {
@@ -2053,10 +1853,6 @@ return rows`
         return
       }
       if (target.itemId) selector = `[data-metric-question-id="${CSS.escape(target.itemId)}"]`
-    } else if (target.kind === 'goal') {
-      if (!goals.some(goal => goal.id === target.id)) return unavailableLink()
-      goalSearch = ''
-      await openGoals(target.id)
     } else if (target.kind === 'idea-group') {
       if (!IDEA_GROUPS.some(group => group.kind === target.id)) return unavailableLink()
       showIdeaGroup(target.id as IdeaGroupKind)
@@ -2577,8 +2373,7 @@ return rows`
           if (destination) {
             listOverlay = null
             metricOverlay = null
-            goalStatsOpen = false
-            searchOpen = false
+                    searchOpen = false
             closeMobileDrawer()
             if (destination.kind === 'navigation') await openNavigationLink(destination.url)
             else openLink(destination, null)
@@ -2654,12 +2449,6 @@ return rows`
         ),
       }
     }
-
-    const storedGoalHistoryHeight = Number(localStorage.getItem(GOAL_HISTORY_HEIGHT_KEY))
-    if (Number.isFinite(storedGoalHistoryHeight) && storedGoalHistoryHeight > 0) {
-      goalHistoryHeight = clampGoalHistoryHeight(storedGoalHistoryHeight)
-    }
-    restoreGoalRhythmHide()
 
     async function initialize() {
       if (isTauri()) {
@@ -2833,7 +2622,6 @@ return rows`
       document.removeEventListener('visibilitychange', handleIdeasVisibilityChange)
       window.removeEventListener('pagehide', handleIdeasPageHide)
       document.removeEventListener('visibilitychange', handleCelebrationVisibilityChange)
-      if (goalHistoryUpdateTimer !== null) window.clearTimeout(goalHistoryUpdateTimer)
       clearCelebrationPreviewTimer()
       if (celebrationPreviewAnnouncementTimer !== null) {
         window.clearTimeout(celebrationPreviewAnnouncementTimer)
@@ -2841,7 +2629,6 @@ return rows`
       if (wordCapUnlockTimer !== null) window.clearTimeout(wordCapUnlockTimer)
       celebrationPreviewToken += 1
       celebrationPreview = null
-      clearGoalRhythmAutoShowTimer()
       dismissCelebration()
     }
   })
@@ -2893,7 +2680,6 @@ return rows`
     checkForUpdate()
     projectClock = Date.now()
     applyIridescentHueShift()
-    restoreGoalRhythmHide()
     const nextDay = todayISO()
     if (nextDay !== currentDay) {
       currentDay = nextDay
@@ -3127,10 +2913,6 @@ return rows`
     }
   }
 
-  function clampGoalHistoryHeight(value: number): number {
-    return Math.max(140, Math.min(window.innerHeight * 0.7, value))
-  }
-
   function normalizeHexColor(value: string): string | null {
     const hex = value.trim().replace(/^#/, '')
     if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null
@@ -3206,31 +2988,10 @@ return rows`
     commitDeviceAppearance({ doneTintColor: '', checkboxColor: '' })
   }
 
-  function clearGoalRhythmAutoShowTimer() {
-    if (goalRhythmAutoShowTimer === null) return
-    window.clearTimeout(goalRhythmAutoShowTimer)
-    goalRhythmAutoShowTimer = null
-  }
-
-  function scheduleGoalHistoryUpdate() {
-    if (goalHistoryUpdateTimer !== null) window.clearTimeout(goalHistoryUpdateTimer)
-    goalHistoryUpdateTimer = window.setTimeout(() => {
-      goalHistoryUpdateTimer = null
-      goalHistoryGoals = goals
-    }, goalNameEditing ? GOAL_HISTORY_EDIT_UPDATE_DEBOUNCE_MS : GOAL_HISTORY_UPDATE_DEBOUNCE_MS)
-  }
-
-  function setGoalNameEditing(focused: boolean) {
-    goalNameEditing = focused
-    if (goals !== goalHistoryGoals) scheduleGoalHistoryUpdate()
-  }
-
   function leaveViewMaximized() {
     maximizeClickHandoff = null
     if (!maximizedView) return
     maximizedView = null
-    goalRhythmVisible = goalRhythmVisibleBeforeMaximize
-    if (!goalRhythmVisible) restoreGoalRhythmHide()
   }
 
   function viewSupportsImax(targetView: View) {
@@ -3279,104 +3040,7 @@ return rows`
   }
 
   function maximizeView(targetView: View) {
-    goalRhythmVisibleBeforeMaximize = goalRhythmVisible
     maximizedView = targetView
-    goalRhythmVisible = false
-    clearGoalRhythmAutoShowTimer()
-  }
-
-  function showGoalRhythm() {
-    clearGoalRhythmAutoShowTimer()
-    try {
-      localStorage.removeItem(GOAL_RHYTHM_HIDDEN_UNTIL_KEY)
-    } catch {}
-    leaveViewMaximized()
-    goalRhythmVisible = true
-  }
-
-  function hideGoalRhythm() {
-    const hiddenUntil = Date.now() + GOAL_RHYTHM_HIDE_MS
-    try {
-      localStorage.setItem(GOAL_RHYTHM_HIDDEN_UNTIL_KEY, String(hiddenUntil))
-    } catch {}
-    goalRhythmVisible = false
-    scheduleGoalRhythmAutoShow(hiddenUntil)
-  }
-
-  // The hide survives reloads. Focus also re-checks it, since a sleeping
-  // machine can hold the timer past its deadline.
-  function restoreGoalRhythmHide() {
-    if (maximizedView) return
-    let hiddenUntil = 0
-    try {
-      hiddenUntil = Number(localStorage.getItem(GOAL_RHYTHM_HIDDEN_UNTIL_KEY)) || 0
-    } catch {}
-    if (!hiddenUntil) return
-    if (hiddenUntil <= Date.now()) {
-      showGoalRhythm()
-      return
-    }
-    goalRhythmVisible = false
-    scheduleGoalRhythmAutoShow(hiddenUntil)
-  }
-
-  function scheduleGoalRhythmAutoShow(hiddenUntil: number) {
-    clearGoalRhythmAutoShowTimer()
-    goalRhythmAutoShowTimer = window.setTimeout(showGoalRhythm, Math.max(0, hiddenUntil - Date.now()))
-  }
-
-  function toggleGoalRhythm() {
-    if (goalRhythmVisible) hideGoalRhythm()
-    else showGoalRhythm()
-  }
-
-  function focusGoalInRhythm(goalId: string) {
-    showGoalRhythm()
-    // Bump a nonce so repeated clicks on the same goal badge re-trigger the
-    // scroll/highlight in the rhythm panel even when the id is unchanged.
-    goalRhythmScrollRequest = { goalId, nonce: (goalRhythmScrollRequest?.nonce ?? 0) + 1 }
-  }
-
-  function handleGoalCardBackgroundClick(event: MouseEvent, goalId: Id, active: boolean) {
-    if (!active || !(event.target instanceof Element)) return
-    if (event.target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="button"]')) return
-    focusGoalInRhythm(goalId)
-  }
-
-  function applyGoalOrder(goals: Goal[], order: Id[]): Goal[] {
-    const positions = new Map(order.map((goalId, index) => [goalId, index]))
-    return [...goals].sort(
-      (left, right) => (positions.get(left.id) ?? Number.POSITIVE_INFINITY) - (positions.get(right.id) ?? Number.POSITIVE_INFINITY),
-    )
-  }
-
-  function lockGoalOrderForCurrentVisit(currentView: View, currentOrder: Goal[]) {
-    if (currentView !== 'goals') {
-      lockedGoalOrder = null
-      return
-    }
-
-    if (lockedGoalOrder === null) lockedGoalOrder = currentOrder.map((goal) => goal.id)
-  }
-
-  async function openGoals(goalId?: Id) {
-    view = 'goals'
-    if (!goalId) return
-
-    await tick()
-    // Page scroll restoration also settles after the view update. Center the
-    // explicitly requested goal one frame later so that intentional jump wins.
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    const goalCard = workspaceEl?.querySelector<HTMLElement>(`[data-goal-id="${goalId}"]`)
-    if (!goalCard) return
-
-    scrollElementToCenter(goalCard)
-    highlightedGoalCardId = goalId
-    // Let the highlight layer reach its final transparent frame before removing
-    // the animation trigger.
-    setTimeout(() => {
-      if (highlightedGoalCardId === goalId) highlightedGoalCardId = null
-    }, 1700)
   }
 
   function scrollElementToCenter(element: HTMLElement) {
@@ -3406,45 +3070,6 @@ return rows`
     return null
   }
 
-  function startGoalHistoryResize(event: PointerEvent) {
-    event.preventDefault()
-
-    const handle = event.currentTarget as HTMLElement | null
-    const panel = handle?.closest('.goal-history-panel') as HTMLElement | null
-    const shell = handle?.closest('.content-shell') as HTMLElement | null
-    const effectiveZoom = panel?.currentCSSZoom || 1
-    const startY = event.clientY
-    const startHeight = goalHistoryHeight ?? (panel ? panel.getBoundingClientRect().height / effectiveZoom : 230)
-    let nextHeight = startHeight
-    let frame = 0
-
-    handle?.setPointerCapture?.(event.pointerId)
-    document.body.style.userSelect = 'none'
-
-    // While dragging, write the CSS variable straight to the DOM (rAF-coalesced) instead of
-    // mutating the reactive `goalHistoryHeight`, which would re-render the whole App component on
-    // every pointermove. We commit to reactive state + persist only once on pointerup.
-    const onMove = (move: PointerEvent) => {
-      nextHeight = clampGoalHistoryHeight(startHeight + (startY - move.clientY) / effectiveZoom)
-      if (frame === 0) {
-        frame = requestAnimationFrame(() => {
-          frame = 0
-          shell?.style.setProperty('--goal-history-height', `${nextHeight}px`)
-        })
-      }
-    }
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      if (frame !== 0) cancelAnimationFrame(frame)
-      document.body.style.userSelect = ''
-      goalHistoryHeight = nextHeight
-      localStorage.setItem(GOAL_HISTORY_HEIGHT_KEY, String(nextHeight))
-    }
-
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-  }
 
   async function openQuickAdd() {
     if (!quickAddOpen) quickAddReturnFocus = rememberFocusReturn()
@@ -3827,7 +3452,6 @@ return rows`
       value === 'projectHistory' ||
       value === 'ideas' ||
       value === 'metrics' ||
-      value === 'goals' ||
       value === 'settings'
     )
   }
@@ -3948,49 +3572,6 @@ return rows`
     const month = String(shifted.getMonth() + 1).padStart(2, '0')
     const day = String(shifted.getDate()).padStart(2, '0')
     return `${year}-${month}-${day}`
-  }
-
-  function addGoal() {
-    const name = newGoalName.trim()
-    const matchTerms = parseMatchTerms(newGoalTerms)
-    if (!name || matchTerms.length === 0) {
-      goalFormStatus = 'Add a name and at least one matching word or phrase.'
-      return
-    }
-
-    plannerStore.addGoal(name, newGoalCadenceDays, matchTerms, newGoalHue, 50, newGoalTermsHtml, newGoalNameHtml)
-    newGoalName = ''
-    newGoalNameHtml = ''
-    newGoalFormResets += 1
-    newGoalCadenceDays = 1
-    newGoalTerms = ''
-    newGoalTermsHtml = ''
-    newGoalHue = randomGoalHue(newGoalHue)
-    goalFormStatus = ''
-  }
-
-  function randomGoalHue(excludedHue?: number): number {
-    if (excludedHue === undefined) return Math.floor(Math.random() * 360)
-
-    const hue = Math.floor(Math.random() * 359)
-    return hue >= excludedHue ? hue + 1 : hue
-  }
-
-  async function confirmDeleteArchivedGoal(goalId: Id, goalName: string) {
-    const goal = $plannerStore.goals.find((candidate) => candidate.id === goalId)
-    if (!goal || isGoalActiveOnDate(goal, currentDay)) return
-
-    const completionCount = $plannerStore.goalCompletions.filter((completion) => completion.goalId === goalId).length
-    const message =
-      completionCount > 0
-        ? `Permanently delete “${goalName}” and its ${completionCount} saved completion${completionCount === 1 ? '' : 's'}? You can still undo this action.`
-        : `Permanently delete “${goalName}” from the archive? You can still undo this action.`
-    const confirmed = isTauri()
-      ? await confirmDialog(message, { title: 'Permanently delete goal?', kind: 'warning' })
-      : window.confirm(message)
-    if (!confirmed) return
-
-    plannerStore.deleteGoal(goalId)
   }
 
   async function confirmReplaceExistingPlan(): Promise<boolean> {
@@ -4123,12 +3704,6 @@ return rows`
       return true
     }
     if (date < todayISO() && $plannerStore.plans.some((plan) => plan.date === date)) return false
-    const doabilityReviews = goalsNeedingDoabilityReview(
-      $plannerStore.goals,
-      $plannerStore.goalCompletions,
-      $plannerStore.plans,
-      todayISO(),
-    )
     plannerStore.generatePlan(template.id, date, replaceExisting, quizAnswers)
     const dayIdeaIds = $plannerStore.ideaBuckets.filter((group) => group.kind !== 'trash')
       .flatMap((group) => group.items).filter((item) => item.dayAssignmentDate === date).map((item) => item.id)
@@ -4136,7 +3711,6 @@ return rows`
     if (addCalendarTask) addCalendarTaskToDay(date)
     if (deferProjectPick) addProjectPickTaskToDay(date)
     view = 'today'
-    if (doabilityReviews.length > 0) goalDoabilityReviews = doabilityReviews
     return true
   }
 
@@ -4454,12 +4028,6 @@ return rows`
       return true
     }
 
-    if (event.code === 'KeyG') {
-      event.preventDefault()
-      void openGoals()
-      return true
-    }
-
     return false
   }
 
@@ -4517,18 +4085,6 @@ return rows`
         event.stopPropagation()
         shortcutsHelpOpen = false
       }
-      return
-    }
-
-    if (
-      event.code === 'KeyK' &&
-      event.altKey &&
-      !primaryModifier &&
-      !event.shiftKey
-    ) {
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat) toggleGoalRhythm()
       return
     }
 
@@ -4607,11 +4163,6 @@ return rows`
     if (primaryModifier && !event.altKey && !event.shiftKey && key === 'f') {
       event.preventDefault()
       searchOpen = false
-      if (view === 'goals') {
-        documentFindOpen = false
-        goalSearchInput?.focus()
-        return
-      }
       if (view === 'projects' && projectsPanel) {
         documentFindOpen = false
         projectsPanel.focusSearch()
@@ -4647,18 +4198,6 @@ return rows`
     }
 
     if (view === 'projectSort' && !documentFindOpen && !mobileDrawerOpen && !document.querySelector('[role="dialog"]') && sortPage?.handleKey(event)) return
-
-    if (
-      view === 'goals' &&
-      primaryModifier &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.code === 'KeyS'
-    ) {
-      event.preventDefault()
-      if (!event.repeat) goalStatsOpen = true
-      return
-    }
 
     if (
       view === 'notes' &&
@@ -5127,43 +4666,6 @@ return rows`
       event.preventDefault()
       void redoAndOpenDestination()
     }
-  }
-
-  // Copies every goal, active then archived, as a bulleted note list. Rich HTML
-  // makes real bullets when pasted into a note; plain text keeps "- " markers.
-  async function copyGoalsAsNote() {
-    const ordered = [
-      ...displayedGoals.filter((goal) => isGoalActiveOnDate(goal, currentDay)),
-      ...displayedGoals.filter((goal) => !isGoalActiveOnDate(goal, currentDay)),
-    ]
-    const blocks = goalNoteListBlocks(ordered, goalCompletions, currentDay)
-    const plainText = noteClipboardPlainText(blocks)
-    const html = noteClipboardHTML(blocks)
-    try {
-      if (isTauri()) {
-        await invoke('write_note_clipboard', { plainText, html: `<meta charset='utf-8'>${html}` })
-          .catch(() => writeRichClipboard(plainText, html))
-      } else await writeRichClipboard(plainText, html)
-      goalsCopyState = 'copied'
-    } catch {
-      goalsCopyState = 'failed'
-    }
-    clearTimeout(goalsCopyResetTimer)
-    goalsCopyResetTimer = setTimeout(() => { goalsCopyState = 'idle' }, 1500)
-  }
-
-  async function writeRichClipboard(plainText: string, html: string) {
-    if (typeof ClipboardItem === 'undefined') return navigator.clipboard.writeText(plainText)
-    await navigator.clipboard.write([new ClipboardItem({
-      'text/plain': new Blob([plainText], { type: 'text/plain' }),
-      'text/html': new Blob([html], { type: 'text/html' }),
-    })]).catch(() => navigator.clipboard.writeText(plainText))
-  }
-
-  function goalDueLabel(days: number) {
-    if (days < 0) return `Overdue by ${-days} day${days === -1 ? '' : 's'}`
-    if (days === 0) return 'Due today'
-    return `Due in ${days} day${days === 1 ? '' : 's'}`
   }
 
   function startKeyboardScrollIfUnclaimed(event: KeyboardEvent) {
@@ -6074,10 +5576,6 @@ return rows`
 
     const items = taskActions(planId).copyPlanItems(planId, [itemId])
     if (items.length > 0) writePlanItemsToSystemClipboard({ items, cut: false, sourceDate: plan.date })
-  }
-
-  function insertGoalTask(planId: Id, goal: { name: string; html: string }, targetId: Id, placement: 'before' | 'after') {
-    plannerStore.pastePlanItems(planId, [{ ...createPlanItem(goal.name), html: goal.html }], targetId, placement)
   }
 
   async function pastePlanItemFromMenu(planId: Id, itemId: Id) {
@@ -7099,7 +6597,7 @@ return rows`
     return document.activeElement instanceof HTMLElement && document.activeElement.matches('[data-rich-text-input]')
   }
 
-  // A plain form field (e.g. the goal search box) has focus, so editing
+  // A plain form field (e.g. a search box) has focus, so editing
   // shortcuts like Cmd+A should act on its text, not the daily plan.
   function isFormFieldActive() {
     return document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea, select')
@@ -7723,7 +7221,6 @@ return rows`
       {/if}
       <button data-nav-view="notes" aria-current={view === 'notes' ? 'page' : undefined} class:active={selectedNavView === 'notes'} type="button" title="Notes (Alt+N)" aria-keyshortcuts="Alt+N" on:click={() => selectMobileDrawerView('notes')}><span class="nav-label"><NavIcon name="notes" />Notes</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('N')}</kbd></button>
       <button data-nav-view="metrics" aria-current={view === 'metrics' ? 'page' : undefined} class:active={selectedNavView === 'metrics'} type="button" title="Quizzes (Alt+V)" aria-keyshortcuts="Alt+V" on:click={() => selectMobileDrawerView('metrics')}><span class="nav-label"><NavIcon name="metrics" />Quizzes</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('V')}</kbd></button>
-      <button data-nav-view="goals" aria-current={view === 'goals' ? 'page' : undefined} class:active={selectedNavView === 'goals'} type="button" title="Goals (Alt+G)" aria-keyshortcuts="Alt+G" on:click={() => selectMobileDrawerView('goals')}><span class="nav-label"><NavIcon name="goals" />Goals</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('G')}</kbd></button>
       <button data-nav-view="projects" aria-current={view === 'projects' || view === 'projectSort' ? 'page' : undefined} class:active={selectedNavView === 'projects' || selectedNavView === 'projectSort'} type="button" title="Projects (Alt+P)" aria-keyshortcuts="Alt+P" on:click={() => { linkedProjectId = ''; selectMobileDrawerView('projects') }}><span class="nav-label"><NavIcon name="projects" />Projects</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('P')}</kbd></button>
       {#if projectHistoryNavigationVisible}
         <button class="nav-child" data-nav-view="projectHistory" aria-current={view === 'projectHistory' ? 'page' : undefined} class:active={selectedNavView === 'projectHistory'} type="button" title="Project History" on:click={() => selectMobileDrawerView('projectHistory')}><span class="nav-label"><NavIcon name="lists" />Project History</span></button>
@@ -7772,7 +7269,6 @@ return rows`
       {/if}
       <p class="tiny sidebar-stats">
         <span>{$plannerStore.plans.length} saved days</span>
-        <span>{activeGoalCount} active goals</span>
       </p>
     </div>
   </aside>
@@ -7789,7 +7285,7 @@ return rows`
     bind:this={mobileDrawerBackdropEl}
   ></button>
 
-  <div class="content-shell" style={contentShellStyle}>
+  <div class="content-shell">
     {#if navigationMessage}<p class="navigation-link-status" role="status">{navigationMessage}</p>{/if}
     <section
       class="workspace"
@@ -7808,12 +7304,10 @@ return rows`
       <NextTaskPanel
         plan={currentDayPlan}
         next={nextTask}
-        {goals}
         {listTemplates}
         {metrics}
         {notes}
         onOpenLink={(link, itemId) => currentDayPlan && openLink(link, { container: 'plan', containerId: currentDayPlan.id, itemId }, currentDay)}
-        onGoalClick={(goalId) => { void openGoals(goalId) }}
         onComplete={(planId, itemId) => plannerStore.patchPlanItem(planId, itemId, { done: true })}
         onOpenToday={() => openDateInToday(currentDay)}
       />
@@ -7904,11 +7398,7 @@ return rows`
                     onPasteItem={pastePlanItemFromMenu}
                     onCutItem={cutPlanItemFromMenu}
                     onTextShiftArrow={selectItemWithAdjacent}
-                    {goals}
-                    {goalCompletions}
                     planDate={plan.date}
-                    onGoalBadgeClick={focusGoalInRhythm}
-                    {insertGoalTask}
                     {listTemplates}
                     {metrics}
                     {notes}
@@ -8676,243 +8166,6 @@ return rows`
       />
     {/if}
 
-    {#if view === 'goals'}
-      <header class="page-header">
-        <div>
-          <h2>Goals</h2>
-        </div>
-        <div class="page-actions goals-header-actions">
-          <button
-            class="page-action"
-            type="button"
-            title={`Stats (${primaryShortcutLabel('S')})`}
-            aria-keyshortcuts={isMac ? 'Meta+S' : 'Control+S'}
-            on:click={() => (goalStatsOpen = true)}
-          >
-            <span>Stats</span><kbd class="nav-shortcut" aria-hidden="true">{primaryShortcutLabel('S')}</kbd>
-          </button>
-          <button
-            class="page-action"
-            type="button"
-            title="Copy goals as a note list"
-            disabled={goals.length === 0}
-            on:click={() => { void copyGoalsAsNote() }}
-          >
-            {goalsCopyState === 'copied' ? 'Copied' : goalsCopyState === 'failed' ? 'Copy failed' : 'Copy'}
-          </button>
-          <input
-            class="goal-search-input"
-            type="search"
-            aria-label="Search goals"
-            placeholder={`Search goals… (${isMac ? '⌘F' : 'Ctrl+F'})`}
-            bind:this={goalSearchInput}
-            bind:value={goalSearch}
-          />
-        </div>
-      </header>
-
-      <div class="goal-create-panel">
-        <div class="goal-create-intro">
-          <h3>Add a goal</h3>
-          <p>It completes automatically when a checked daily-plan item contains any matching word or phrase.</p>
-        </div>
-        <label class="goal-name-field">
-          <span>Name</span>
-          <RichTextEditor
-            className="goal-rules-editor"
-            kind="goal-name"
-            inputId="new-goal-name"
-            placeholder="Strenuous exercise"
-            html={newGoalNameHtml}
-            text={newGoalName}
-            ariaLabel="New goal name"
-            revision={$plannerStore.historyRevision + newGoalFormResets}
-            singleLine
-            onKeyDown={(_editor, event) => {
-              if (event.key !== 'Enter' || event.isComposing) return
-              event.preventDefault()
-              addGoal()
-            }}
-            onChange={(html, text) => {
-              newGoalNameHtml = html
-              newGoalName = text
-            }}
-          />
-        </label>
-        <label class="goal-cadence-field">
-          <span>Every</span>
-          <div>
-            <input aria-label="New goal cadence days" type="number" min="1" max="3650" bind:value={newGoalCadenceDays} />
-            <span>days</span>
-          </div>
-        </label>
-        <label class="goal-terms-field">
-          <span>Matches any</span>
-          <RichTextEditor
-            className={`goal-rules-editor${newGoalNameMismatch ? ' goal-rules-editor-mismatch' : ''}`}
-            kind="goal-match-terms"
-            inputId="new-goal-match-terms"
-            placeholder="lift, swim, bike"
-            html={newGoalTermsHtml}
-            text={newGoalTerms}
-            ariaLabel="New goal matching terms"
-            revision={$plannerStore.historyRevision + newGoalFormResets}
-            onKeyDown={(_editor, event) => {
-              if (event.key !== 'Enter' || event.isComposing) return
-              event.preventDefault()
-              addGoal()
-            }}
-            onChange={(html, text) => {
-              newGoalTermsHtml = html
-              newGoalTerms = text
-            }}
-          />
-          {#if newGoalNameMismatch}
-            <small class="goal-name-match-warning" role="status">Goal name doesn’t match any term, so its inserted item won’t match.</small>
-          {/if}
-        </label>
-        <button
-          class="primary goal-add-button"
-          type="button"
-          style={`--goal-hue: ${newGoalHue}`}
-          on:click={addGoal}
-        >Add goal</button>
-        {#if goalFormStatus}
-          <p class="goal-form-status">{goalFormStatus}</p>
-        {/if}
-      </div>
-
-      <div class="goal-list">
-        {#each groupedFilteredGoals as goal (goal.id)}
-          {@const active = isGoalActiveOnDate(goal, currentDay)}
-          {@const goalCompletionHistory = goalCompletions.filter((completion) => completion.goalId === goal.id)}
-          {@const completionCount = goalCompletionHistory.length}
-          {@const daysUntilDue = goalDaysUntilLapse(goal, goalCompletionHistory, currentDay)}
-          {@const firstPeriod = goal.activityPeriods[0]}
-          {#if !active && goal.id === archivedFilteredGoals[0]?.id}
-            <h3 class="goal-archive-title">Archive</h3>
-          {/if}
-          <!-- The card's pointer-only background action complements its accessible child controls. -->
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-          <article
-            class="goal-card"
-            class:archived={!active}
-            class:goal-card-focus={highlightedGoalCardId === goal.id}
-            data-goal-id={goal.id}
-            style={`--goal-hue: ${goal.hue}; --goal-lightness-shift: ${goalLightnessShift(goal.lightness)}%`}
-            on:click={(event) => handleGoalCardBackgroundClick(event, goal.id, active)}
-          >
-            <div class="goal-card-accent"></div>
-            <div class="goal-card-main">
-              <div class="goal-card-title-row">
-                <RichTextEditor
-                  className="goal-name-input"
-                  kind="goal-name"
-                  inputId={`goal-name:${goal.id}`}
-                  html={goal.nameHtml}
-                  text={goal.name}
-                  ariaLabel={`Goal name: ${goal.name}`}
-                  revision={$plannerStore.historyRevision}
-                  singleLine
-                  onFocusChange={setGoalNameEditing}
-                  onInternalLinkClick={(link) => openLink(link, null)}
-                  onChange={(html, text) => plannerStore.patchGoal(goal.id, { name: text, nameHtml: html })}
-                />
-                <GoalCopyButton name={goal.name} />
-                <span class:active class="goal-state">{active ? 'Active' : 'Archived'}</span>
-              </div>
-              <div class="goal-card-fields">
-                <div class="goal-field goal-cadence-field">
-                  <span>Complete every</span>
-                  <div>
-                    <input
-                      aria-label={`Cadence days for ${goal.name}`}
-                      type="number"
-                      min="1"
-                      max="3650"
-                      value={goal.cadenceDays}
-                      on:change={(event) => plannerStore.patchGoal(goal.id, { cadenceDays: Number(event.currentTarget.value) })}
-                    />
-                    <span>days</span>
-                  </div>
-                </div>
-                {#if firstPeriod}
-                  <div class="goal-field goal-start-field">
-                    <span>Started on</span>
-                    <input
-                      aria-label={`Start date for ${goal.name}`}
-                      type="date"
-                      value={firstPeriod.startDate}
-                      max={firstPeriod.endDate ?? undefined}
-                      on:change={(event) => {
-                        const value = event.currentTarget.value
-                        if (value) plannerStore.setGoalStartDate(goal.id, value)
-                        else event.currentTarget.value = firstPeriod.startDate
-                      }}
-                    />
-                  </div>
-                {/if}
-                <label class="goal-field goal-rules-field">
-                  <span>A checked item matches any of</span>
-                  <RichTextEditor
-                    className={`goal-rules-editor${!goalNameMatchesAnyTerm(goal.name, goal.matchTerms) ? ' goal-rules-editor-mismatch' : ''}`}
-                    kind="goal-match-terms"
-                    inputId={`goal-match-terms:${goal.id}`}
-                    html={goal.matchTermsHtml}
-                    text={goal.matchTerms.join(', ')}
-                    ariaLabel={`Matching terms for ${goal.name}`}
-                    revision={$plannerStore.historyRevision}
-                    onChange={(html, text) => plannerStore.patchGoal(goal.id, {
-                      matchTerms: parseMatchTerms(text),
-                      matchTermsHtml: html,
-                    })}
-                  />
-                  {#if !goalNameMatchesAnyTerm(goal.name, goal.matchTerms)}
-                    <small class="goal-name-match-warning" role="status">Goal name doesn’t match any term, so its inserted item won’t match.</small>
-                  {/if}
-                </label>
-                <GoalRecentHistory
-                  {goal}
-                  completions={goalCompletionHistory}
-                  currentDate={currentDay}
-                  onOpenDate={openDateInToday}
-                />
-              </div>
-            </div>
-            <div class="goal-card-actions">
-              <button
-                type="button"
-                on:click={() => plannerStore.setGoalActive(goal.id, !active)}
-              >
-                {active ? 'Archive' : 'Reactivate'}
-              </button>
-              {#if !active}
-                <button class="danger-text" type="button" on:click={() => { void confirmDeleteArchivedGoal(goal.id, goal.name) }}>Delete</button>
-              {/if}
-            </div>
-            <div class="goal-card-footer">
-              <p class="goal-card-meta">
-                {completionCount} saved completion{completionCount === 1 ? '' : 's'}
-              </p>
-              {#if daysUntilDue !== null}
-                <p class="goal-card-meta goal-card-due" class:overdue={daysUntilDue < 0}>{goalDueLabel(daysUntilDue)}</p>
-              {/if}
-            </div>
-          </article>
-        {:else}
-          <div class="empty-state">
-            {#if goalSearch.trim()}
-              <h3>No goals match “{goalSearch.trim()}”</h3>
-              <p>Try a different word, or clear the search to see every goal.</p>
-            {:else}
-              <h3>No goals yet</h3>
-              <p>Add one above. Matching starts immediately for completed items on recent plans.</p>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {/if}
-
     {#if view === 'situate'}<SituatePanel />{/if}
     <SituateQuiz />
     <SituateMissed />
@@ -9085,7 +8338,7 @@ return rows`
             <div class="completed-color-controls">
               <div class="done-tint-control">
                 <span class="color-control-label">Checkbox</span>
-                <GoalColorPicker
+                <ColorSwatchPicker
                   hue={checkboxPickerColor.hue}
                   lightness={checkboxPickerColor.lightness}
                   ariaLabel="Checked checkbox color"
@@ -9105,7 +8358,7 @@ return rows`
 
               <div class="done-tint-control">
                 <span class="color-control-label">Row tint</span>
-                <GoalColorPicker
+                <ColorSwatchPicker
                   hue={doneTintPickerColor.hue}
                   lightness={doneTintPickerColor.lightness}
                   ariaLabel="Completed item tint color"
@@ -9208,7 +8461,7 @@ return rows`
         <section class="settings-section" data-cp="export">
           <div>
             <h3>Manual export</h3>
-            <p>Save a portable copy of your plans, templates, goals, and operation log.</p>
+            <p>Save a portable copy of your plans, templates, and operation log.</p>
           </div>
 
           <div class="export-panel">
@@ -9306,23 +8559,6 @@ return rows`
       {/if}
     {/if}
     </section>
-
-    <!-- The native startup store contains seed goals until hydration succeeds. -->
-    <RecentPage retained={!$databaseLoadPending && !$databaseLoadError && $recentPages.includes('today') && (goalRhythmVisible || viewMaximized)} active={view === 'today'}>
-      <GoalHistoryPanel
-        goals={renderedRhythmGoals}
-        completions={renderedRhythmCompletions}
-        incompleteDates={renderedRhythmIncompleteDates}
-        viewedDate={renderedRhythmDate}
-        visible={goalRhythmVisible && view === 'today'}
-        onOpenGoals={openGoals}
-        onOpenDate={openDateInToday}
-        onResizeStart={startGoalHistoryResize}
-        onHide={hideGoalRhythm}
-        hideShortcutLabel={isMobile ? null : altShortcutLabel('K')}
-        scrollRequest={goalRhythmScrollRequest}
-      />
-    </RecentPage>
 
     {#if listOverlayInstance && listOverlayView && $recentPages.includes(listOverlayView)}
       {#key listOverlay}
@@ -9488,34 +8724,6 @@ return rows`
       />
     {/if}
 
-    {#if goalStatsOpen && view === 'goals'}
-      <GoalStatsModal
-        {goals}
-        completions={goalCompletions}
-        currentDate={currentDay}
-        onClose={() => (goalStatsOpen = false)}
-      />
-    {/if}
-
-    {#if view === 'today' && goalDoabilityReviews.length > 0}
-      <GoalDoabilityModal
-        reviews={goalDoabilityReviews}
-        canAdd={Boolean(activePlan)}
-        onAddGoal={async (goalId) => {
-          const plan = activePlan
-          const goal = $plannerStore.goals.find((candidate) => candidate.id === goalId)
-          if (!plan || !goal) return false
-          const [itemId] = plannerStore.pastePlanItems(plan.id, [createPlanItem(goal.name)], plan.items[0]?.id ?? null, 'before')
-          await plannerStore.flushPendingOperations()
-          return $plannerStore.plans.some((candidate) => candidate.id === plan.id && candidate.items.some((item) => item.id === itemId))
-        }}
-        onClose={() => (goalDoabilityReviews = [])}
-        onSelectGoal={(goalId) => {
-          void openGoals(goalId)
-        }}
-      />
-    {/if}
-
     {#if ideaSort}
       {#key ideaSort}
         <IdeaSortModal
@@ -9560,7 +8768,6 @@ return rows`
 {/if}
 
 <Celebration bind:this={celebration} />
-<GoalBurst bind:this={goalBurst} />
 
 {#if templateReview}
   <OverlayModal

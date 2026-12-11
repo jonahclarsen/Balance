@@ -193,7 +193,7 @@ impl Drop for ReferenceRelay {
 
 /// A minimal but complete app state (the shape `read_app_state_from_database`
 /// produces and `replace_app_state` consumes).
-fn state(device_id: &str, goals: Value) -> Value {
+fn state(device_id: &str, notes: Value) -> Value {
     json!({
         "schemaVersion": 1,
         "deviceId": device_id,
@@ -202,13 +202,11 @@ fn state(device_id: &str, goals: Value) -> Value {
         "activePlanDate": "2026-06-23",
         "templates": [],
         "plans": [],
-        "goals": goals,
-        "goalCompletions": [],
         "listTemplates": [],
         "lists": [],
         "metrics": [],
         "metricEntries": [],
-        "notes": [],
+        "notes": notes,
         "operations": [],
     })
 }
@@ -271,8 +269,6 @@ fn domain(state: &Value) -> Value {
         "preferences": state["preferences"],
         "templates": state["templates"],
         "plans": state["plans"],
-        "goals": state["goals"],
-        "goalCompletions": state["goalCompletions"],
         "listTemplates": state["listTemplates"],
         "lists": state["lists"],
         "metrics": state["metrics"],
@@ -1577,12 +1573,12 @@ fn first_sync_converges_and_the_joiner_keeps_its_own_device_id() {
     let a = open_seeded(
         &sa.path,
         "key-a",
-        &state("device-A", json!([{ "id": "g1", "name": "Read" }])),
+        &state("device-A", json!([{ "id": "n1", "title": "Read" }])),
     );
     let b = open_seeded(
         &sb.path,
         "key-b",
-        &state("device-B", json!([{ "id": "gx", "name": "PhoneJunk" }])),
+        &state("device-B", json!([{ "id": "nx", "title": "PhoneJunk" }])),
     );
     enable_primary(&a).expect("enable primary");
     enable_joiner(&b).expect("enable joiner");
@@ -1591,7 +1587,7 @@ fn first_sync_converges_and_the_joiner_keeps_its_own_device_id() {
     let b = TestStore::new(b);
 
     // The joiner's local data is cleared, ready to adopt the primary's.
-    assert_eq!(b.state()["goals"], json!([]), "joiner cleared its own data");
+    assert_eq!(b.state()["notes"], json!([]), "joiner cleared its own data");
 
     exchange(&b, &a, &SyncKey::generate());
 
@@ -1600,7 +1596,7 @@ fn first_sync_converges_and_the_joiner_keeps_its_own_device_id() {
         domain(&b.state()),
         "joiner adopted the primary's state"
     );
-    assert_eq!(b.state()["goals"], json!([{ "id": "g1", "name": "Read" }]));
+    assert_eq!(b.state()["notes"], json!([{ "id": "n1", "title": "Read" }]));
     assert_eq!(
         a.read(|conn| state_hash(conn, &MATERIALIZED_TABLES).unwrap()),
         b.read(|conn| state_hash(conn, &MATERIALIZED_TABLES).unwrap()),
@@ -2430,6 +2426,7 @@ fn checkpoint_replays_exact_state_and_clears_accumulated_history() {
                 "children": []
             }]
         }],
+        // Rows of the retired Goals feature stay stored for a later restore.
         "goals": [{ "id": "goal-1", "name": "Eat well" }],
         "goalCompletions": [{ "goalId": "goal-1", "date": "2026-07-29", "completed": true }],
         "listTemplates": [{
@@ -2547,6 +2544,15 @@ fn checkpoint_replays_exact_state_and_clears_accumulated_history() {
         before,
         "a later sync replay must also reconstruct the same state"
     );
+    assert_eq!(
+        crate::read_entity_collection(&connection, "goals").unwrap(),
+        json!([{ "id": "goal-1", "name": "Eat well" }]),
+        "retired goal rows survive checkpoints and replay"
+    );
+    assert_eq!(
+        crate::read_entity_collection(&connection, "goalCompletions").unwrap(),
+        json!([{ "goalId": "goal-1", "date": "2026-07-29", "completed": true }]),
+    );
 }
 
 #[test]
@@ -2587,7 +2593,7 @@ fn checkpoint_mismatch_rolls_back_log_history_and_state() {
     let mut connection = open_seeded(
         &scratch.path,
         "key",
-        &state("device-A", json!([{ "id": "goal-1", "name": "Keep me" }])),
+        &state("device-A", json!([{ "id": "note-1", "title": "Keep me" }])),
     );
     enable_primary(&connection).unwrap();
     persist_operation_to_database(
@@ -3625,7 +3631,7 @@ fn nearby_devices_converge_over_the_authenticated_local_transport() {
     let a = open_seeded(
         &sa.path,
         "key-a",
-        &state("device-A", json!([{ "id": "g1", "name": "Read" }])),
+        &state("device-A", json!([{ "id": "n1", "title": "Read" }])),
     );
     let b = open_seeded(&sb.path, "key-b", &state("device-B", json!([])));
     enable_primary(&a).unwrap();
@@ -3636,7 +3642,7 @@ fn nearby_devices_converge_over_the_authenticated_local_transport() {
 
     let first = lan_exchange(&b, &a, &keys);
     assert_eq!(first.received, 1, "the joiner receives the baseline");
-    assert_eq!(b.state()["goals"], json!([{ "id": "g1", "name": "Read" }]));
+    assert_eq!(b.state()["notes"], json!([{ "id": "n1", "title": "Read" }]));
     assert_eq!(
         a.read(|conn| state_hash(conn, &MATERIALIZED_TABLES).unwrap()),
         b.read(|conn| state_hash(conn, &MATERIALIZED_TABLES).unwrap()),
@@ -3745,7 +3751,7 @@ fn paired_devices_on_one_network_discover_each_other_and_sync() {
     let a = open_seeded(
         &sa.path,
         "key-a",
-        &state("device-A", json!([{ "id": "g1", "name": "Read" }])),
+        &state("device-A", json!([{ "id": "n1", "title": "Read" }])),
     );
     let b = open_seeded(&sb.path, "key-b", &state("device-B", json!([])));
     enable_primary(&a).unwrap();
@@ -3793,7 +3799,7 @@ fn paired_devices_on_one_network_discover_each_other_and_sync() {
         assert_eq!(outcome.received, 1);
         served.join().unwrap().unwrap();
     });
-    assert_eq!(b.state()["goals"], json!([{ "id": "g1", "name": "Read" }]));
+    assert_eq!(b.state()["notes"], json!([{ "id": "n1", "title": "Read" }]));
 }
 
 // ---------------------------------------------------------------------------

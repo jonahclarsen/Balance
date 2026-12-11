@@ -15,7 +15,7 @@ test('arrowing between tasks on Today keeps the focused task on screen', async (
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'arrow-scroll-test', localSequence: 0, historyRevision: 0, activePlanDate: date, templates: [],
       plans: [{ id: 'plan', date, title: 'Day', dailyReminder: '', items }],
-      listTemplates: [], lists: [], metrics: [], metricEntries: [], goals: [], goalCompletions: [], operations: [],
+      listTemplates: [], lists: [], metrics: [], metricEntries: [], operations: [],
     }))
   }, date)
   await page.reload()

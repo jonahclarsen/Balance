@@ -83,8 +83,6 @@ test.beforeEach(async ({ page }) => {
           children: [],
         }],
       }],
-      goals: [],
-      goalCompletions: [],
       listTemplates: [],
       lists: [],
       metrics: [],

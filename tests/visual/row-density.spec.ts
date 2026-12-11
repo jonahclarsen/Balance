@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// A worst-case row: deeply indented, carrying a time range and a goal badge, with
+// A worst-case row: deeply indented, carrying a time range, with
 // text long enough to need real width.
 const DEEP_TEXT = 'Write the weekly review and file the receipts'
 
@@ -34,22 +34,6 @@ test.beforeEach(async ({ page }) => {
         lists: [],
         metrics: [],
         metricEntries: [],
-        goals: [
-          {
-            id: 'goal_review',
-            name: 'Weekly review',
-            nameHtml: 'Weekly review',
-            cadenceDays: 7,
-            matchTerms: ['review'],
-            matchTermsHtml: 'review',
-            hue: 165,
-            lightness: 50,
-            activityPeriods: [{ startDate: '2020-01-01', endDate: null }],
-            createdAt: '2020-01-01T00:00:00Z',
-            updatedAt: '2020-01-01T00:00:00Z',
-          },
-        ],
-        goalCompletions: [],
         operations: [],
       }),
     )
@@ -62,16 +46,11 @@ async function deepRowGeometry(page: Page) {
   return page.getByRole('listitem', { name: `Plan item: ${DEEP_TEXT}` }).evaluate((element) => {
     const shell = element.closest('.item-shell') as HTMLElement
     const text = element.querySelector('[data-plan-text-input]') as HTMLElement
-    const badges = element.querySelector('.plan-goal-badges') as HTMLElement
     const time = element.querySelector('.time-range') as HTMLElement
-    const badge = element.querySelector('.plan-goal-badge') as HTMLElement
     return {
       rowWidth: shell.getBoundingClientRect().width,
-      rowRight: element.getBoundingClientRect().right,
       textWidth: text.getBoundingClientRect().width,
       textTop: text.getBoundingClientRect().top,
-      badgeTop: badges.getBoundingClientRect().top,
-      badgeRight: badge.getBoundingClientRect().right,
       timeTop: time.getBoundingClientRect().top,
       rowHeight: element.getBoundingClientRect().height,
     }
@@ -84,11 +63,7 @@ test('a deeply indented task keeps readable text width as its row narrows', asyn
   // Full-width: everything still sits on one line.
   const wide = await deepRowGeometry(page)
   expect(wide.textWidth).toBeGreaterThanOrEqual(320)
-  expect(Math.abs(wide.badgeTop - wide.textTop)).toBeLessThan(20)
   expect(Math.abs(wide.timeTop - wide.textTop)).toBeLessThan(20)
-  // The goal badge is the last thing on the row and must keep a gutter rather
-  // than sitting flush against the row's edge.
-  expect(wide.rowRight - wide.badgeRight).toBeGreaterThanOrEqual(8)
 
   // A narrower window must leave enough room to read and edit the task.
   await page.setViewportSize({ width: 1000, height: 820 })

@@ -32,7 +32,7 @@ const questions = [
 
 function texts(answers: Record<string, string | null>) {
   const visit = (items: { text: string; children: any[] }[]): string[] => items.flatMap((entry) => [entry.text, ...visit(entry.children)])
-  return visit(generatePlanFromTemplate(template, '2026-09-30', '', [], [], answers).items)
+  return visit(generatePlanFromTemplate(template, '2026-09-30', '', answers).items)
 }
 
 test('steps follow template order, skip blank questions and record question ancestors', () => {
@@ -66,6 +66,6 @@ test('a question whose only answer is blank takes a typed answer after the quest
   ])
   expect(templateQuizSteps(template, questions).every(({ typedAnswerPrefix }) => typedAnswerPrefix === null)).toBe(true)
 
-  const generated = generatePlanFromTemplate(typedTemplate, '2026-09-30', '', [], [], { focus: { text: 'Focus: <taxes>' }, mood: null })
+  const generated = generatePlanFromTemplate(typedTemplate, '2026-09-30', '', { focus: { text: 'Focus: <taxes>' }, mood: null })
   expect(generated.items.map(({ text, html }) => [text, html])).toEqual([['Focus: <taxes>', 'Focus: &lt;taxes&gt;']])
 })

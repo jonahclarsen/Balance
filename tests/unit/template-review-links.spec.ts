@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test'
 import {
-  createInitialState,
-  DEFAULT_TEMPLATE_REVIEW_GOAL_CADENCE_DAYS,
   linkifyItemText,
   resolveItemLinks,
   templateReviewFromURL,
@@ -30,17 +28,4 @@ test('template review links are recognized for day and list templates', () => {
     expect(templateReviewFromURL(bad)).toBeNull()
     expect(resolveItemLinks(bad, [], [])).toEqual([])
   }
-})
-
-test('a fresh workspace starts with a goal that reviews the default day every ten days', () => {
-  const state = createInitialState()
-  const [template] = state.templates
-  const [goal] = state.goals
-
-  expect(state.goals).toHaveLength(1)
-  expect(goal.cadenceDays).toBe(DEFAULT_TEMPLATE_REVIEW_GOAL_CADENCE_DAYS)
-  expect(goal.nameHtml).toContain(`href="${templateReviewURL('day', template.id)}"`)
-  expect(resolveItemLinks(goal.nameHtml, [], [])).toEqual([
-    { kind: 'templateReview', templateKind: 'day', templateId: template.id, label: 'Recommit to day plan' },
-  ])
 })

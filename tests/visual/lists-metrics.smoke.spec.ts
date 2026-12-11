@@ -57,8 +57,6 @@ test('arrow navigation lands on list-linked plan items', async ({ page }) => {
         lists: [],
         metrics: [],
         metricEntries: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )
@@ -438,8 +436,6 @@ test('finishing a list survey opens the next row survey', async ({ page }) => {
         lists: [],
         metrics: [metric('metric_mood', 'Mood'), metric('metric_sleep', 'Sleep')],
         metricEntries: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )

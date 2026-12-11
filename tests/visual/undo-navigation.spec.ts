@@ -37,8 +37,8 @@ test('undo opens the sidebar page that owns the restored change', async ({ page 
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
     return state.operations?.at(-1)?.payload?.action
   })).toBe('rename_list_template')
-  await page.getByTitle('Goals (Alt+G)', { exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Goals', exact: true })).toBeVisible()
+  await page.getByTitle('Projects (Alt+P)', { exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
 
   await dispatchUndo(page)
 

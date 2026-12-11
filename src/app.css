@@ -64,11 +64,6 @@
   --time-warn-bg: #fbf0e1;
   --time-warn-ink: #9a5e22;
   --focus-ring: rgba(47, 111, 104, 0.25);
-  --goal-segment-border-lightness: 58%;
-  --goal-segment-current-border-lightness: 50%;
-  --goal-segment-bg-lightness: 96%;
-  --goal-segment-completed-bg-lightness: 89%;
-  --goal-open-mark-lightness: 50%;
 }
 
 /* Historical days persist theme IDs forever. Never delete a theme's CSS block;
@@ -329,8 +324,6 @@
   --time-border: #b8cfe1;
   --time-bg: #e7f3f6;
   --focus-ring: rgb(161 60 145 / 0.26);
-  --iridescent-goal-line: #ddd3e6;
-  --iridescent-goal-line-strong: #beaed0;
   --iridescent-border-pink: color-mix(in srgb, var(--line) 66%, #ee73b3);
   --iridescent-border-aqua: color-mix(in srgb, var(--line) 66%, #54cbd4);
   --iridescent-border-gold: color-mix(in srgb, var(--line) 70%, #eeae5d);
@@ -397,11 +390,6 @@
   --time-warn-bg: #352a1c;
   --time-warn-ink: #dab98e;
   --focus-ring: rgba(121, 185, 174, 0.28);
-  --goal-segment-border-lightness: 38%;
-  --goal-segment-current-border-lightness: 44%;
-  --goal-segment-bg-lightness: 20%;
-  --goal-segment-completed-bg-lightness: 27%;
-  --goal-open-mark-lightness: 38%;
 }
 
 :root[data-color-scheme='dark'][data-theme='ocean'] {
@@ -647,8 +635,6 @@
   --time-border: #4c6877;
   --time-bg: #203840;
   --focus-ring: rgb(238 140 210 / 0.3);
-  --iridescent-goal-line: #493b54;
-  --iridescent-goal-line-strong: #695676;
   --iridescent-border-pink: color-mix(in srgb, var(--line) 58%, #ed70b0);
   --iridescent-border-aqua: color-mix(in srgb, var(--line) 58%, #4cc5d1);
   --iridescent-border-gold: color-mix(in srgb, var(--line) 62%, #e9a657);
@@ -762,7 +748,6 @@
   .recovery-panel-status:not(.error),
   .recovery-row,
   .recovery-json,
-  .goal-create-panel,
   .segmented,
   .metric-card,
   .notes-workspace,
@@ -796,7 +781,6 @@
   .recovery-panel-status:not(.error),
   .recovery-row,
   .recovery-json,
-  .goal-create-panel,
   .segmented,
   .metric-card,
   .notes-workspace,
@@ -1563,7 +1547,7 @@ nav button.active {
 .content-shell {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) var(--goal-history-height, clamp(190px, 22vh, 270px));
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
@@ -1580,12 +1564,6 @@ nav button.active {
   .imax-page-header {
     min-height: var(--imax-page-header-min-height);
   }
-}
-
-.goal-search-input {
-  flex: 0 1 260px;
-  min-width: 0;
-  min-height: 36px;
 }
 
 /* Every page's top-right actions share one button style. */
@@ -1606,16 +1584,6 @@ nav button.active {
   min-height: 36px;
   padding: 6px 12px;
   font-size: 14px;
-}
-
-.goals-header-actions {
-  flex: 0 1 420px;
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-.goals-header-actions .goal-search-input {
-  flex: 1 1 260px;
 }
 
 .generate-day-button {
@@ -1784,11 +1752,6 @@ nav button.active {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.plan-row.goal-drop-target {
-  background: color-mix(in srgb, var(--drop-inside) 72%, transparent);
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-
 .plan-row.whole-row-selection,
 .template-main.whole-row-selection {
   position: relative;
@@ -1834,7 +1797,6 @@ nav button.active {
 .day-pane-heading {
   min-width: 0;
 }
-
 
 .drag-handle {
   display: inline-grid;
@@ -2134,36 +2096,6 @@ body.mobile-checkbox-dragging {
   text-decoration: line-through;
 }
 
-.plan-goal-badges {
-  display: flex;
-  max-width: min(38%, 420px);
-  flex: 0 1 auto;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  /* Badges are the last thing on the row, so they need the gutter the row's
-     buttons used to provide. Matches .item-text's inner padding, which lines the
-     pills up with where the text stops rather than with the row's hard edge. */
-  margin-right: 10px;
-}
-
-.plan-goal-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 180px;
-  border: 1px solid hsl(var(--goal-hue) 48% calc(48% + var(--goal-lightness-shift, 0%)) / 0.4);
-  border-radius: 999px;
-  background: hsl(var(--goal-hue) 58% calc(92% + var(--goal-lightness-shift, 0%)));
-  padding: 3px 7px;
-  color: hsl(var(--goal-hue) 65% calc(27% + var(--goal-lightness-shift, 0%)));
-  font-size: 11px;
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .row-actions,
 .template-actions {
   display: flex;
@@ -2196,8 +2128,8 @@ body.mobile-checkbox-dragging {
 
 /* ---- Task rows adapt to their own width ----
    Three tiers, each giving the text back the space the chrome was taking:
-   trim the controls, then drop the goal badges to their own line, then stack the
-   time range with the text. A deeply indented row hits these on a wide screen
+   trim the controls, then tighten nested indentation, then stack the time range
+   with the text. A deeply indented row hits these on a wide screen
    exactly as a top-level row does on a phone. */
 
 @container task-row (max-width: 620px) {
@@ -2227,14 +2159,6 @@ body.mobile-checkbox-dragging {
   .time-part {
     padding: 4px 1px;
   }
-
-  .plan-goal-badges {
-    max-width: min(32%, 240px);
-  }
-
-  .plan-goal-badge {
-    max-width: 130px;
-  }
 }
 
 @container task-row (max-width: 480px) {
@@ -2250,22 +2174,6 @@ body.mobile-checkbox-dragging {
 
   .children {
     margin-left: 5px;
-  }
-
-  /* Badges stop competing with the text for the same line and sit under it.
-     The gutter moves from margin to padding here: this item does not shrink, so
-     a margin on top of a 100% basis would push it past the row's right edge. */
-  .plan-row > .plan-goal-badges {
-    flex: 1 0 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    max-width: none;
-    margin-right: 0;
-    padding-left: var(--row-chrome-width);
-    padding-right: 10px;
-    padding-bottom: 4px;
   }
 }
 
@@ -3155,8 +3063,6 @@ time[data-balance-time]:not(.note-time) {
   text-align: left;
   transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
 }
-
-
 
 .color-scheme-option:hover {
   border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
@@ -4200,1080 +4106,8 @@ time[data-balance-time]:not(.note-time) {
   overflow-wrap: anywhere;
 }
 
-.goal-create-panel,
-.goal-card {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
-  box-shadow: var(--shadow);
-}
-
-.goal-create-panel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 10px 12px;
-  margin-bottom: 18px;
-  padding: 12px 16px;
-}
-
-.goal-create-intro {
-  flex: 1 0 100%;
-}
-
-.goal-create-panel > label {
-  flex: 1 1 130px;
-}
-
-.goal-create-panel > label.goal-name-field {
-  flex: 2 1 180px;
-}
-
-.goal-create-panel > label.goal-terms-field {
-  flex: 2 1 200px;
-}
-
-.goal-create-panel > label.goal-cadence-field {
-  flex: 0 1 130px;
-}
-
-.goal-create-panel label,
-.goal-card-fields .goal-field {
-  display: grid;
-  align-content: end;
-  gap: 6px;
-  min-width: 0;
-}
-
-.goal-create-panel label > span,
-.goal-card-fields .goal-field > span {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.goal-create-intro,
-.goal-card-main {
-  display: grid;
-  gap: 3px;
-}
-
-.goal-create-intro p,
-.goal-card-meta,
-.goal-form-status {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.goal-cadence-field div {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.goal-cadence-field input {
-  width: 72px;
-}
-
-.goal-cadence-field div span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.goal-rules-editor {
-  width: 100%;
-  min-width: 0;
-  min-height: 35px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper-strong);
-  cursor: text;
-  outline: none;
-  white-space: pre-wrap;
-}
-
-.goal-rules-editor:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.goal-rules-editor-mismatch,
-.goal-rules-editor-mismatch:focus {
-  border-color: var(--danger);
-}
-
-.goal-name-match-warning {
-  color: var(--danger);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.goal-rules-editor:empty::before {
-  content: attr(data-placeholder);
-  color: var(--muted);
-}
-
-.goal-rules-editor a {
-  color: var(--accent-strong);
-  text-decoration: underline;
-}
-
-/* Yellow and green hues are far lighter than blue at the same HSL lightness, so
-   the face is pinned to one perceptual lightness to keep its white text legible. */
-.goal-add-button {
-  border-color: hsl(var(--goal-hue) 58% 40%);
-  border-color: oklch(from hsl(var(--goal-hue) 58% 48%) 0.52 c h);
-  background: hsl(var(--goal-hue) 58% 40%);
-  background: oklch(from hsl(var(--goal-hue) 58% 48%) 0.52 c h);
-  white-space: nowrap;
-}
-
-.goal-add-button:hover {
-  border-color: hsl(var(--goal-hue) 58% 34%);
-  border-color: oklch(from hsl(var(--goal-hue) 58% 48%) 0.46 c h);
-  background: hsl(var(--goal-hue) 58% 34%);
-  background: oklch(from hsl(var(--goal-hue) 58% 48%) 0.46 c h);
-}
-
-.goal-form-status {
-  flex: 1 0 100%;
-  margin: 0;
-  color: var(--danger);
-}
-
-.goal-list {
-  display: grid;
-  gap: 10px;
-}
-
-.goal-archive-title {
-  margin: 18px 0 2px;
-}
-
-.goal-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: 6px minmax(0, 1fr) auto;
-  grid-template-areas:
-    'accent main actions'
-    'accent footer footer';
-  container: goal-card / inline-size;
-  gap: 16px;
-  overflow: hidden;
-  padding: 16px 16px 16px 0;
-}
-
-.goal-card.archived {
-  opacity: 0.72;
-}
-
-.goal-card.goal-card-focus {
-  isolation: isolate;
-  animation: goal-card-focus-ring-fade 1.6s ease-out;
-}
-
-.goal-card.goal-card-focus::before {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  background: var(--active-nav);
-  content: '';
-  opacity: 0;
-  pointer-events: none;
-}
-
-.goal-card.goal-card-focus > * {
-  position: relative;
-  z-index: 2;
-}
-
-.goal-card.goal-card-focus::before {
-  animation: goal-card-highlight-fade 1.6s ease-out;
-}
-
-.goal-history-name.goal-row-focus::after {
-  animation: goal-reveal-highlight-fade 1.6s ease-out;
-}
-
-@keyframes goal-card-focus-ring-fade {
-  0%,
-  45% {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
-  }
-
-  100% {
-    box-shadow: var(--shadow);
-  }
-}
-
-@keyframes goal-card-highlight-fade {
-  0%,
-  45% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes goal-reveal-highlight-fade {
-  0%,
-  55% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-  }
-}
-
-.goal-card-accent {
-  grid-area: accent;
-  margin: -16px 0;
-  background: hsl(var(--goal-hue) 58% calc(48% + var(--goal-lightness-shift, 0%)));
-}
-
-.goal-card-main {
-  grid-area: main;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: 12px;
-}
-
-.goal-card-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.goal-recent-history {
-  display: grid;
-  width: min(100%, 420px);
-  gap: 4px;
-}
-
-.goal-card-footer {
-  display: flex;
-  grid-area: footer;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.goal-card-footer > .goal-card-due {
-  margin-left: auto;
-  text-align: right;
-}
-
-.goal-card-due.overdue {
-  color: var(--danger);
-}
-
-.goal-recent-history-header,
-.goal-recent-history-axis {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--muted);
-}
-
-.goal-recent-history-header > span {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.goal-recent-history-header small,
-.goal-recent-history-axis {
-  font-size: 10px;
-}
-
-.goal-recent-days {
-  display: grid;
-  grid-template-columns: repeat(14, minmax(0, 22px));
-  justify-content: space-between;
-  gap: 3px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.goal-recent-days li {
-  min-width: 0;
-}
-
-.goal-recent-day {
-  position: relative;
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  aspect-ratio: 1;
-  place-items: center;
-  border: 1px dashed var(--line);
-  border-radius: 5px;
-  background: transparent;
-  color: white;
-  font-size: clamp(8px, 1.5vw, 11px);
-  font-weight: 800;
-  line-height: 1;
-  padding: 0;
-  cursor: pointer;
-}
-
-.goal-recent-day:hover,
-.goal-recent-day:focus-visible {
-  z-index: 1;
-  border-color: var(--accent-strong);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
-  outline: none;
-}
-
-.goal-recent-day.active {
-  border-style: solid;
-  border-color: hsl(var(--goal-hue) 42% calc(62% + var(--goal-lightness-shift, 0%)) / 0.55);
-  background: hsl(var(--goal-hue) 55% calc(var(--goal-segment-bg-lightness) + var(--goal-lightness-shift, 0%)));
-}
-
-.goal-recent-day.completed {
-  border-color: hsl(var(--goal-hue) 58% calc(42% + var(--goal-lightness-shift, 0%)));
-  background: hsl(var(--goal-hue) 58% calc(42% + var(--goal-lightness-shift, 0%)));
-}
-
-.goal-recent-day.today::after {
-  position: absolute;
-  inset: -3px;
-  border: 1.5px solid hsl(var(--goal-hue) 52% calc(45% + var(--goal-lightness-shift, 0%)));
-  border-radius: 7px;
-  content: '';
-  pointer-events: none;
-}
-
-.goal-recent-day-tooltip {
-  position: absolute;
-  z-index: 2;
-  bottom: calc(100% + 7px);
-  left: 50%;
-  width: max-content;
-  max-width: 190px;
-  transform: translate(-50%, 2px);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--ink);
-  box-shadow: var(--shadow);
-  color: var(--paper);
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.2;
-  opacity: 0;
-  padding: 5px 7px;
-  pointer-events: none;
-  transition: opacity 100ms ease, transform 100ms ease, visibility 100ms;
-  visibility: hidden;
-  white-space: nowrap;
-}
-
-.goal-recent-days li:first-child .goal-recent-day-tooltip {
-  left: 0;
-  transform: translate(0, 2px);
-}
-
-.goal-recent-days li:last-child .goal-recent-day-tooltip {
-  right: 0;
-  left: auto;
-  transform: translate(0, 2px);
-}
-
-.goal-recent-day:hover .goal-recent-day-tooltip,
-.goal-recent-day:focus-visible .goal-recent-day-tooltip {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  visibility: visible;
-}
-
-.goal-recent-days li:first-child .goal-recent-day:hover .goal-recent-day-tooltip,
-.goal-recent-days li:first-child .goal-recent-day:focus-visible .goal-recent-day-tooltip,
-.goal-recent-days li:last-child .goal-recent-day:hover .goal-recent-day-tooltip,
-.goal-recent-days li:last-child .goal-recent-day:focus-visible .goal-recent-day-tooltip {
-  transform: translate(0, 0);
-}
-
-.goal-name-input {
-  min-width: 0;
-  flex: 0 1 auto;
-  padding: 3px 4px;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  outline: none;
-  font-size: 18px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.goal-name-input:focus {
-  overflow: visible;
-  border-color: hsl(var(--goal-hue) 48% calc(48% + var(--goal-lightness-shift, 0%)));
-  background: var(--paper-strong);
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-.goal-name-input a {
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.goal-state {
-  margin-left: auto;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: var(--sidebar);
-  padding: 4px 8px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.goal-state.active {
-  background: hsl(var(--goal-hue) 55% calc(92% + var(--goal-lightness-shift, 0%)));
-  color: hsl(var(--goal-hue) 65% calc(28% + var(--goal-lightness-shift, 0%)));
-}
-
-.goal-card-fields {
-  display: grid;
-  grid-template-columns: 160px 150px minmax(220px, 1fr);
-  gap: 12px;
-}
-
-.goal-card-fields > .goal-recent-history {
-  grid-column: 1 / -1;
-  align-self: end;
-  justify-self: center;
-}
-
-@container goal-card (min-width: 900px) {
-  .goal-card-fields {
-    grid-template-columns: 135px 145px minmax(180px, 1fr) minmax(260px, 360px);
-    align-items: end;
-  }
-
-  .goal-card-fields > .goal-recent-history {
-    grid-column: auto;
-    width: 100%;
-  }
-}
-
-.goal-rules-editor,
-.goal-start-field input {
-  width: 100%;
-}
-
-.goal-card-actions {
-  grid-area: actions;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-
 .danger-text {
   color: var(--danger);
-}
-
-.goal-history-panel {
-  position: relative;
-  z-index: 8;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  border-top: 1px solid var(--line-strong);
-  background: var(--paper);
-  box-shadow: 0 -8px 24px rgba(38, 35, 27, 0.06);
-}
-
-/* Goal Rhythm contains thousands of descendants, so explicitly terminate any
-   future inherited Iridescent border animation at the panel boundary. */
-:root[data-theme='iridescent'] .goal-history-panel {
-  --line: var(--iridescent-goal-line);
-  --line-strong: var(--iridescent-goal-line-strong);
-}
-
-.goal-history-panel[hidden] {
-  visibility: hidden;
-}
-
-.goal-history-resize-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  z-index: 9;
-  cursor: ns-resize;
-  touch-action: none;
-}
-
-.goal-history-resize-handle:hover {
-  background: var(--accent-soft, hsl(40 30% 80% / 0.5));
-}
-
-.goal-history-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  border-bottom: 1px solid var(--line);
-  padding: 7px 12px;
-}
-
-.goal-history-title {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.goal-history-toolbar span {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.goal-history-open-goals {
-  background: transparent;
-  padding-block: 5px;
-}
-
-.goal-history-hide-button {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  background: transparent;
-  padding: 5px 10px;
-}
-
-.goal-history-summary + .goal-history-hide-button {
-  margin-left: 0;
-}
-
-.goal-history-toolbar .goal-history-hide-mark {
-  color: inherit;
-  font-size: 18px;
-  line-height: 1;
-  padding-bottom: 2px;
-}
-
-.goal-history-hide-button .nav-shortcut {
-  min-width: 0;
-  border: 0;
-  padding: 0;
-  background: none;
-}
-
-.goal-history-filters {
-  display: flex;
-  flex: 0 1 200px;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-}
-
-.goal-history-summary {
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.goal-history-search-field {
-  position: relative;
-  flex: 0 1 200px;
-  min-width: 0;
-}
-
-.goal-history-search {
-  width: 100%;
-  min-width: 0;
-  padding: 5px 30px 5px 10px;
-}
-
-.goal-history-search::-webkit-search-cancel-button {
-  appearance: none;
-}
-
-.goal-history-toolbar .goal-history-search-clear {
-  position: absolute;
-  top: 50%;
-  right: 4px;
-  width: 24px;
-  height: 24px;
-  transform: translateY(-50%);
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  padding: 0;
-  font-size: 19px;
-  line-height: 1;
-}
-
-/* Names and day cells deliberately share this one native scroll owner. Splitting
-   vertical overflow between the two panes makes their scroll events fight each
-   other during trackpad momentum and leaves the non-native pane visibly behind. */
-.goal-history-body {
-  --goal-name-pane-width: min(450px, 60vw);
-  display: grid;
-  grid-template-columns:
-    var(--goal-name-pane-width)
-    minmax(calc(100% - var(--goal-name-pane-width)), max-content);
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.goal-history-name-pane {
-  position: sticky;
-  left: 0;
-  z-index: 4;
-  grid-column: 1;
-  grid-row: 1;
-  min-width: 0;
-  min-height: 0;
-  padding-top: 30px;
-}
-
-/* Keep the covered timeline out of the final paint without turning the entire
-   (potentially thousands-of-pixels-tall) name list into one expensive layer. */
-.goal-history-name-backdrop {
-  position: sticky;
-  left: 0;
-  top: 0;
-  z-index: 3;
-  grid-column: 1;
-  grid-row: 1;
-  align-self: start;
-  width: 100%;
-  height: 100%;
-  background: var(--paper-strong);
-  pointer-events: none;
-}
-
-.goal-history-name-header {
-  position: sticky;
-  left: 0;
-  top: 0;
-  z-index: 6;
-  grid-column: 1;
-  grid-row: 1;
-  align-self: start;
-  height: 30px;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  background: var(--paper-strong);
-  contain: paint;
-}
-
-.goal-history-name-scroll {
-  min-height: 0;
-  overflow: visible;
-}
-
-.goal-history-name-list {
-  display: grid;
-  grid-auto-rows: 30px;
-  align-content: start;
-  padding-bottom: 8px;
-}
-
-.goal-history-timeline {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.goal-history-grid {
-  position: relative;
-  width: max-content;
-  min-width: 100%;
-  padding-bottom: 8px;
-}
-
-.goal-history-date-row,
-.goal-history-day-row {
-  display: flex;
-  width: max-content;
-  min-width: 100%;
-  height: 30px;
-}
-
-.goal-history-date-row {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-}
-
-/* Chunk shells preserve horizontal scroll geometry even when their cells are
-   unmounted. Rows outside the vertical viewport can skip layout and paint. */
-.goal-history-day-row {
-  content-visibility: auto;
-  contain-intrinsic-block-size: 30px;
-}
-
-.goal-history-day-chunk {
-  display: grid;
-  width: calc(var(--goal-chunk-day-count) * 30px);
-  height: 30px;
-  flex: 0 0 auto;
-  grid-template-columns: repeat(var(--goal-chunk-day-count), 30px);
-  grid-auto-rows: 30px;
-  content-visibility: auto;
-  contain-intrinsic-inline-size: calc(var(--goal-chunk-day-count) * 30px);
-}
-
-.goal-date-head,
-.goal-history-name {
-  border: 0;
-  border-radius: 0;
-  background: var(--paper);
-}
-
-.goal-date-head {
-  position: relative;
-}
-
-.goal-date-head {
-  display: grid;
-  place-content: center;
-  gap: 1px;
-  border-bottom: 1px solid var(--line);
-  padding: 0;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  text-align: center;
-}
-
-.goal-date-head:hover,
-.goal-date-head:focus-visible {
-  background: var(--active-nav);
-  color: var(--accent-strong);
-}
-
-.goal-date-head:focus-visible {
-  z-index: 4;
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.goal-date-head strong {
-  font-size: 8px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.goal-date-head.future {
-  background: color-mix(in srgb, var(--sidebar) 45%, var(--paper));
-}
-
-.goal-date-head.viewed {
-  background: var(--active-nav);
-  color: var(--accent-strong);
-}
-
-.goal-date-head.today span,
-.goal-date-head.today strong {
-  font-weight: 700;
-}
-
-.goal-date-incomplete-mark {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--danger);
-  pointer-events: none;
-}
-
-.goal-date-incomplete-mark svg {
-  display: block;
-  width: 28px;
-  height: 28px;
-}
-
-.goal-history-name {
-  isolation: isolate;
-  cursor: pointer;
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto auto auto;
-  height: 30px;
-  align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--row-border);
-  padding: 0 9px;
-  color: var(--ink);
-  text-align: left;
-}
-
-.goal-history-name.goal-row-focus::after {
-  z-index: 0;
-  grid-row: 1;
-  grid-column: 1 / -1;
-  align-self: stretch;
-  margin: 0 -9px;
-  background: var(--active-nav);
-  box-shadow: inset 3px 0 0 var(--accent);
-  content: '';
-  opacity: 0;
-  pointer-events: none;
-}
-
-.goal-history-name > * {
-  z-index: 1;
-  grid-row: 1;
-}
-
-.goal-history-name > .goal-color-dot {
-  grid-column: 1;
-}
-
-.goal-history-name > span:nth-child(2) {
-  grid-column: 2;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.goal-history-name small {
-  color: var(--muted);
-  font-size: 9px;
-}
-
-.goal-history-name small:not(.goal-lapse) {
-  grid-column: 4;
-}
-
-.goal-copy-button {
-  grid-column: 3;
-  display: inline-grid;
-  width: 18px;
-  height: 18px;
-  place-items: center;
-  border-color: transparent;
-  border-radius: 4px;
-  background: transparent;
-  padding: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1;
-}
-
-.goal-copy-button:hover,
-.goal-copy-button:focus-visible {
-  border-color: var(--line-strong);
-  background: var(--sidebar);
-  color: var(--ink);
-}
-
-.goal-copy-button svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.goal-history-name small.goal-lapse {
-  grid-column: 5;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--sidebar) 60%, var(--paper));
-  padding: 1px 5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.goal-history-name small.goal-lapse.overdue {
-  background: color-mix(in srgb, var(--danger) 18%, var(--paper));
-  color: var(--danger);
-}
-
-.goal-color-dot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: hsl(var(--goal-hue) 58% calc(48% + var(--goal-lightness-shift, 0%)));
-}
-
-.goal-day-cell {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-bottom: 1px solid var(--row-border);
-  border-radius: 0;
-  background: transparent;
-  padding: 0;
-}
-
-.goal-day-cell.active {
-  border-top: 1px solid hsl(var(--goal-hue) 45% calc(var(--goal-segment-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.45);
-  border-bottom-color: hsl(var(--goal-hue) 45% calc(var(--goal-segment-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.45);
-  background: hsl(var(--goal-hue) 55% calc(var(--goal-segment-bg-lightness) + var(--goal-lightness-shift, 0%)));
-}
-
-/* Explicit semicircles keep the cap and straight border geometry aligned. */
-.goal-day-cell.segment-start {
-  border-left: 1px solid hsl(var(--goal-hue) 45% calc(var(--goal-segment-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.45);
-  border-radius: 15px 0 0 15px;
-}
-
-.goal-day-cell.segment-end {
-  border-right: 1px solid hsl(var(--goal-hue) 45% calc(var(--goal-segment-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.45);
-  border-radius: 0 15px 15px 0;
-}
-
-.goal-day-cell.segment-start.segment-end {
-  border-radius: 15px;
-}
-
-.goal-day-cell.active.current-period {
-  border-top-color: hsl(var(--goal-hue) 48% calc(var(--goal-segment-current-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.7);
-  border-bottom-color: hsl(var(--goal-hue) 48% calc(var(--goal-segment-current-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.7);
-}
-
-.goal-day-cell.segment-start.current-period {
-  border-left-color: hsl(var(--goal-hue) 48% calc(var(--goal-segment-current-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.7);
-}
-
-.goal-day-cell.segment-end.current-period {
-  border-right-color: hsl(var(--goal-hue) 48% calc(var(--goal-segment-current-border-lightness) + var(--goal-lightness-shift, 0%)) / 0.7);
-}
-
-.goal-day-cell.completed,
-.goal-day-cell.relieved,
-.goal-recent-day.relieved {
-  background: hsl(var(--goal-hue) 58% calc(var(--goal-segment-completed-bg-lightness) + var(--goal-lightness-shift, 0%)));
-}
-
-/* Tint fills each overdue day uniformly, including the first day of a run. */
-.goal-day-cell.overdue::before,
-.goal-recent-day.overdue::before {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background-color: color-mix(in srgb, var(--danger) 10%, transparent);
-  content: "";
-  pointer-events: none;
-}
-
-.goal-viewed-day-column {
-  position: absolute;
-  z-index: 1;
-  top: 30px;
-  left: 0;
-  display: grid;
-  grid-auto-rows: 30px;
-  width: 30px;
-  pointer-events: none;
-  transform: translateX(calc(var(--goal-viewed-day-index) * 30px));
-}
-
-.goal-viewed-day-marker {
-  margin: 2px;
-  border: 1px dashed hsl(var(--goal-hue) 42% calc(45% + var(--goal-lightness-shift, 0%)) / 0.45);
-  border-radius: 999px;
-}
-
-.goal-cell-mark {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  border-radius: 4px;
-  color: hsl(var(--goal-hue) 65% calc(28% + var(--goal-lightness-shift, 0%)));
-  font-size: 10px;
-  font-weight: 800;
-}
-
-.goal-cell-mark.open {
-  border: 1.5px solid hsl(var(--goal-hue) 40% calc(var(--goal-open-mark-lightness) + var(--goal-lightness-shift, 0%)) / 0.7);
-  border-radius: 999px;
-}
-
-.goal-cell-mark.checked {
-  border: 1px solid hsl(var(--goal-hue) 55% calc(42% + var(--goal-lightness-shift, 0%)));
-  background: hsl(var(--goal-hue) 55% calc(42% + var(--goal-lightness-shift, 0%)));
-  color: white;
-}
-
-.goal-cell-mark.relieved-mark {
-  color: hsl(var(--goal-hue) 35% calc(48% + var(--goal-lightness-shift, 0%)) / 0.5);
-}
-
-.goal-cell-mark.relieved-mark svg {
-  width: 10px;
-  height: 10px;
-}
-
-.goal-cell-mark.overdue-mark {
-  color: var(--danger);
-  font-weight: 600;
-}
-
-.goal-history-empty {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 8px 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.goal-history-empty button {
-  padding-block: 5px;
-}
-
-/* Goal Rhythm always uses Flow Tint. */
-.goal-history-panel .goal-day-cell.active {
-  background-image: linear-gradient(
-    105deg,
-    hsl(var(--goal-hue) 55% calc(var(--goal-segment-bg-lightness) + var(--goal-lightness-shift, 0%))),
-    hsl(var(--goal-hue) 62% calc(var(--goal-segment-completed-bg-lightness) + 5% + var(--goal-lightness-shift, 0%)))
-  );
-}
-
-.goal-history-name:nth-child(even),
-.goal-history-day-row:nth-child(odd) {
-  background: color-mix(in srgb, var(--sidebar) 28%, transparent);
-}
-
-/* Flow Tint — a quiet wash distinguishes overdue days without a pattern. */
-.goal-history-name.overdue {
-  background-image: linear-gradient(
-    color-mix(in srgb, var(--danger) 10%, transparent),
-    color-mix(in srgb, var(--danger) 10%, transparent)
-  );
 }
 
 @media (max-width: 760px) {
@@ -5421,10 +4255,6 @@ time[data-balance-time]:not(.note-time) {
     width: 8px;
   }
 
-  .plan-row > .plan-goal-badges {
-    order: 3;
-  }
-
   .row-actions {
     gap: 2px;
   }
@@ -5468,28 +4298,8 @@ time[data-balance-time]:not(.note-time) {
     flex-direction: column;
   }
 
-  .goal-search-input {
-    width: 100%;
-    min-height: 36px;
-    flex: 0 0 auto;
-  }
-
-  .goals-header-actions {
-    width: 100%;
-    flex: 0 0 auto;
-  }
-
-  .goals-header-actions .goal-search-input {
-    width: auto;
-    flex: 1 1 auto;
-  }
-
   .page-actions {
     justify-content: flex-start;
-  }
-
-  .goals-header-actions .page-action .nav-shortcut {
-    display: inline-block;
   }
 
   .template-panel,
@@ -5612,79 +4422,6 @@ time[data-balance-time]:not(.note-time) {
     min-width: 0;
     flex: 0 0 auto;
   }
-
-  .goal-card-fields,
-  .goal-card {
-    grid-template-columns: 1fr;
-  }
-
-  .goal-card {
-    grid-template-areas:
-      'accent'
-      'main'
-      'actions'
-      'footer';
-  }
-
-  .goal-create-panel > label,
-  .goal-create-panel > label.goal-name-field,
-  .goal-create-panel > label.goal-terms-field,
-  .goal-create-panel > label.goal-cadence-field {
-    flex: 1 1 100%;
-  }
-
-  .goal-card {
-    padding: 14px;
-  }
-
-  .goal-card-accent {
-    height: 5px;
-    margin: -14px -14px 0;
-  }
-
-  /* Goal badge sizing is owned by the task-row container queries now. */
-  .goal-card-actions {
-    max-width: none;
-    flex-wrap: wrap;
-  }
-
-  .goal-history-panel {
-    position: static;
-    height: 180px;
-  }
-
-  .goal-history-toolbar {
-    min-height: 42px;
-    gap: 6px;
-    padding: 5px 8px;
-  }
-
-  .goal-history-title {
-    display: flex;
-  }
-
-  .goal-history-summary {
-    display: none;
-  }
-
-  .goal-history-filters {
-    flex: 1 1 auto;
-  }
-
-  .goal-history-search-field {
-    flex-basis: 120px;
-  }
-
-  .goal-history-open-goals {
-    padding-inline: 7px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-
-  .goal-history-body {
-    --goal-name-pane-width: min(58vw, 210px);
-  }
-
 }
 
 /* Keep user-authored content on the same Rounded stack as the interface. */
@@ -5695,7 +4432,6 @@ time[data-balance-time]:not(.note-time) {
 .daily-reminder-button,
 .daily-reminder-input,
 .paste-review-text,
-.goal-name-input,
 .metric-question-prompt,
 .note-title,
 .note-empty-editor,
@@ -6025,12 +4761,6 @@ a[href^="balance://page/lists"] {
 a[href^="balance://quiz/"],
 a[href^="balance://page/metrics"] {
   --balance-link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3M12 17h.01'/%3E%3C/svg%3E");
-}
-
-a[href^="balance://goal/"],
-a[href^="balance://goals/"],
-a[href^="balance://page/goals"] {
-  --balance-link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Cpath d='M12 12h.01'/%3E%3C/svg%3E");
 }
 
 a[href^="balance://ideas"],
@@ -6402,8 +5132,8 @@ a[href^="balance://page/settings"] {
 }
 
 /* Notes */
-/* Keep Notes' extra magnification local so navigation and Goal Rhythm retain
-   the app-wide zoom in native webviews too. */
+/* Keep Notes' extra magnification local so navigation retains the app-wide
+   zoom in native webviews too. */
 .notes-view-workspace {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -7865,7 +6595,6 @@ textarea.note-title {
   .app-shell.mobile-drawer-dragging .mobile-drawer-backdrop {
     transition: none;
   }
-
 }
 
 @media (max-width: 760px) and (hover: hover) {

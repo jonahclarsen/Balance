@@ -8,9 +8,8 @@ const PAGE_SWITCHING = process.env.BALANCE_DAY_NAV_PAGE_SWITCHING === '1'
 const PLAN_COUNT = performanceSize('BALANCE_DAY_NAV_PLANS', 730)
 const ITEMS_PER_PLAN = performanceSize('BALANCE_DAY_NAV_ITEMS_PER_PLAN', 24)
 const LIST_COUNT = performanceSize('BALANCE_DAY_NAV_LISTS', 365)
-const GOAL_COUNT = performanceSize('BALANCE_DAY_NAV_GOALS', PAGE_SWITCHING ? 10 : 40)
 const NOTE_COUNT = performanceSize('BALANCE_DAY_NAV_NOTES', 60)
-// Remounting the history grid is much slower than changing dates, especially
+// Switching pages is much slower than changing dates, especially
 // in Linux WebKit under host CPU contention. Three CI runs still provide
 // sixty measured round trips per browser without timing out the baseline.
 const STEP_COUNT = performanceSize('BALANCE_DAY_NAV_STEPS', PAGE_SWITCHING ? 20 : 30)
@@ -53,7 +52,7 @@ function round(value: number) {
 
 async function installSyntheticWorkspace(page: Page) {
   await page.addInitScript(
-    ({ planCount, itemsPerPlan, listCount, goalCount, noteCount, activeDate, themeId }) => {
+    ({ planCount, itemsPerPlan, listCount, noteCount, activeDate, themeId }) => {
       const shift = (days: number) => {
         const date = new Date(`${activeDate}T12:00:00Z`)
         date.setUTCDate(date.getUTCDate() + days)
@@ -63,8 +62,7 @@ async function installSyntheticWorkspace(page: Page) {
       // generated days in both directions.
       const planDate = (index: number) => shift(index - (planCount - 8))
       const item = (prefix: string, index: number, depth = 0): any => {
-        const goalTerm = index % 3 === 0 ? ` term-${index % goalCount}` : ''
-        const text = `${prefix} task ${index}${goalTerm}`
+        const text = `${prefix} task ${index}`
         const timed = depth === 0 && index % 4 === 1
         return {
           id: `${prefix}_item_${index}`,
@@ -109,28 +107,6 @@ async function installSyntheticWorkspace(page: Page) {
           text: `List ${listIndex % 3} task ${itemIndex}`, html: `List ${listIndex % 3} task ${itemIndex}`, children: [],
         })),
       }))
-      const goals = Array.from({ length: goalCount }, (_, goalIndex) => ({
-        id: `goal_${goalIndex}`,
-        name: `Goal ${goalIndex}`,
-        nameHtml: `Goal ${goalIndex}`,
-        cadenceDays: 1 + (goalIndex % 7),
-        matchTerms: [`term-${goalIndex}`],
-        matchTermsHtml: `term-${goalIndex}`,
-        hue: Math.floor((goalIndex * 360) / goalCount),
-        lightness: 50,
-        activityPeriods: [{ startDate: '2024-01-01', endDate: null }],
-        createdAt: '2024-01-01T00:00:00Z',
-        updatedAt: '2024-01-01T00:00:00Z',
-      }))
-      const goalCompletions = plans.flatMap((plan, planIndex) => plan.items
-        .filter((entry: any, index: number) => entry.done && index % 3 === 0)
-        .map((entry: any) => ({
-          goalId: `goal_${Number(entry.text.split('term-')[1]) % goalCount}`,
-          date: plan.date,
-          itemIds: [entry.id],
-          matchedTerms: [entry.text.split(' ').at(-1)],
-          computedAt: `2026-01-01T00:00:${String(planIndex % 60).padStart(2, '0')}Z`,
-        })))
       const notes = Array.from({ length: noteCount }, (_, noteIndex) => ({
         id: `note_${noteIndex}`,
         title: `Note ${noteIndex}`,
@@ -176,8 +152,6 @@ async function installSyntheticWorkspace(page: Page) {
         metrics: [],
         metricEntries: [],
         notes,
-        goals,
-        goalCompletions,
         operations: [],
       }
       // A year or two of days exceeds the browser storage quota, so serve the
@@ -207,7 +181,6 @@ async function installSyntheticWorkspace(page: Page) {
       planCount: PLAN_COUNT,
       itemsPerPlan: ITEMS_PER_PLAN,
       listCount: LIST_COUNT,
-      goalCount: GOAL_COUNT,
       noteCount: NOTE_COUNT,
       activeDate: ACTIVE_DATE,
       themeId: THEME_ID,
@@ -350,7 +323,7 @@ test('profiles moving between day pages', async ({ page, browserName }, testInfo
     revision: REVISION,
     project: testInfo.project.name,
     browser: browserName,
-    workspace: { plans: PLAN_COUNT, itemsPerPlan: ITEMS_PER_PLAN, lists: LIST_COUNT, goals: GOAL_COUNT, notes: NOTE_COUNT },
+    workspace: { plans: PLAN_COUNT, itemsPerPlan: ITEMS_PER_PLAN, lists: LIST_COUNT, notes: NOTE_COUNT },
     steps: samples.length,
     alternateDays: ALTERNATE_DAYS,
     pageSwitching: PAGE_SWITCHING,

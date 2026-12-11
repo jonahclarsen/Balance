@@ -19,7 +19,7 @@ test('Alt+Arrow moves a task down and up keeping its editor and caret', async ({
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'alt-move-test', localSequence: 0, historyRevision: 0, activePlanDate: date, templates: [],
       plans: [{ id: 'plan', date, title: 'Day', dailyReminder: '', items }],
-      listTemplates: [], lists: [], metrics: [], metricEntries: [], goals: [], goalCompletions: [], operations: [],
+      listTemplates: [], lists: [], metrics: [], metricEntries: [], operations: [],
     }))
   }, date)
   await page.reload()

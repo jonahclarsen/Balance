@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 
 const PLAN_COUNT = performanceSize('BALANCE_MOBILE_DRAWER_PERF_PLANS', 365)
 const ITEMS_PER_PLAN = performanceSize('BALANCE_MOBILE_DRAWER_PERF_ITEMS_PER_PLAN', 20)
-const GOAL_COUNT = performanceSize('BALANCE_MOBILE_DRAWER_PERF_GOALS', 80)
 const CYCLE_COUNT = performanceSize('BALANCE_MOBILE_DRAWER_PERF_CYCLES', 12)
 const IDLE_SAMPLE_MS = performanceSize('BALANCE_MOBILE_DRAWER_PERF_IDLE_MS', 1_200)
 const OPEN_SAMPLE_MS = performanceSize('BALANCE_MOBILE_DRAWER_PERF_OPEN_MS', 300)
@@ -57,7 +56,7 @@ function summarizeActions(samples: ActionSample[]) {
 
 async function installSyntheticWorkspace(page: Page) {
   await page.addInitScript(
-    ({ planCount, itemsPerPlan, goalCount, activeDate, themeId }) => {
+    ({ planCount, itemsPerPlan, activeDate, themeId }) => {
       const planDate = (index: number) => {
         if (index === planCount - 1) return activeDate
         const date = new Date(`${activeDate}T12:00:00Z`)
@@ -82,19 +81,6 @@ async function installSyntheticWorkspace(page: Page) {
         createdAt: '2026-01-01T00:00:00Z',
         items: Array.from({ length: itemsPerPlan }, (_, itemIndex) => item(`plan_${planIndex}`, itemIndex)),
       }))
-      const goals = Array.from({ length: goalCount }, (_, goalIndex) => ({
-        id: `goal_${goalIndex}`,
-        name: `Goal ${goalIndex}`,
-        nameHtml: `Goal ${goalIndex}`,
-        cadenceDays: 3,
-        matchTerms: [`term-${goalIndex}`, `alternate-${goalIndex}`],
-        matchTermsHtml: `term-${goalIndex}, alternate-${goalIndex}`,
-        hue: Math.floor((goalIndex * 360) / goalCount),
-        lightness: 50,
-        activityPeriods: [{ startDate: '2026-01-01', endDate: null }],
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      }))
       const state = {
         schemaVersion: 1,
         deviceId: 'device_mobile_drawer_perf',
@@ -114,8 +100,6 @@ async function installSyntheticWorkspace(page: Page) {
         metrics: [],
         metricEntries: [],
         notes: [],
-        goals,
-        goalCompletions: [],
         operations: [{
           id: 'op_fixture_1',
           deviceId: 'device_mobile_drawer_perf',
@@ -128,7 +112,7 @@ async function installSyntheticWorkspace(page: Page) {
 
       localStorage.setItem('balance.appState.v1', JSON.stringify(state))
     },
-    { planCount: PLAN_COUNT, itemsPerPlan: ITEMS_PER_PLAN, goalCount: GOAL_COUNT, activeDate: ACTIVE_DATE, themeId: THEME_ID },
+    { planCount: PLAN_COUNT, itemsPerPlan: ITEMS_PER_PLAN, activeDate: ACTIVE_DATE, themeId: THEME_ID },
   )
 }
 
@@ -326,7 +310,6 @@ test('profiles repeated mobile hamburger drawer openings', async ({ page }, test
     fixture: {
       plans: PLAN_COUNT,
       planItems: PLAN_COUNT * ITEMS_PER_PLAN,
-      goals: GOAL_COUNT,
       themeId: THEME_ID,
       cycles: CYCLE_COUNT,
       tapHoldMs: TAP_HOLD_MS,

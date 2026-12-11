@@ -483,18 +483,6 @@
       "sha256": "790c4c30d075118eca9ceae22695d178fc2b2b2482b65eaac2665652dceac6e2"
     },
     {
-      "path": "public/themes/windowsxp/icons/large/goals.png",
-      "source": "Internet Archive WinXPProSP3x86: en_windows_xp_professional_with_service_pack_3_x86_cd_vl_x14-73974.iso (SHA-1 66ac289ae27724c5ae17139227cbe78c01eefe40), I386/SHELL32.DL_ (shell32.dll) icon group 44",
-      "method": "Native 32px ICO frame, exported without scaling",
-      "sha256": "4e8e845dc714aac34eb2a25cfb44e3272cd10c0cabf017cdca1bd580ad4946bf"
-    },
-    {
-      "path": "public/themes/windowsxp/icons/goals.png",
-      "source": "Internet Archive WinXPProSP3x86: en_windows_xp_professional_with_service_pack_3_x86_cd_vl_x14-73974.iso (SHA-1 66ac289ae27724c5ae17139227cbe78c01eefe40), I386/SHELL32.DL_ (shell32.dll) icon group 44",
-      "method": "Native 16px ICO frame, exported without scaling",
-      "sha256": "e824042e92f296eee9fc60703a0b499326d1fa8ec71e0bd0ee85f2ee5838fa28"
-    },
-    {
       "path": "public/themes/windowsxp/icons/large/projects.png",
       "source": "Internet Archive WinXPProSP3x86: en_windows_xp_professional_with_service_pack_3_x86_cd_vl_x14-73974.iso (SHA-1 66ac289ae27724c5ae17139227cbe78c01eefe40), I386/SHELL32.DL_ (shell32.dll) icon group 4",
       "method": "Native 32px ICO frame, exported without scaling",
@@ -883,18 +871,6 @@
       "source": "Internet Archive en_windows_vista_sp2_x86_dvd_342266: en_windows_vista_sp2_x86_dvd_342266.iso (SHA-1 25ad9a776503e6a583bec07879dbcc5dfd20cd6e), sources/install.wim image 4, Windows/System32/imageres.dll icon group 99",
       "method": "Native 16px ICO frame, exported without scaling",
       "sha256": "b0dec020af615b395de69613307bd03986356bfff742295075ad599943f22e2f"
-    },
-    {
-      "path": "public/themes/windowsvista/icons/large/goals.png",
-      "source": "Internet Archive en_windows_vista_sp2_x86_dvd_342266: en_windows_vista_sp2_x86_dvd_342266.iso (SHA-1 25ad9a776503e6a583bec07879dbcc5dfd20cd6e), sources/install.wim image 4, Windows/System32/imageres.dll icon group 115",
-      "method": "Native 32px ICO frame, exported without scaling",
-      "sha256": "5d4c62e1a99f14e8ee7cc3622c49cbc54f4e75c91db5fa34cee90849b4d5ab7b"
-    },
-    {
-      "path": "public/themes/windowsvista/icons/goals.png",
-      "source": "Internet Archive en_windows_vista_sp2_x86_dvd_342266: en_windows_vista_sp2_x86_dvd_342266.iso (SHA-1 25ad9a776503e6a583bec07879dbcc5dfd20cd6e), sources/install.wim image 4, Windows/System32/imageres.dll icon group 115",
-      "method": "Native 16px ICO frame, exported without scaling",
-      "sha256": "1affa3ee4fa410d340749f9183c5ad4568ac8843b3988ddedb9a7980e57d1f33"
     },
     {
       "path": "public/themes/windowsvista/icons/large/projects.png",

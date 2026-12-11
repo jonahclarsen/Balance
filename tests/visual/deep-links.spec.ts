@@ -158,7 +158,7 @@ test('page menus dismiss with Escape and preserve review links', async ({ page }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
   await showPrimaryNavigation(page)
-  expect(await copyLink(page, primaryNavigation(page).getByRole('button', { name: 'Goals', exact: true }))).toBe('balance://page/goals')
+  expect(await copyLink(page, primaryNavigation(page).getByRole('button', { name: 'Projects', exact: true }))).toBe('balance://page/projects')
 })
 
 test('native launch queue routes navigation after loading the workspace', async ({ page }) => {

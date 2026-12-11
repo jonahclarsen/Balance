@@ -15,7 +15,7 @@ function fixture() {
 
 test('expanded lists replace the linked row in place, preserve rich text and hierarchy, and generate independent tasks', () => {
   const { list, template, expansions } = fixture()
-  const generate = () => generatePlanFromTemplate(template, '2026-10-02', '', [], [], {}, [list], expansions)
+  const generate = () => generatePlanFromTemplate(template, '2026-10-02', '', {}, [list], expansions)
   const plan = generate()
   expect(plan.items.map(({ text }) => text)).toEqual(['Before', 'First', 'Second', 'After list', 'After'])
   expect(plan.items[1].html).toBe('<b>First</b>')
@@ -28,10 +28,10 @@ test('expanded lists replace the linked row in place, preserve rich text and hie
 test('disabled, missing and no-longer-linked lists keep the ordinary template task', () => {
   const { list, row, template, expansions } = fixture()
   for (const [lists, choices] of [[[list], []], [[], expansions]] as const) {
-    expect(generatePlanFromTemplate(template, '2026-10-02', '', [], [], {}, [...lists], [...choices]).items[1].text).toBe('Routine')
+    expect(generatePlanFromTemplate(template, '2026-10-02', '', {}, [...lists], [...choices]).items[1].text).toBe('Routine')
   }
   row.options[0].text = 'Renamed task'
-  expect(generatePlanFromTemplate(template, '2026-10-02', '', [], [], {}, [list], expansions).items[1].text).toBe('Renamed task')
+  expect(generatePlanFromTemplate(template, '2026-10-02', '', {}, [list], expansions).items[1].text).toBe('Renamed task')
 })
 
 test('list probabilities and quiz selection apply to expansion, including empty lists', () => {
@@ -41,11 +41,11 @@ test('list probabilities and quiz selection apply to expansion, including empty 
   const random = Math.random
   Math.random = () => 0.5
   try {
-    expect(generatePlanFromTemplate(template, '2026-10-02', '', [], [], {}, [list], expansions).items.map(({ text }) => text)).toEqual(['Before', 'After'])
+    expect(generatePlanFromTemplate(template, '2026-10-02', '', {}, [list], expansions).items.map(({ text }) => text)).toEqual(['Before', 'After'])
     const answers = { [row.id]: row.options[0].id }
-    expect(generatePlanFromTemplate(template, '2026-10-02', '', [], [], answers, [list], expansions).items.map(({ text }) => text)).toEqual(['Before', 'Second', 'After list', 'After'])
+    expect(generatePlanFromTemplate(template, '2026-10-02', '', answers, [list], expansions).items.map(({ text }) => text)).toEqual(['Before', 'Second', 'After list', 'After'])
     list.items = []
-    expect(generatePlanFromTemplate(template, '2026-10-02', '', [], [], answers, [list], expansions).items.map(({ text }) => text)).toEqual(['Before', 'After list', 'After'])
+    expect(generatePlanFromTemplate(template, '2026-10-02', '', answers, [list], expansions).items.map(({ text }) => text)).toEqual(['Before', 'After list', 'After'])
   } finally { Math.random = random }
 })
 
@@ -111,7 +111,7 @@ test('a day asks the questions of lists it places, gated by the placing answer',
   expect(isTemplateQuizStepAsked(listStep, { [row.id]: null })).toBe(false)
 
   const answers = { [row.id]: row.options[0].id, [listItemId]: 'third' }
-  expect(generatePlanFromTemplate(template, '2026-10-02', '', [], [], answers, [list], expansions).items.map(({ text }) => text)).toContain('Third')
+  expect(generatePlanFromTemplate(template, '2026-10-02', '', answers, [list], expansions).items.map(({ text }) => text)).toContain('Third')
 })
 
 test('questions follow rows copied between day and list templates', () => {

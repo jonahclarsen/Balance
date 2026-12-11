@@ -223,14 +223,11 @@ test('IMAX mode maximizes Notes and restores its surrounding panels', async ({ p
   const noteListToggle = page.getByRole('button', { name: 'Note list', exact: true })
   const binButton = notesPageActions.getByRole('button', { name: 'Bin', exact: true })
   const imaxButton = page.getByRole('button', { name: 'Enter IMAX mode' })
-  const goalRhythm = page.getByRole('region', { name: 'Goal history' })
   const sidebar = page.getByRole('complementary', { name: 'Primary navigation drawer' })
 
   await expect(notesPageActions.locator('button')).toHaveCount(2)
   await expect(binButton).toBeVisible()
   await expect(imaxButton).toBeVisible()
-  // Goal Rhythm only renders on Today.
-  await expect(goalRhythm).toHaveCount(0)
   await expect(sidebar).toBeVisible()
   await expect(notesPageHeader).toBeVisible()
   await expect(notesSidebar).toBeHidden()
@@ -250,7 +247,6 @@ test('IMAX mode maximizes Notes and restores its surrounding panels', async ({ p
 
   await exitImaxButton.click()
   await expect(imaxButton).toHaveAttribute('aria-pressed', 'false')
-  await expect(goalRhythm).toHaveCount(0)
   await expect(sidebar).toBeVisible()
   await expect(notesPageHeader).toBeVisible()
   await expect(notesSidebar).toBeHidden()
@@ -1823,19 +1819,6 @@ test('notes save adjustable breathing room and follow the final caret to the bot
   expect(writingSpace.height / writingSpace.scrollerHeight).toBeGreaterThan(0.3)
   expect(writingSpace.height / writingSpace.scrollerHeight).toBeLessThan(0.32)
 
-  await page.locator('.content-shell').evaluate((element) => {
-    ;(element as HTMLElement).style.setProperty('--goal-history-height', '320px')
-  })
-  await expect.poll(() => page.locator('.note-scroll-space').evaluate((element) => {
-    const scroller = element.closest<HTMLElement>('.note-document')
-    return scroller ? element.getBoundingClientRect().height / scroller.getBoundingClientRect().height : 0
-  })).toBeCloseTo(0.312, 2)
-  const resizedSpaceHeight = await page.locator('.note-scroll-space').evaluate((element) => element.getBoundingClientRect().height)
-  expect(resizedSpaceHeight).toBeLessThan(writingSpace.height)
-  await page.locator('.content-shell').evaluate((element) => {
-    ;(element as HTMLElement).style.removeProperty('--goal-history-height')
-  })
-
   const spacingControl = page.locator('.note-scroll-space-control')
   // A pending follow-the-bottom frame or the layout settling can undo one scroll.
   const scrollToEnd = (end: 'top' | 'bottom') => expect(async () => {
@@ -2063,7 +2046,6 @@ test('notes layout remains usable on mobile', async ({ page }, testInfo) => {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.75))
   await expect.poll(async () => (await toolbar.boundingBox())?.y ?? -1).toBeCloseTo(mobileToolbarTop, 0)
   await expect(page.locator('.note-scroll-space-control')).toHaveCSS('display', 'none')
-  await expect(page.locator('.goal-history-panel')).toBeHidden()
   await page.screenshot({ path: testInfo.outputPath('notes-mobile-toolbar.png'), fullPage: false })
   await page.screenshot({ path: testInfo.outputPath('notes-mobile.png'), fullPage: true })
 
@@ -2071,7 +2053,7 @@ test('notes layout remains usable on mobile', async ({ page }, testInfo) => {
   await page.getByRole('complementary', { name: 'Primary navigation drawer' })
     .getByRole('button', { name: 'Today', exact: true })
     .click()
-  await expect(page.getByRole('region', { name: 'Goal history' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
 })
 
 test('an empty note always has a place to start typing', async ({ page }) => {

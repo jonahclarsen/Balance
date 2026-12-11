@@ -199,7 +199,7 @@ test('Alt+F and a click open the Next task linked list', async ({ page }, testIn
   await expect(dialog).toBeVisible()
 })
 
-test('Alt+F opens a labeled Goal Stats link from the active Today task', async ({ page }, testInfo) => {
+test('Alt+F opens a labeled Projects link from the active Today task', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Option-key shortcuts are desktop-only')
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
@@ -208,15 +208,15 @@ test('Alt+F opens a labeled Goal Stats link from the active Today task', async (
   await page.getByRole('complementary').getByRole('button', { name: 'Generate day' })
     .evaluate((button: HTMLButtonElement) => button.click())
   const taskInput = page.locator('[data-plan-text-input]').first()
-  await taskInput.fill('Review goal progress')
-  await pasteLinkOverText(taskInput, 'balance://goals/stats', 7, 20)
-  await expect(taskInput.getByRole('link', { name: 'goal progress' }))
-    .toHaveAttribute('href', 'balance://goals/stats')
+  await taskInput.fill('Review my projects')
+  await pasteLinkOverText(taskInput, 'balance://projects', 7, 18)
+  await expect(taskInput.getByRole('link', { name: 'my projects' }))
+    .toHaveAttribute('href', 'balance://projects')
 
   await taskInput.blur()
   await page.reload()
-  await expect(taskInput.getByRole('link', { name: 'goal progress' }))
-    .toHaveAttribute('href', 'balance://goals/stats')
+  await expect(taskInput.getByRole('link', { name: 'my projects' }))
+    .toHaveAttribute('href', 'balance://projects')
   await expect(page.locator('.database-loading-backdrop')).toBeHidden()
   await taskInput.focus()
   expect(await taskInput.evaluate((input) => document.activeElement === input)).toBe(true)
@@ -224,7 +224,7 @@ test('Alt+F opens a labeled Goal Stats link from the active Today task', async (
     key: 'f', code: 'KeyF', altKey: true, bubbles: true, cancelable: true,
   })))
   expect(shortcutAllowed).toBe(false)
-  await expect(page.getByRole('heading', { name: 'Goal stats', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
 })
 
 for (const url of ['https://example.com/docs', 'file:///tmp/Balance%20test.pdf', 'slack://channel?team=T1&id=C1']) {
@@ -359,8 +359,6 @@ test('Alt+F skips an empty leftover link in the selected list modal task', async
 for (const destination of [
   { text: 'balance://projects', heading: 'Projects' },
   { text: 'balance://projects', heading: 'Projects', label: 'My projects' },
-  { text: 'balance://goals/stats', heading: 'Goal stats' },
-  { text: 'balance://goals/stats', heading: 'Goal stats', label: 'My stats' },
 ]) {
   test(`Alt+F follows ${destination.label ?? destination.text} from the selected list modal item`, async ({ page }) => {
     await page.goto('/')

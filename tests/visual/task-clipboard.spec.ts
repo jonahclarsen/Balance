@@ -10,7 +10,7 @@ test('a single task copied from Today keeps its line breaks when pasted into Not
     const date = new Date().toISOString().slice(0, 10)
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'clipboard-test', localSequence: 0, historyRevision: 0,
-      activePlanDate: date, templates: [], goals: [], goalCompletions: [], operations: [],
+      activePlanDate: date, templates: [], operations: [],
       plans: [{ id: 'clipboard-plan', date, dailyReminder: '', items: [
         { id: 'multiline', text: 'FirstSecondThird', html: 'First<br>Second<br><br>Third',
           children: [], done: false, startMinutes: null, endMinutes: null },
@@ -44,7 +44,7 @@ test('multiple tasks round-trip through plain text with hierarchy and links', as
     const date = new Date().toISOString().slice(0, 10)
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'clipboard-test', localSequence: 0, historyRevision: 0,
-      activePlanDate: date, templates: [], goals: [], goalCompletions: [], operations: [],
+      activePlanDate: date, templates: [], operations: [],
       plans: [{ id: 'clipboard-plan', date, dailyReminder: '', items: [
         item('parent', 'Parent', 'Parent', [item('child', 'Read docs', 'Read <a href="https://example.com/docs">docs</a>')]),
         item('sibling', 'Sibling'),
@@ -111,7 +111,7 @@ test('a bulleted list copied from Notes pastes into a task with markers and line
     const date = new Date().toISOString().slice(0, 10)
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'clipboard-test', localSequence: 0, historyRevision: 0,
-      activePlanDate: date, templates: [], goals: [], goalCompletions: [], operations: [],
+      activePlanDate: date, templates: [], operations: [],
       plans: [{ id: 'clipboard-plan', date, dailyReminder: '', items: [
         { id: 'target', text: '', html: '', children: [], done: false, startMinutes: null, endMinutes: null },
       ] }],
@@ -280,7 +280,7 @@ test('Today batches paste into the open Ideas bucket with hierarchy, persistence
     const date = new Date().toISOString().slice(0, 10)
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'clipboard-test', localSequence: 0, historyRevision: 0,
-      activePlanDate: date, templates: [], goals: [], goalCompletions: [], operations: [],
+      activePlanDate: date, templates: [], operations: [],
       plans: [{ id: 'clipboard-plan', date, dailyReminder: '', items: [
         item('parent', 'Parent', '<strong>Parent</strong>', [item('child', 'Read docs', 'Read <a href="https://example.com/docs">docs</a>')]),
         item('sibling', 'Sibling'),
@@ -334,7 +334,7 @@ test('tasks pasted into Add idea land in the dialog, not the day behind it', asy
     localStorage.clear()
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'clipboard-test', localSequence: 0, historyRevision: 0,
-      activePlanDate: '2026-03-10', templates: [], goals: [], goalCompletions: [], operations: [],
+      activePlanDate: '2026-03-10', templates: [], operations: [],
       plans: [{ id: 'clipboard-plan', date: '2026-03-10', dailyReminder: '', items: [
         item('first', 'Bold task', '<b>Bold</b> task'), item('second', 'Second task'),
       ] }],

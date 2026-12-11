@@ -6,8 +6,9 @@ September 15 baseline (`255b275`), and the workflow's commit. For each fixture s
 one macOS runner with four CPU load workers. Different fixture sizes run in
 parallel jobs; compare revisions within a size to hold the machine constant.
 
-The fixtures contain 4,500 / 90,000 / 270,000 tasks, 100 goals, and respectively
-300 / 10,000 / 30,000 metric entries and retained undo records. They are newly
+The fixtures contain 4,500 / 90,000 / 270,000 tasks and respectively
+300 / 10,000 / 30,000 metric entries and retained undo records (runs before
+December 2026 also had 100 goals, since removed with the feature). They are newly
 created SQLCipher databases in temporary directories, with a test-only key. The
 retained undo rows model recently deleted tasks preserved by the recovery policy
 after an operation-log checkpoint. The harness checks they survive each edit.
@@ -141,7 +142,7 @@ installed app.
 
 - [Encrypted undo profile and four frontend cache tests](https://github.com/jonahclarsen/Balance/actions/runs/34948526821): passed.
 - [Encrypted native persistence and sync-race suites](https://github.com/jonahclarsen/Balance/actions/runs/34948526841): passed on rerun; initial failure was the existing sync timing ratio below.
-- [Goal Rhythm behavior and Graphite/Iridescent interaction profiles under CPU contention](https://github.com/jonahclarsen/Balance/actions/runs/34948874683): passed.
+- [Behavior checks (including the since-removed Goal Rhythm) and Graphite/Iridescent interaction profiles under CPU contention](https://github.com/jonahclarsen/Balance/actions/runs/34948874683): passed.
 - [Theme-state performance](https://github.com/jonahclarsen/Balance/actions/runs/34948526736): passed on rerun; the first run exceeded its single changed-theme commit timing limit.
 - [Released-engine compatibility](https://github.com/jonahclarsen/Balance/actions/runs/34948547702): interoperability passed for v0.6.7, v0.6.8, and v0.6.9. The v0.6.9 job's separate current-engine sync self-test exceeded its existing timing ratio, including when run alone (142 ms incremental sync versus 1344 ms setup; limit 10%).
 - [Android candidate](https://github.com/jonahclarsen/Balance/actions/runs/34948550255): debug APK built, but emulator sync self-test hit the same timing assertion (292 ms versus 2162 ms setup on retry). [Unchanged main control](https://github.com/jonahclarsen/Balance/actions/runs/34949377811) also failed that assertion (253 ms versus 1454 ms setup). No threshold was relaxed.

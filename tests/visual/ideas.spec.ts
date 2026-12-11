@@ -953,12 +953,12 @@ test('sort new ideas edits rich text, keeping line breaks and links', async ({ p
 for (const method of ['click', 'shortcut']) {
   test(`sort new ideas follows a Balance link by ${method}`, async ({ page }) => {
     await open(page)
-    await storeCall(page, `plannerStore.addIdea('balance://goals/stats')`)
+    await storeCall(page, `plannerStore.addIdea('balance://projects')`)
     await generateDay(page)
-    await expect(sorter(page).getByRole('link', { name: 'balance://goals/stats', exact: true })).toBeVisible()
-    if (method === 'click') await sorter(page).getByRole('link', { name: 'balance://goals/stats', exact: true }).click()
+    await expect(sorter(page).getByRole('link', { name: 'balance://projects', exact: true })).toBeVisible()
+    if (method === 'click') await sorter(page).getByRole('link', { name: 'balance://projects', exact: true }).click()
     else await page.keyboard.press('Alt+f')
-    await expect(page.getByRole('heading', { name: 'Goal stats', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
   })
 }
 

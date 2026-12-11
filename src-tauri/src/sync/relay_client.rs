@@ -2640,7 +2640,7 @@ mod tests {
         let fixture = json!({
             "schemaVersion": 1, "deviceId": "desktop", "localSequence": 0,
             "historyRevision": 0, "activePlanDate": "2026-09-05",
-            "templates": [], "goals": [], "goalCompletions": [],
+            "templates": [],
             "listTemplates": [], "lists": [], "metrics": [], "metricEntries": [],
             "notes": [], "operations": [],
             "plans": [{

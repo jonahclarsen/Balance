@@ -1,7 +1,7 @@
 import type { AppState, ListTemplateItem, PlanItem, TemplateItem } from './types'
 
 export type DatabaseBackup = { filename: string; createdAtMs: number; bytes: number }
-export type BackupContent = Pick<AppState, 'plans' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics' | 'metricEntries' | 'goals'>
+export type BackupContent = Pick<AppState, 'plans' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics' | 'metricEntries'>
 export type BackupDocument = { id: string; kind: string; title: string; text: string }
 
 function itemLines(items: (PlanItem | ListTemplateItem | TemplateItem)[], depth = 0): string[] {
@@ -36,9 +36,5 @@ export function backupDocuments(content: BackupContent): BackupDocument[] {
     add('Quiz entries', entry.id, `${entry.date} · ${metric?.name ?? 'Quiz'}`, entry.answers.map(answer =>
       `${metric?.questions.find(question => question.id === answer.questionId)?.prompt ?? 'Answer'}: ${answer.value}`))
   }
-  for (const goal of content.goals ?? []) add('Goals', goal.id, goal.name, [
-    `Every ${goal.cadenceDays} day(s)`, `Matching terms: ${goal.matchTerms.join(', ')}`,
-    ...goal.activityPeriods.map(period => `${period.startDate} – ${period.endDate ?? 'ongoing'}`),
-  ])
   return documents.sort((a, b) => b.title.localeCompare(a.title))
 }

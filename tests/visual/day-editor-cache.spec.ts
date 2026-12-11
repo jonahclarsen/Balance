@@ -85,7 +85,7 @@ for (const themeId of ['graphite', 'windowsvista']) {
       const item = (id: string, text: string) => ({ id, text, html: text, done: false, startMinutes: null, endMinutes: null, children: [] })
       localStorage.setItem('balance.appState.v1', JSON.stringify({
         schemaVersion: 1, deviceId: 'keyboard-test', localSequence: 0, historyRevision: 0,
-        activePlanDate: date, templates: [], goals: [], goalCompletions: [], operations: [],
+        activePlanDate: date, templates: [], operations: [],
         plans: [{ id: 'keyboard-plan', date, dailyReminder: '', items: [
           { ...item('moving', 'Moving task'), children: [item('child', 'Child task')] },
           ...Array.from({ length: 12 }, (_, index) => item(`sibling-${index}`, `Sibling ${index}`)),

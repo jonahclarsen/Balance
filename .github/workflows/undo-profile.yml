@@ -32,7 +32,6 @@ jobs:
       # the baseline reaches the reported multi-second latency in CI.
       BALANCE_UNDO_PERF_PLANS: 1500
       BALANCE_UNDO_PERF_ITEMS_PER_PLAN: 60
-      BALANCE_UNDO_PERF_GOALS: 100
 
     steps:
       - name: Check out repository

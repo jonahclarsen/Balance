@@ -15,7 +15,7 @@
   const NOTE_SCROLL_SPACE_PERCENT_KEY = 'balance:noteScrollSpacePercent'
   const DEFAULT_NOTE_SCROLL_SPACE_PERCENT = 60
   const MIN_NOTE_SCROLL_SPACE_SHARE = 6
-  // The slider scales against the actual note viewport, excluding Goal Rhythm.
+  // The slider scales against the actual note viewport.
   const DEFAULT_NOTE_SCROLL_SPACE_SHARE = 31.2
   // At its maximum, scrolling to the bottom leaves this many lines in view.
   const MAX_NOTE_SCROLL_SPACE_VISIBLE_LINES = 2

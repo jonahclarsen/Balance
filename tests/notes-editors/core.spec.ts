@@ -50,7 +50,7 @@ test.describe('editing maps to item operations', () => {
     expect(edited.html).toBe(`${target.html} plus more`)
     // Untouched items are unchanged, including their extra fields.
     expect(comparable(stored.items.slice(1))).toEqual(comparable(note.items.slice(1)))
-    expect((stored.items[2] as unknown as Record<string, unknown>).generatedGoalId).toBe('goal_0001')
+    expect((stored.items[2] as unknown as Record<string, unknown>).futureSourceId).toBe('future_0001')
   })
 
   test('Enter splits a block into two items with a fresh unique id for the new one', async ({ harness }) => {

@@ -489,7 +489,6 @@ test('IMAX mode maximizes Today and restores its surrounding panels', async ({ p
   const primaryPane = page.getByRole('region', { name: 'Daily plan' })
   const imaxButton = primaryPane.getByRole('button', { name: 'Enter IMAX mode' })
   const dateInput = primaryPane.locator('.date-input')
-  const goalRhythm = page.getByRole('region', { name: 'Goal history' })
 
   await expect(imaxButton).toBeVisible()
   await expect(imaxButton).toHaveAttribute('aria-keyshortcuts', 'Alt+I')
@@ -502,7 +501,6 @@ test('IMAX mode maximizes Today and restores its surrounding panels', async ({ p
   expect(imaxBox?.x ?? Number.MAX_SAFE_INTEGER).toBeLessThan(dateBox?.x ?? 0)
   const dateZoom = await dateInput.evaluate((element) => element.currentCSSZoom)
   expect((dateBox?.width ?? Number.MAX_SAFE_INTEGER) / dateZoom).toBeLessThanOrEqual(130)
-  await expect(goalRhythm).toBeVisible()
 
   const imaxCenter = {
     x: (imaxBox?.x ?? 0) + (imaxBox?.width ?? 0) / 2,
@@ -514,7 +512,6 @@ test('IMAX mode maximizes Today and restores its surrounding panels', async ({ p
   await expect(exitImaxButton).toHaveAttribute('aria-pressed', 'true')
   await expect(primaryPane.locator('.page-header')).toBeHidden()
   await expect(dateInput).toBeHidden()
-  await expect(page.locator('.goal-history-panel')).toBeHidden()
   if (testInfo.project.name === 'desktop') {
     await expect(page.getByRole('complementary')).toBeHidden()
     const clickHandoffBox = await page.locator('.imax-click-handoff').boundingBox()
@@ -529,17 +526,16 @@ test('IMAX mode maximizes Today and restores its surrounding panels', async ({ p
   }
 
   await expect(imaxButton).toHaveAttribute('aria-pressed', 'false')
-  await expect(goalRhythm).toBeVisible()
+  await expect(dateInput).toBeVisible()
   if (testInfo.project.name === 'desktop') {
     await expect(page.getByRole('complementary')).toBeVisible()
 
-    await goalRhythm.getByRole('searchbox', { name: 'Search goals' }).fill('no matching goal')
     await imaxButton.click()
     await expect(page.locator('.imax-click-handoff')).toHaveCount(1)
     await page.mouse.move(imaxCenter.x + 4, imaxCenter.y)
     await expect(page.locator('.imax-click-handoff')).toHaveCount(0)
     await page.locator('.imax-exit-control').getByRole('button', { name: 'Exit IMAX mode' }).click()
-    await expect(goalRhythm.getByRole('searchbox', { name: 'Search goals' })).toHaveValue('')
+    await expect(imaxButton).toHaveAttribute('aria-pressed', 'false')
   }
 
   await dateInput.focus()
@@ -882,7 +878,6 @@ test('every sidebar menu item has a left-hand Alt shortcut', async ({ page }, te
     { key: 'e', label: 'Lists' },
     { key: 'n', label: 'Notes' },
     { key: 'v', label: 'Quizzes' },
-    { key: 'g', label: 'Goals' },
     { key: 'p', label: 'Projects' },
     { key: 'b', label: 'Ideas' },
     { key: 'z', label: 'Situate' },
@@ -947,33 +942,12 @@ test('Next shows the first unfinished task of today under its unfinished parents
     },
     { id: 'afterwards', text: 'Afterwards', children: [] },
   ], todayISO())
-  await page.evaluate((date) => {
-    const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-    const timestamp = new Date().toISOString()
-    state.goals = [{
-      id: 'goal_writing',
-      name: 'Writing',
-      nameHtml: 'Writing',
-      cadenceDays: 1,
-      matchTerms: ['outline'],
-      matchTermsHtml: 'outline',
-      hue: 200,
-      lightness: 50,
-      activityPeriods: [{ startDate: date, endDate: null }],
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    }]
-    localStorage.setItem('balance.appState.v1', JSON.stringify(state))
-  }, todayISO())
-  await page.reload()
   await page.keyboard.press('Alt+x')
 
   const panel = page.getByRole('region', { name: 'Next task' })
-  await expect(panel.locator('[data-next-task-id="outline"] .plan-goal-badge')).toHaveText('Writing')
   const rows = panel.locator('.next-task-row')
   await expect(rows.locator('.next-task-text')).toHaveText(['Project', 'Outline', 'Write intro'])
   await expect(panel.locator('.next-task-row.selected .next-task-text')).toHaveText('Write intro')
-  await expect(page.locator('.goal-history-panel')).toBeHidden()
 
   await panel.getByRole('checkbox', { name: 'Complete Write intro' }).click()
   await expect(panel.locator('.next-task-row.selected .next-task-text')).toHaveText('Write body')
@@ -989,10 +963,6 @@ test('Next shows the first unfinished task of today under its unfinished parents
   // Completing a parent completes its unfinished subtasks too.
   await panel.getByRole('checkbox', { name: 'Complete Project' }).click()
   await expect(rows.locator('.next-task-text')).toHaveText(['Afterwards'])
-
-  await page.keyboard.press('ControlOrMeta+z')
-  await panel.locator('[data-next-task-id="outline"] .plan-goal-badge').click()
-  await expect(page.locator('.goal-card-focus')).toHaveCount(1)
 })
 
 async function seedNextTaskPlan(page: Page) {
@@ -1276,21 +1246,6 @@ test('Cmd or Ctrl+F starts from the first match on screen', async ({ page }) => 
   await find.getByLabel('Find text').fill('cycle target')
   await expect(find.locator('.find-status')).toHaveText('2/2')
   await expect(lastTarget).toBeInViewport()
-})
-
-test('Cmd or Ctrl+F focuses goal search on the Goals page', async ({ page, isMobile }) => {
-  await page.goto('/')
-  if (isMobile) await page.getByRole('button', { name: 'Open navigation', exact: true }).click()
-  await openView(page, 'Goals')
-
-  const goalSearch = page.locator('.goal-search-input')
-  await expect(goalSearch).toHaveAttribute('placeholder', /Search goals… \((?:⌘F|Ctrl\+F)\)/)
-  await page.getByLabel('New goal name').focus()
-  await page.keyboard.press('Meta+f')
-
-  await expect(goalSearch).toBeFocused()
-  await expect(page.getByRole('search', { name: 'Find in current view' })).toHaveCount(0)
-  await expect(page.getByRole('dialog', { name: 'Search Balance' })).toHaveCount(0)
 })
 
 test('daily reminder edits the selected day and future days inherit it', async ({ page }) => {
@@ -2447,8 +2402,6 @@ test('adding time to deeper descendants reuses the previous timed task start', a
           ],
         },
       ],
-      goals: [],
-      goalCompletions: [],
       operations: [],
     }
 
@@ -2494,7 +2447,7 @@ for (const side of ['start', 'end'] as const) {
           items: [{ id: 'boundary-task', text: 'Boundary task', html: 'Boundary task', done: false,
             startMinutes: 2100, endMinutes: 2145, children: [] }],
         }],
-        goals: [], goalCompletions: [], operations: [],
+        operations: [],
       }))
     }, todayISO())
     await page.reload()
@@ -2524,7 +2477,7 @@ for (const mode of ['start', 'alt-start', 'end', 'selected-end'] as const) {
           { id: 'other-grid-task', text: 'Other grid task', html: 'Other grid task', done: false,
             startMinutes: 665, endMinutes: 725, children: [] },
         ] }],
-        goals: [], goalCompletions: [], operations: [],
+        operations: [],
       }))
     }, todayISO())
     await page.reload()
@@ -2594,7 +2547,7 @@ for (const shift of [false, true]) {
             id: 'minimum-task', text: 'Minimum task', html: 'Minimum task', done: false,
             startMinutes: 540, endMinutes: 570, children: [],
           }] }],
-          goals: [], goalCompletions: [], operations: [],
+          operations: [],
         }))
       }, todayISO())
       await page.reload()
@@ -2639,7 +2592,7 @@ test('modifiers pressed mid-drag apply without restarting the drag', async ({ pa
         { id: 'other-live-task', text: 'Other live task', html: 'Other live task', done: false,
           startMinutes: 660, endMinutes: 720, children: [] },
       ] }],
-      goals: [], goalCompletions: [], operations: [],
+      operations: [],
     }))
   }, todayISO())
   await page.reload()
@@ -2994,8 +2947,6 @@ test('template time warnings cover sibling overlaps and ancestor boundaries', as
         },
       ],
       plans: [],
-      goals: [],
-      goalCompletions: [],
       operations: [],
     }
 
@@ -6160,8 +6111,6 @@ test('nested list items include ancestor probabilities in expected words and cap
         lists: [],
         metrics: [],
         metricEntries: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )
@@ -6281,8 +6230,6 @@ test('list template tabs stay pinned and selection and scroll positions survive 
         lists: [],
         metrics: [],
         metricEntries: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )
@@ -6389,8 +6336,6 @@ test('list template tabs can be dragged to persist a new order without changing 
         lists: [],
         metrics: [],
         metricEntries: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )
@@ -6471,8 +6416,6 @@ async function seedPlanItems(page: import('@playwright/test').Page, texts: strin
           })),
         },
       ],
-      goals: [],
-      goalCompletions: [],
       operations: [],
     }
     localStorage.setItem('balance.appState.v1', JSON.stringify(state))
@@ -6518,8 +6461,6 @@ async function seedPlanTree(
         activePlanDate: date,
         templates: [],
         plans: [{ id: 'plan_test', date, dailyReminder: '', items: seedItems.map(normalize) }],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )
@@ -6582,8 +6523,6 @@ async function seedListItems(page: import('@playwright/test').Page, texts: strin
       ],
       metrics: [],
       metricEntries: [],
-      goals: [],
-      goalCompletions: [],
       operations: [],
     }
     localStorage.setItem('balance.appState.v1', JSON.stringify(state))

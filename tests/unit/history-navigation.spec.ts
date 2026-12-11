@@ -25,11 +25,10 @@ test('reveals a surviving parent when undo removes a nested item', () => {
   expect(historyDestination(before, after)).toMatchObject({ itemId: 'parent', removed: true })
 })
 
-test('navigation, timestamps, and derived goal completions do not select a destination', () => {
+test('navigation does not select a destination', () => {
   const before = fixture()
   const after = structuredClone(before)
   after.activePlanDate = '2026-09-05'
-  after.goalCompletions = [{ goalId: 'g', date: '2026-08-20', itemIds: [], matchedTerms: [], computedAt: '' }]
   expect(historyDestination(before, after)).toBeNull()
 })
 

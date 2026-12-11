@@ -63,8 +63,6 @@ test('metrics editor uses a readable phone layout', async ({ page }, testInfo) =
             updatedAt: createdAt,
           },
         ],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )

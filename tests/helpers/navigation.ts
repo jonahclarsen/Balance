@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-// Page content can also contain buttons named Goals or Settings.
+// Page content can also contain buttons named like nav items, such as Settings.
 export function primaryNavigation(page: Page) {
   return page.getByRole('navigation', { name: 'Primary', exact: true })
 }

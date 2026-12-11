@@ -40,8 +40,6 @@ async function seedQuiz(page: Page, questions: SeedQuestion[]) {
           updatedAt: now,
         }],
         metricEntries: [],
-        goals: [],
-        goalCompletions: [],
         operations: [],
       }),
     )

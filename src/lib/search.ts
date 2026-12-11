@@ -19,7 +19,7 @@ export type SearchTarget =
   | { kind: 'history'; historyId: string }
 
 export type SearchGroupKind =
-  | 'note' | 'idea' | 'goal' | 'project' | 'quiz' | 'list-template' | 'day-template' | 'day' | 'list' | 'history'
+  | 'note' | 'idea' | 'project' | 'quiz' | 'list-template' | 'day-template' | 'day' | 'list' | 'history'
 
 export type SearchResult = {
   kind: SearchGroupKind
@@ -198,19 +198,6 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
     })
   })
 
-  const goalResults: SearchResult[] = state.goals.flatMap((goal) => {
-    const fields = [goal.name, ...goal.matchTerms]
-    if (!matchesTerms(fields.join(' '), terms)) return []
-    return [{
-      kind: 'goal' as const,
-      id: goal.id,
-      title: goal.name || 'Untitled goal',
-      meta: 'Goal',
-      preview: previewText(goal.matchTerms.join(', ')),
-      target: link('goal', goal.id),
-    }]
-  })
-
   const projectResults: SearchResult[] = state.projects.flatMap((project) => {
     if (!matchesTerms(`${project.name} ${projectTasksText(project)}`, terms)) return []
     const status = project.archived ? ' · Archived' : project.completedAt ? ' · Completed' : ''
@@ -285,7 +272,6 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
   return [
     ...noteResults,
     ...ideaResults,
-    ...goalResults,
     ...projectResults,
     ...projectHistoryResults,
     ...quizResults,

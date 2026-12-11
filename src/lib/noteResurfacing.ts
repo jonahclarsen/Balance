@@ -1,4 +1,4 @@
-import { shiftISODate } from './goals'
+import { shiftISODate } from './planner'
 import type { Id, Note, NoteResurfacing } from './types'
 
 export const NOTE_RESURFACE_CHOICES = [14, 30, 60, 91, 182, 365] as const

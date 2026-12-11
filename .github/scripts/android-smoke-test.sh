@@ -425,7 +425,7 @@ fi
 # network. Drive the visible WebView with UI Automator: create primary data and
 # a key, scan that key on the joining installation, connect both to a test
 # HTTP relay, then assert the primary's
-# user-visible goal appears on the joiner.
+# user-visible project appears on the joiner.
 
 UI_XML=sync-e2e-ui.xml
 E2E_ACTIVE=1
@@ -640,8 +640,8 @@ tap_ui_scrolling_up() {
 }
 
 scroll_page_to_top() {
-  # Use the page's left gutter so form controls and the bottom goal-rhythm
-  # panel cannot consume the gesture. Several swipes make this deterministic
+  # Use the page's left gutter so form controls and nested scroll areas
+  # cannot consume the gesture. Several swipes make this deterministic
   # regardless of the scroll position inherited from Settings.
   for _ in $(seq 1 8); do
     adb shell input swipe 8 180 8 580 300
@@ -854,30 +854,29 @@ open_mobile_view "Settings"
 wait_for_ui_sync
 
 echo "[ui-sync] creating recognizable data on the source installation"
-open_mobile_view "Goals"
-wait_for_ui_text "Add a goal"
-# A goal requires both a name and at least one matching phrase. Fill the real
-# fields and press the visible Add button so seeing the name afterward proves a
-# persisted goal card exists (rather than merely seeing text in an input).
+open_mobile_view "Projects"
+wait_for_ui_text "None."
+# Fill the real new-project field (the first input after the header's History
+# button) and press the visible Add button. The empty "None." placeholder
+# disappearing proves a persisted project card exists, rather than merely
+# seeing text in the input, which Add clears.
 scroll_page_to_top
-type_into_ui_after_text_verified "NAME" "CISyncGoal" page
+type_into_ui_after_text_verified "History" "CISyncProject" page
 dismiss_soft_keyboard
-type_into_ui_after_text_verified "MATCHES ANY" "ci-sync" page
-dismiss_soft_keyboard
-goal_created=0
+project_created=0
 for submit_attempt in $(seq 1 3); do
-  tap_ui_scrolling text "Add goal"
-  if wait_for_ui_text_gone "No goals yet" 5; then
-    goal_created=1
+  tap_ui_scrolling text "Add"
+  if wait_for_ui_text_gone "None." 5; then
+    project_created=1
     break
   fi
-  echo "Goal submission did not persist (attempt $submit_attempt); retrying."
+  echo "Project submission did not persist (attempt $submit_attempt); retrying."
 done
-if [ "$goal_created" != 1 ]; then
-  echo "The source goal was not created after retries."
+if [ "$project_created" != 1 ]; then
+  echo "The source project was not created after retries."
   exit 1
 fi
-wait_for_ui_text "CISyncGoal"
+wait_for_ui_text "CISyncProject"
 # Let the normal debounced operation writer commit before sync snapshots it.
 sleep 2
 
@@ -917,9 +916,9 @@ wait_for_ui_sync
 echo "[ui-sync] camera QR scan connected the isolated joining installation through the relay"
 
 # A successful sync rehydrates the frontend from the joining profile's encrypted
-# database. The primary-only goal must now be present in that materialized state.
-open_mobile_view "Goals"
-wait_for_ui_text "CISyncGoal" 30
+# database. The primary-only project must now be present in that materialized state.
+open_mobile_view "Projects"
+wait_for_ui_text "CISyncProject" 30
 echo "[ui-sync] PASS: camera QR pairing transferred source user data to the isolated joiner"
 
 E2E_ACTIVE=0

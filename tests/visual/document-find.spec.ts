@@ -8,7 +8,7 @@ async function seedTemplates(page: Page) {
     const now = new Date().toISOString()
     localStorage.setItem('balance.appState.v1', JSON.stringify({
       schemaVersion: 1, deviceId: 'test-device', localSequence: 0, historyRevision: 0,
-      activePlanDate: '2026-09-11', goals: [], goalCompletions: [], operations: [],
+      activePlanDate: '2026-09-11', operations: [],
       templates: [
         { id: 'alpha', name: 'Alpha', texts: ['Needle first', 'Needle second', 'Unrelated task'] },
         { id: 'beta', name: 'Beta', texts: ['Needle third'] },

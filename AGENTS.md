@@ -118,22 +118,21 @@ let CI run them (`frontend-tests.yml` runs automatically; trigger profile
 workflows with `gh workflow run <workflow> --ref <branch>`), then check results
 with `gh run watch` or `gh run view`.
 
-## Preserve Goal Rhythm rendering containment
+## Keep theme animation contained
 
 Do not animate inherited CSS variables or backgrounds on `:root` or `body`.
 Keep Iridescent border animation scoped to the decorated pseudo-elements and
-full-window motion on the fixed compositor layer. Goal Rhythm deliberately
-overrides the theme's border variables at its panel boundary. Without those
-boundaries, an animation can repeatedly style and paint every cell in Goal
-Rhythm, including thousands of offscreen cells. Preserve the
-`goal-history-day-row` and `goal-history-day-chunk` wrappers and their
-`content-visibility`/intrinsic sizing when changing `GoalHistoryPanel.svelte` or
-its CSS. Unrelated task edits and scrolling must cause zero
-`buildGoalDayCells` calls; a completion change should rebuild exactly once per
-visible goal. When changing those wrappers, Goal Rhythm reactivity, or animated
-theme variables, run the Goal Rhythm behavior tests and dispatch
-`system-load-profile.yml`, which profiles interactions under CPU contention with
-`graphite` and `iridescent`.
+full-window motion on the fixed compositor layer. When changing animated theme
+variables, dispatch `system-load-profile.yml`, which profiles interactions under
+CPU contention with `graphite` and `iridescent`.
+
+## Keep retired goal data
+
+The Goals feature was removed from the app, but its `goals` and
+`goalCompletions` entity rows (and `generatedGoalId(s)` fields on plans) stay
+in the database, checkpoints and sync so it can be restored from an older
+commit. Never delete, migrate away or compact out that data, and keep the native
+`replace_goal_data` handler and `goalCompletions` entity keys.
 
 ## Android: CI only — never build locally
 

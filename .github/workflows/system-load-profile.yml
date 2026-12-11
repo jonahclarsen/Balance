@@ -240,7 +240,7 @@ jobs:
           if-no-files-found: error
 
   verify:
-    name: Typecheck, Goal Rhythm, and recent-page behavior
+    name: Typecheck and recent-page behavior
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 15
 
@@ -272,12 +272,6 @@ jobs:
           pnpm exec playwright test tests/visual/day-editor-cache.spec.ts \
             --project desktop --project webkit-days --grep "held Alt-arrow" --workers 1
 
-      - name: Verify Goal Rhythm scrolling and task-badge interactions
-        run: |
-          pnpm exec playwright test tests/visual/goals.spec.ts \
-            --project desktop \
-            --grep "a completion resets a rolling deadline|goal rhythm keeps its name column aligned|clicking a plan item goal badge reveals|clicking an unchecked goal preview reveals"
-
       - name: Verify retained modal focus, scroll, and eviction
         run: |
           pnpm exec playwright test tests/visual/list-overlay-edit.spec.ts \
@@ -290,11 +284,6 @@ jobs:
           pnpm exec playwright test tests/visual/notes.spec.ts \
             --project desktop --project mobile --project webkit-notes \
             --grep "restores its caret and scroll position" --workers 1
-
-      - name: Verify changed goals appear when Today returns
-        run: |
-          pnpm exec playwright test tests/visual/goals.spec.ts \
-            --project desktop --project mobile --grep "old goal snapshots" --workers 1
 
       - name: Verify project reordering after edge scrolling
         run: |

@@ -35,22 +35,22 @@
 
 {#if mobile}
   <button
-    class="goal-color-trigger"
+    class="color-swatch-trigger"
     type="button"
     aria-label={ariaLabel}
     aria-expanded={editing}
     on:click={openPicker}
   >
     <span
-      class="goal-color-swatch"
-      style={`--goal-color: ${pickerColorToHex({ hue: normalizePickerHue(hue), lightness: normalizePickerLightness(lightness) })}`}
+      class="color-swatch"
+      style={`--swatch-color: ${pickerColorToHex({ hue: normalizePickerHue(hue), lightness: normalizePickerLightness(lightness) })}`}
       aria-hidden="true"
     ></span>
     <span>{editing ? 'Choosing color…' : 'Change color'}</span>
   </button>
 
   {#if editing}
-    <div class="mobile-goal-color-editor">
+    <div class="mobile-swatch-color-editor">
       <ColorPicker
         hue={draftHue}
         lightness={draftLightness}
@@ -60,7 +60,7 @@
           draftLightness = color.lightness
         }}
       />
-      <div class="mobile-goal-color-actions">
+      <div class="mobile-swatch-color-actions">
         <button type="button" on:click={cancel}>Cancel</button>
         <button class="primary" type="button" on:click={save}>Save color</button>
       </div>
@@ -71,7 +71,7 @@
 {/if}
 
 <style>
-  .goal-color-trigger {
+  .color-swatch-trigger {
     display: flex;
     align-items: center;
     gap: 9px;
@@ -80,22 +80,22 @@
     text-align: left;
   }
 
-  .goal-color-swatch {
+  .color-swatch {
     width: 24px;
     height: 24px;
     flex: 0 0 auto;
     border: 2px solid var(--paper-strong);
     border-radius: 50%;
-    background: var(--goal-color);
+    background: var(--swatch-color);
     box-shadow: 0 0 0 1px var(--line-strong);
   }
 
-  .mobile-goal-color-editor {
+  .mobile-swatch-color-editor {
     display: grid;
     gap: 8px;
   }
 
-  .mobile-goal-color-actions {
+  .mobile-swatch-color-actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;

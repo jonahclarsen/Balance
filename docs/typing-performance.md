@@ -10,8 +10,9 @@ For focused frontend validation, check existing `frontend-tests.yml` runs first.
 Its concurrency group uses the branch and runner: a focused dispatch with the
 same pair can cancel a full run. Wait for it or select a different runner.
 
-Fixtures contain only generated data: 365 days with 20 tasks each, 180 list
-runs with 20 tasks each, and 80 goals. The list-template scenario adds a
+Fixtures contain only generated data: 365 days with 20 tasks each and 180 list
+runs with 20 tasks each. Runs before December 2026 also included 80 goals,
+since removed with the Goals feature. The list-template scenario adds a
 100-row template and completed runs. A synthetic persistence bridge selects the
 native operation queue without opening a database. This deliberately excludes
 SQLite, encryption, widgets, sync, and the browser's whole-state snapshot writes.

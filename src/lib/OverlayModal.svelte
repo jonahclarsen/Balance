@@ -115,7 +115,7 @@
 />
 
 <!-- By default an absolute layer inside .content-shell so it covers the main
-     area + goal rhythm while leaving the sidebar visible. -->
+     area while leaving the sidebar visible. -->
 <div
   bind:this={backdrop}
   class="overlay-backdrop"

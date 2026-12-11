@@ -201,7 +201,7 @@
   :root[data-theme='wiisports'] button:disabled {
     cursor: var(--wii-hand), not-allowed;
   }
-  :root[data-theme='wiisports'] :is(.drag-handle, .goal-history-resize-handle) {
+  :root[data-theme='wiisports'] .drag-handle {
     cursor: var(--wii-hand-open), grab;
   }
   :root[data-theme='wiisports'] .drag-handle:active {
@@ -446,7 +446,7 @@
 
 /* ---------- Windows: the game's white message window ---------- */
 
-:root[data-theme='wiisports'] :is(.workspace, .goal-history-panel) {
+:root[data-theme='wiisports'] .workspace {
   border: 7px solid var(--wii-frame);
   border-radius: 18px;
   background: var(--paper) repeating-linear-gradient(transparent 0 2px, var(--wii-stripe) 2px 4px);
@@ -458,9 +458,7 @@
 :root[data-theme='wiisports'] .workspace.after-current-day-workspace {
   border-left-color: var(--accent);
 }
-:root[data-theme='wiisports'] .goal-history-panel {
-  overflow: hidden;
-}
+
 :root[data-theme='wiisports'] .list-panel {
   border-color: var(--line);
   border-radius: 10px;
@@ -508,7 +506,7 @@
   50% { --wii-pulse: 0.9; }
 }
 
-:root[data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .plan-goal-badge, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .goal-date-head, .goal-day-cell, .goal-recent-day, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .goal-copy-button, .color-picker, .search-group-toggle)) {
+:root[data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .color-picker, .search-group-toggle)) {
   border: 1px solid transparent;
   border-radius: 9px;
   border-image: var(--wii-button) 24 fill / var(--wii-edge, 12px) stretch;
@@ -520,18 +518,18 @@
   text-shadow: none;
   transition: transform 33ms linear;
 }
-:root[data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .plan-goal-badge, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .goal-date-head, .goal-day-cell, .goal-recent-day, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .goal-copy-button, .color-picker, .search-group-toggle)):is(:hover, :focus-visible, [aria-pressed='true'], .active, .primary):not(:disabled) {
+:root[data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .color-picker, .search-group-toggle)):is(:hover, :focus-visible, [aria-pressed='true'], .active, .primary):not(:disabled) {
   border-color: transparent;
   border-image-source: var(--wii-button-hot);
   background: none;
   color: var(--wii-button-ink);
 }
-:root[data-color-scheme='dark'][data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .plan-goal-badge, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .goal-date-head, .goal-day-cell, .goal-recent-day, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .goal-copy-button, .color-picker, .search-group-toggle)):is(:hover, :focus-visible, [aria-pressed='true'], .active, .primary):not(:disabled) {
+:root[data-color-scheme='dark'][data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .color-picker, .search-group-toggle)):is(:hover, :focus-visible, [aria-pressed='true'], .active, .primary):not(:disabled) {
   /* The night-hot face is bright cyan, so its lettering goes dark again. */
   --wii-button-ink: #031c24;
   --wii-button-muted: #0d3d4a;
 }
-:root[data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .plan-goal-badge, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .goal-date-head, .goal-day-cell, .goal-recent-day, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .goal-copy-button, .color-picker, .search-group-toggle)):active:not(:disabled) {
+:root[data-theme='wiisports'] button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .sidebar-active-projects button, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button, .add-row, .color-picker, .search-group-toggle)):active:not(:disabled) {
   transform: scale(0.96);
   transition-duration: 50ms;
 }
@@ -649,14 +647,14 @@
 
 /* ---------- Fields ---------- */
 
-:root[data-theme='wiisports'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea:not(.note-title, .item-text, .template-text), .rich-text-field, .goal-rules-editor) {
+:root[data-theme='wiisports'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea:not(.note-title, .item-text, .template-text), .rich-text-field) {
   border: 1.5px solid var(--wii-field-edge);
   border-radius: 8px;
   background-color: var(--paper-strong);
   color: var(--ink);
   box-shadow: inset 0 2px 3px rgb(8 38 57 / 0.12);
 }
-:root[data-theme='wiisports'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea:not(.note-title, .item-text, .template-text), .rich-text-field, .goal-rules-editor):focus {
+:root[data-theme='wiisports'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea:not(.note-title, .item-text, .template-text), .rich-text-field):focus {
   outline: none;
   box-shadow: inset 0 2px 3px rgb(8 38 57 / 0.12), 0 0 0 3px var(--wii-glow);
 }
@@ -805,23 +803,6 @@
   background: none;
 }
 
-/* Goal Rhythm's date heads stack a weekday over a date in one short cell. */
-:root[data-theme='wiisports'] .goal-date-head {
-  line-height: 1.1;
-}
-/* Rodin's figures are too wide for an 8px date in a 30px column. */
-:root[data-theme='wiisports'] .goal-date-head strong {
-  font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
-}
-/* Rodin sets wider, so in a narrow window the summary gives way before the title does. */
-:root[data-theme='wiisports'] .goal-history-title {
-  flex: none;
-}
-:root[data-theme='wiisports'] .goal-history-summary {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* Rodin's figures are four-fifths of an em wide, so a date needs tightening to fit its field. */
 :root[data-theme='wiisports'] input[type='date']:not(.today-date-input) {
   font-size: 0.86em;

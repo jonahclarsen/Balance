@@ -3,7 +3,7 @@ import { createPlanItem, processUncheckedTasksDate, processUncheckedTasksItems }
 import type { DailyPlan, PlanItem } from '../../src/lib/types'
 
 function plan(date: string, items: PlanItem[]): DailyPlan {
-  return { id: `plan_${date}`, date, title: date, dailyReminder: '', generatedFromTemplateId: null, generatedGoalIds: [], createdAt: '', items }
+  return { id: `plan_${date}`, date, title: date, dailyReminder: '', generatedFromTemplateId: null, createdAt: '', items }
 }
 
 const open = () => createPlanItem('Open')

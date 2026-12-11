@@ -48,8 +48,6 @@ test('feature actions emit generic patches that replay in the native database', 
     const question = store.addMetricQuestion(metric)
     store.upsertMetricAnswer(metric, live.activePlanDate, question, '3')
     store.upsertMetricAnswer(metric, live.activePlanDate, question, '5')
-    const goal = store.addGoal('Synthetic goal', 7, ['synthetic'], 120)
-    store.patchGoal(goal, { name: 'Synthetic renamed goal' })
     const project = store.addProject('Synthetic project')
     store.setProjectActiveDays(project, 3)
     store.setProjectActiveDays(project, 0)
@@ -88,7 +86,7 @@ test('feature actions emit generic patches that replay in the native database', 
       expect(operation.payload.action).toEqual(expect.any(String))
     }
   }
-  for (const collection of ['templateListExpansions', 'notes', 'listTemplates', 'lists', 'metrics', 'metricEntries', 'goals', 'projects', 'ideaBuckets', 'voiceClips']) {
+  for (const collection of ['templateListExpansions', 'notes', 'listTemplates', 'lists', 'metrics', 'metricEntries', 'projects', 'ideaBuckets', 'voiceClips']) {
     expect(fixture.operations.some((operation: any) => operation.payload.entityChanges.upserts.some((upsert: any) => upsert.collection === collection))).toBe(true)
   }
   mkdirSync('artifacts/entity-fixtures', { recursive: true })

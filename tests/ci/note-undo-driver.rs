@@ -15,7 +15,7 @@ fn note_undo_ci_driver() {
     let command = request["command"].as_str().unwrap();
     let result = match command {
         "seed" => {
-            let mut state = undo_performance_state(1500, 60, 0);
+            let mut state = undo_performance_state(1500, 60);
             state["notes"] = json!([{"id": "note_ci", "title": "Synthetic note",
                 "createdAt": "2026-09-01T00:00:00Z", "updatedAt": "2026-09-01T00:00:00Z",
                 "items": [{"id": "item_ci", "kind": "paragraph", "text": "", "html": "", "done": false, "children": []}]}]);

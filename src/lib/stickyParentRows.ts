@@ -16,7 +16,7 @@ const heightProperty = '--tree-sticky-height'
 const fadeTopProperty = '--tree-sticky-fade-top'
 const fadeEndProperty = '--tree-sticky-fade-end'
 const tailShiftProperty = '--tree-sticky-tail-shift'
-const tailSelector = ':scope > .plan-goal-badges, :scope > .option-stack > .option-row:first-child > *, :scope > .option-stack > .alternative-row'
+const tailSelector = ':scope > .option-stack > .option-row:first-child > *, :scope > .option-stack > .alternative-row'
 
 type StickyRow = {
   shell: HTMLElement
@@ -99,8 +99,8 @@ function measure(entry: StickyRow) {
   const minimumHeight = controlHeight + parseFloat(rowStyle.paddingTop) + parseFloat(rowStyle.paddingBottom)
     + parseFloat(rowStyle.borderTopWidth) + parseFloat(rowStyle.borderBottomWidth)
   const below = parseFloat(getComputedStyle(text).paddingBottom) * scale + Math.max(0, rowRect.bottom - textRect.bottom)
-  // Narrow rows wrap goal badges, or a list item's probability controls and
-  // alternatives, below the editor. Keep that trailing content with the
+  // Narrow rows wrap a list item's probability controls and alternatives
+  // below the editor. Keep that trailing content with the
   // shrinking text instead of leaving its reserved space empty.
   const tails = Array.from(row.querySelectorAll<HTMLElement>(tailSelector)).filter((tail) => (
     // Measure where each tail sits before its current shift.
