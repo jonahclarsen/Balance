@@ -985,6 +985,60 @@ for (const kind of ['Bulleted list', 'Numbered list', 'Checklist']) {
   })
 }
 
+test.describe('touch keyboard list editing', () => {
+  test.use({ hasTouch: true })
+
+  for (const inputType of ['insertParagraph', 'insertLineBreak', 'insertText', 'deleteContentBackward']) {
+    test(`${inputType} can exit a nested note list`, async ({ page }) => {
+      await page.goto('/')
+      await openNotesView(page)
+      await page.getByRole('button', { name: '+ New note' }).click()
+
+      const sendInput = (editor: Locator, type: string) => editor.evaluate((element, inputType) => {
+        element.closest('[data-rich-text-input]')?.dispatchEvent(new InputEvent('beforeinput', {
+          inputType,
+          data: inputType === 'insertText' ? '\n' : null,
+          bubbles: true,
+          cancelable: true,
+        }))
+      }, type)
+      const rows = page.locator('.note-item')
+      const parent = rows.nth(0).locator('.note-text').first()
+      const child = rows.nth(1).locator('.note-text').first()
+      await typeNoteText(parent, '- Parent bullet')
+      await pressNoteKey(parent, 'Enter')
+      await pressNoteKey(child, 'Tab')
+      await typeNoteText(child, 'Child bullet')
+      await expect(rows.nth(1)).toHaveAttribute('data-note-item-depth', '1')
+      await pressNoteKey(child, 'Shift+Enter')
+      await expect(child.locator('br').first()).toBeAttached()
+      await expect(rows).toHaveCount(2)
+
+      const enterType = inputType === 'deleteContentBackward' ? 'insertParagraph' : inputType
+      await sendInput(child, enterType)
+      const blank = rows.nth(2)
+      const editor = blank.locator('.note-text')
+      await expect(blank).toHaveClass(/note-list-item/)
+      await expect(blank).toHaveAttribute('data-note-item-depth', '1')
+      await expectCaretIn(editor)
+
+      await sendInput(editor, inputType)
+      await expect(blank).toHaveClass(/note-list-item/)
+      await expect(blank).toHaveAttribute('data-note-item-depth', '0')
+      await expectCaretIn(editor)
+
+      await sendInput(editor, inputType)
+      await expect(blank).not.toHaveClass(/note-list-item/)
+      await expect(blank).toHaveAttribute('data-note-item-depth', '0')
+      await expectCaretIn(editor)
+      await typeNoteText(editor, 'New paragraph')
+      await expect(editor).toHaveText('New paragraph')
+      await expect(parent).toHaveText('Parent bullet')
+      await expect(child).toHaveText('Child bullet')
+    })
+  }
+})
+
 test('Enter on an empty note paragraph moves the caret to the new paragraph below', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())

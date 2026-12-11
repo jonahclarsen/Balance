@@ -42,10 +42,12 @@ Consult the balance-operations skill before changing their vocabulary.
 ## Editing behavior
 
 Enter splits a block at the selection and creates a fresh ID for the inserted
-block. Empty list and quote blocks exit to paragraphs. Shift+Enter creates a soft
-line break. Backspace/Delete at block boundaries merge adjacent text; deleting
-across blocks retains the prefix and suffix. An empty note always offers a way
-to start writing.
+block. Empty list and quote blocks exit to paragraphs. On touch screens, Enter
+and Backspace move an empty nested list block up one level at a time. At the
+top level, either key turns the empty list block into a paragraph. Shift+Enter
+creates a soft line break. Backspace/Delete at block boundaries merge adjacent
+text, and deleting across blocks retains the prefix and suffix. An empty note
+always offers a way to start writing.
 
 Tab/Shift+Tab indent and outdent nested blocks; with several rows selected they
 move together and keep their relative depths. A top-level list can become a

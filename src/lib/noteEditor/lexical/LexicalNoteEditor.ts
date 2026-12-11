@@ -1570,6 +1570,14 @@ class LexicalNoteEditorView implements NoteEditorView {
       return true
     }
 
+    // Keep a physical Shift+Enter as a soft break when the device also has
+    // a touch keyboard that uses beforeinput line breaks for plain Enter.
+    if (event.key === 'Enter' && event.shiftKey && !mod && !event.altKey
+      && !event.isComposing && !this.isComposing() && isTouchScreen()) {
+      event.preventDefault()
+      return editor.dispatchCommand(INSERT_LINE_BREAK_COMMAND, false)
+    }
+
     // Plain arrows clear a row selection first; the caret then moves natively.
     if (plain && event.key.startsWith('Arrow') && this.selectAllMarker) this.selectAllMarker = null
     return false
@@ -1673,7 +1681,7 @@ class LexicalNoteEditorView implements NoteEditorView {
     const content = $contentOf(block)
     if ($isContentEmpty(content)) {
       if (block.getKind() !== 'paragraph') {
-        block.setKind('paragraph')
+        if (!this.$outdentTouchListItem(block)) block.setKind('paragraph')
         $selectOffset(block, 0)
       } else {
         const next = $createBlock('paragraph')
@@ -1698,6 +1706,12 @@ class LexicalNoteEditorView implements NoteEditorView {
   private $handleLineBreak(): boolean {
     const selection = $currentRange()
     if (!selection) return false
+    // Phone keyboards can report Enter as insertLineBreak or a newline in
+    // insertText. In lists that still needs to split or exit the item.
+    if ((this.lastInputType === 'insertLineBreak' || this.lastInputType === 'insertText') && isTouchScreen()) {
+      const point = $blockPoint(selection.anchor)
+      if (point && isListKind(point.block.getKind())) return this.$handleEnter()
+    }
     this.pendingSource = 'typing'
     if (this.$collapseMultiBlockRange()) {
       $currentRange()?.insertLineBreak()
@@ -1776,8 +1790,7 @@ class LexicalNoteEditorView implements NoteEditorView {
 
   private $backspaceAtStart(block: NoteBlockNode): boolean {
     this.pendingSource = 'command'
-    // Touch screens undo a space indent (see trySpaceIndent) with Backspace.
-    if (isTouchScreen() && isListKind(block.getKind()) && $isContentEmpty($contentOf(block)) && $outdentBlock(block)) {
+    if ($isContentEmpty($contentOf(block)) && this.$outdentTouchListItem(block)) {
       $selectOffset(block, 0)
       return true
     }
@@ -1809,6 +1822,11 @@ class LexicalNoteEditorView implements NoteEditorView {
     const first = $blocksInOrder()[0]
     if (first) $selectEnd(first)
     return true
+  }
+
+  // Enter and Backspace step out of empty list levels on touch screens.
+  private $outdentTouchListItem(block: NoteBlockNode): boolean {
+    return isListKind(block.getKind()) && isTouchScreen() && $outdentBlock(block)
   }
 
   private $deleteAtEnd(block: NoteBlockNode): boolean {
