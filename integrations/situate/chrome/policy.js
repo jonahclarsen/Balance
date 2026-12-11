@@ -14,11 +14,18 @@ export function domainMatches(host, domain, top = '') {
   // Frames a work tool embeds from the blocked site belong to that tool.
   return !workHost(host, domain) && !(top && workHost(top, domain))
 }
+// Claude's settings (usage limits, billing) stay open while its chats are blocked:
+// /settings/... pages, or the #settings/... dialog over the home or new-chat page.
+function openPage(url) {
+  if (url.hostname !== 'claude.ai') return false
+  const settings = value => value === 'settings' || value.startsWith('settings/')
+  return settings(url.pathname.slice(1)) || (['/', '/new'].includes(url.pathname) && settings(url.hash.slice(1)))
+}
 export function blockedBy(status, rawURL, parent = '', topURL = '') {
   let url, top = ''
   try { url = new URL(rawURL) } catch { return [] }
   try { top = topURL ? new URL(topURL).hostname : '' } catch {}
-  if (!['http:', 'https:'].includes(url.protocol)) return []
+  if (!['http:', 'https:'].includes(url.protocol) || openPage(url)) return []
   // Discord paths are /channels/<guild>/<channel>[/threads/<thread>].
   const segments = url.hostname === 'discord.com' || url.hostname.endsWith('.discord.com') ? url.pathname.split('/').filter(Boolean) : []
   const id = value => /^\d+$/.test(value ?? '') ? value : ''
