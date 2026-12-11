@@ -3107,6 +3107,8 @@ test('holding option-arrow rapidly moves a task and option-up pauses once before
 test('option-arrow keeps a moved item and two surrounding rows visible', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Desktop workspace scrolling is covered separately from window scrolling')
 
+  // Short enough that the moved row has to scroll the workspace.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 620 })
   const texts = Array.from({ length: 20 }, (_, index) => `Move row ${index + 1}`)
   await seedPlanItems(page, texts)
   await focusInputByValue(page, texts[0])
