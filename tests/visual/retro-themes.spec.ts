@@ -221,7 +221,7 @@ test('Mac System 1 typography and selection readability across the app', async (
   }
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
-    for (const view of ['Today', 'Next', 'Days', 'Lists', 'Notes', 'Quizzes', 'Projects', 'Ideas', 'Situate', 'Settings']) {
+    for (const view of ['Today', 'Days', 'Lists', 'Notes', 'Quizzes', 'Projects', 'Ideas', 'Situate', 'Settings']) {
       await openView(page, view)
       await page.evaluate(() => {
         (document.activeElement as HTMLElement | null)?.blur()
@@ -420,7 +420,7 @@ test('Wii Sports can be selected, survives reload, frames each view, and every t
     // The bars fill the window's width and the sidebar still shows every destination and Generate day.
     const frame = await page.locator('.wii-frame-top').boundingBox()
     expect(frame?.width).toBe(page.viewportSize()!.width)
-    await expect(page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('button', { name: 'Settings', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.sidebar-quick-actions').getByRole('button', { name: 'Settings', exact: true })).toBeInViewport({ ratio: 1 })
     // IMAX gives the frame's space to the page and keeps its own exit in view.
     await page.getByRole('region', { name: 'Daily plan' }).getByRole('button', { name: 'Enter IMAX mode' }).click()
     await expect(page.locator('.app-shell')).toHaveClass(/page-maximized/)

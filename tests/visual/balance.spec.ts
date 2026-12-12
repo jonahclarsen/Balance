@@ -869,7 +869,6 @@ test('every sidebar menu item has a left-hand Alt shortcut', async ({ page }, te
 
   const shortcuts = [
     { key: 't', label: 'Today' },
-    { key: 'x', label: 'Next' },
     { key: 'd', label: 'Days' },
     { key: 'e', label: 'Lists' },
     { key: 'n', label: 'Notes' },
@@ -877,7 +876,6 @@ test('every sidebar menu item has a left-hand Alt shortcut', async ({ page }, te
     { key: 'p', label: 'Projects' },
     { key: 'b', label: 'Ideas' },
     { key: 'z', label: 'Situate' },
-    { key: 's', label: 'Settings' },
   ]
 
   await expect(page.locator('.primary-nav > [data-nav-view] > .nav-label')).toHaveText(shortcuts.map(({ label }) => label))
@@ -899,7 +897,15 @@ test('every sidebar menu item has a left-hand Alt shortcut', async ({ page }, te
   await expect(listHistory.locator('.nav-shortcut')).toHaveText(/^(?:⌥|Alt\+)H$/)
   await expect(listHistory).toHaveClass(/active/)
 
-  const search = page.locator('.sidebar-search-button')
+  const quickActions = page.locator('.sidebar-quick-actions')
+  const settings = quickActions.getByRole('button', { name: 'Settings', exact: true })
+  await expect(settings).toHaveAttribute('aria-keyshortcuts', 'Alt+S')
+  await expect(settings.locator('.nav-shortcut')).toHaveText(/^(?:⌥|Alt\+)S$/)
+  await page.keyboard.press('Alt+s')
+  await expect(settings).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+
+  const search = quickActions.getByRole('button', { name: 'Search', exact: true })
   await expect(search).toHaveAccessibleName('Search')
   await expect(search).not.toContainText('Search')
   await expect(search).toHaveAttribute('aria-keyshortcuts', 'Alt+C')
@@ -916,49 +922,6 @@ test('every sidebar menu item has a left-hand Alt shortcut', async ({ page }, te
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Notes', exact: true })).toHaveClass(/active/)
   await page.keyboard.press('Alt+t')
   await expect(dateInput).toHaveValue(originalDate)
-})
-
-test('Next shows the first unfinished task of today under its unfinished parents', async ({ page }) => {
-  await seedPlanTree(page, [
-    { id: 'finished', text: 'Finished', done: true, children: [] },
-    {
-      id: 'project',
-      text: 'Project',
-      children: [
-        { id: 'finished-step', text: 'Finished step', done: true, children: [] },
-        {
-          id: 'outline',
-          text: 'Outline',
-          children: [
-            { id: 'intro', text: 'Write intro', children: [] },
-            { id: 'body', text: 'Write body', children: [] },
-          ],
-        },
-      ],
-    },
-    { id: 'afterwards', text: 'Afterwards', children: [] },
-  ], todayISO())
-  await page.keyboard.press('Alt+x')
-
-  const panel = page.getByRole('region', { name: 'Next task' })
-  const rows = panel.locator('.next-task-row')
-  await expect(rows.locator('.next-task-text')).toHaveText(['Project', 'Outline', 'Write intro'])
-  await expect(panel.locator('.next-task-row.selected .next-task-text')).toHaveText('Write intro')
-
-  await panel.getByRole('checkbox', { name: 'Complete Write intro' }).click()
-  await expect(panel.locator('.next-task-row.selected .next-task-text')).toHaveText('Write body')
-
-  // Finishing the last subtask finishes its parents, as on Today.
-  await page.keyboard.press('ControlOrMeta+d')
-  await expect(rows.locator('.next-task-text')).toHaveText(['Afterwards'])
-
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect(panel.locator('.next-task-row.selected .next-task-text')).toHaveText('Write body')
-  await expect(page.getByRole('region', { name: 'Daily plan' })).toHaveCount(0)
-
-  // Completing a parent completes its unfinished subtasks too.
-  await panel.getByRole('checkbox', { name: 'Complete Project' }).click()
-  await expect(rows.locator('.next-task-text')).toHaveText(['Afterwards'])
 })
 
 async function seedNextTaskPlan(page: Page) {

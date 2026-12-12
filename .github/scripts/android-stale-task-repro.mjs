@@ -89,7 +89,7 @@ async function manifest() {
   assert(response.ok)
   return response.json()
 }
-// The app opens on Next, or on Today after a reload; the repro observes the
+// The app opens on Today; the repro observes the
 // synthetic active day there. Choosing Today while it is already open jumps to
 // the real date, so leave an open Today view alone.
 async function openToday() {

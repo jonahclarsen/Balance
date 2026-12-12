@@ -428,13 +428,6 @@
   margin: 12px;
   outline: 1px solid var(--ink);
 }
-:root[data-theme='system1'] .next-task-card {
-  border-radius: 0;
-}
-:root[data-theme='system1'] .next-task-text {
-  font-size: 32px;
-  line-height: 1;
-}
 :root[data-theme='system1'] .note-done .note-text {
   text-decoration-thickness: 1px;
 }

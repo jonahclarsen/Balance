@@ -27,7 +27,8 @@ export async function hidePrimaryNavigation(page: Page) {
 
 export async function openView(page: Page, name: string) {
   await showPrimaryNavigation(page)
-  const button = primaryNavigation(page).getByRole('button', { name, exact: true })
+  const drawer = page.getByRole('complementary', { name: 'Primary navigation drawer' })
+  const button = drawer.locator('button[data-nav-view]').and(drawer.getByRole('button', { name, exact: true }))
   await button.click()
   if (await page.getByRole('button', { name: 'Open navigation', exact: true }).isVisible()) {
     await expect(page.getByRole('complementary', { name: 'Primary navigation drawer' })).toBeHidden()

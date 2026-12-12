@@ -68,8 +68,6 @@
       shortcuts: [
         { keys: ['alt', 'C'], label: 'Search' },
         { keys: ['W / S'], label: 'Hold to scroll up / down (also ↑ / ↓; not while typing or with a selection)' },
-        { keys: ['alt', 'X'], label: 'Open Next' },
-        { keys: ['mod', 'D'], label: 'Complete the task shown on Next' },
         { keys: ['alt', 'T'], label: 'Open Today; press again to jump to the next unchecked task' },
         { keys: ['alt', 'H'], label: 'Open List History' },
         { keys: ['alt', 'N'], label: 'Open Notes' },

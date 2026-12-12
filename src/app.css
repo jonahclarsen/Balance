@@ -1171,11 +1171,11 @@ nav button.active {
 }
 
 :is(.primary-nav button, .sidebar-quick-actions button, .generate-day-button):hover .nav-shortcut,
-.primary-nav button.active .nav-shortcut {
+:is(.primary-nav, .sidebar-quick-actions) button.active .nav-shortcut {
   opacity: 1;
 }
 
-.primary-nav button.active .nav-shortcut {
+:is(.primary-nav, .sidebar-quick-actions) button.active .nav-shortcut {
   color: inherit;
 }
 
@@ -1203,25 +1203,25 @@ nav button.active {
 }
 
 .sidebar-quick-actions {
-  display: flex;
-  align-items: center;
-  align-self: flex-start;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: -6px;
 }
 
-.sidebar-search-button,
-.sidebar-add-idea-button {
+.sidebar-quick-actions > button {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 4px;
   background: transparent;
   box-shadow: none;
 }
 
-.sidebar-search-button svg,
-.sidebar-add-idea-button svg {
+.sidebar-quick-actions > button > svg {
+  flex: none;
   width: 17px;
   height: 17px;
   fill: none;
@@ -1230,14 +1230,10 @@ nav button.active {
   stroke-width: 2;
 }
 
-.sidebar-search-button.active {
+.sidebar-quick-actions > button.active {
   border-color: var(--accent);
   background: var(--active-nav);
   color: var(--accent-strong);
-}
-
-.sidebar-search-button.active .nav-shortcut {
-  color: inherit;
 }
 
 .sidebar-brand-heading {
@@ -4177,10 +4173,6 @@ time[data-balance-time]:not(.note-time) {
     display: none;
   }
 
-  .sidebar-quick-actions {
-    display: none;
-  }
-
   .primary-nav .mobile-undo-button {
     display: inline-flex;
     align-items: center;
@@ -4723,12 +4715,9 @@ a[href^="balance://page/projects"] {
 
 a[href^="balance://task/"],
 a[href^="balance://day/"],
-a[href^="balance://page/today"] {
-  --balance-link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'/%3E%3C/svg%3E");
-}
-
+a[href^="balance://page/today"],
 a[href^="balance://page/next"] {
-  --balance-link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h12M11 6l6 6-6 6M20 5v14'/%3E%3C/svg%3E");
+  --balance-link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'/%3E%3C/svg%3E");
 }
 
 a[href^="balance://day-template/"],

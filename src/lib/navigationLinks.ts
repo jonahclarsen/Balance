@@ -1,5 +1,5 @@
 // Navigation links contain only stable IDs or dates, never private record text.
-export const LINKABLE_VIEWS = ['situate', 'next', 'today', 'templates', 'listTemplates', 'lists', 'notes', 'projects', 'projectSort', 'projectHistory', 'ideas', 'metrics', 'settings'] as const
+export const LINKABLE_VIEWS = ['situate', 'today', 'templates', 'listTemplates', 'lists', 'notes', 'projects', 'projectSort', 'projectHistory', 'ideas', 'metrics', 'settings'] as const
 export type LinkableView = typeof LINKABLE_VIEWS[number]
 export type NavigationTarget =
   | { kind: 'page'; view: LinkableView }
@@ -28,10 +28,13 @@ export function parseNavigationURL(raw: string): NavigationTarget | null {
   if (url.protocol !== 'balance:' || url.username || url.password || url.port || url.hash) return null
   const parts = url.pathname.split('/').filter(Boolean)
   if (parts.length !== 1 || url.pathname !== `/${parts[0]}`) return null
-  // Links copied before Buckets became Ideas keep opening it.
-  const id = url.hostname === 'page' && parts[0] === 'buckets' ? 'ideas' : parts[0]
+  const id = parts[0]
   const kind = url.hostname === 'bucket' ? 'idea-group' : url.hostname
-  if (kind === 'page') return !url.search && LINKABLE_VIEWS.includes(id as LinkableView) ? { kind, view: id as LinkableView } : null
+  if (kind === 'page') {
+    // Preserve links to Buckets and the retired Next page.
+    const view = id === 'buckets' ? 'ideas' : id === 'next' ? 'today' : id
+    return !url.search && LINKABLE_VIEWS.includes(view as LinkableView) ? { kind, view: view as LinkableView } : null
+  }
   if (kind === 'day' || kind === 'pick-projects') {
     return !url.search && isCalendarDate(id) ? { kind, date: id } : null
   }

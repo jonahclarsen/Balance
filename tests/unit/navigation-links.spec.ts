@@ -29,6 +29,7 @@ test('links saved while Ideas was called Buckets still open it', () => {
 })
 
 test('navigation routes round trip dates, page names and generated row IDs', () => {
+  expect(parseNavigationURL('balance://page/next')).toEqual({ kind: 'page', view: 'today' })
   for (const view of LINKABLE_VIEWS) expect(parseNavigationURL(navigationURL('page', view))).toEqual({ kind: 'page', view })
   expect(parseNavigationURL(navigationURL('quiz', 'quiz_id', 'question_id', '2026-10-20'))).toEqual({ kind: 'quiz', id: 'quiz_id', itemId: 'question_id', date: '2026-10-20' })
   expect(parseNavigationURL('balance://day/2028-02-29')).toEqual({ kind: 'day', date: '2028-02-29' })

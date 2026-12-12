@@ -1,6 +1,6 @@
 <script lang="ts">
   export let name:
-    | 'next' | 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics'
+    | 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics'
     | 'projects' | 'ideas' | 'situate' | 'settings'
 </script>
 <svg class="nav-icon" data-icon={name} viewBox="0 0 32 32" aria-hidden="true">
@@ -9,8 +9,7 @@
   <image class="era-icon xp-icon-large" href={`/themes/windowsxp/icons/large/${name}.png`} x="0" y="0" width="32" height="32" />
   <image class="era-icon vista-icon-large" href={`/themes/windowsvista/icons/large/${name}.png`} x="0" y="0" width="32" height="32" />
   <g transform="scale(1.3333)">
-  {#if name === 'next'}<path d="M4 12h12M11 6l6 6-6 6M20 5v14" />
-  {:else if name === 'today'}<circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+  {#if name === 'today'}<circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
   {:else if name === 'templates'}<rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 10h16M8.5 3v4M15.5 3v4" />
   {:else if name === 'listTemplates'}<path d="M9.5 7h10M9.5 12h10M9.5 17h10M5 7h.01M5 12h.01M5 17h.01" />
   {:else if name === 'lists'}<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4.5H8M12 8v4l3 2" />

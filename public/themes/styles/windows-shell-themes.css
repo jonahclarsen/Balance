@@ -94,63 +94,18 @@
   opacity: 1;
 }
 
-/* Settings is Control Panel, so it sits with the places below the programs. */
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar .primary-nav [data-nav-view='settings'] {
-  order: 2;
-  margin-top: auto;
-}
-
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar .primary-nav [data-nav-view='settings'] .nav-icon {
-  display: none;
-}
-
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar .primary-nav .mobile-undo-button {
   order: 1;
 }
 
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-quick-actions {
-  order: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  align-self: stretch;
-  gap: 0;
   margin: 0;
+  padding: 4px 8px;
 }
 
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-quick-actions > button {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  border-style: solid;
-  border-width: 0;
-  border-radius: 0;
-  box-shadow: none;
-  text-align: left;
-}
-
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-quick-actions > button > svg {
-  display: none;
-}
-
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-quick-actions > button::after {
-  order: 1;
-  flex: 1;
-}
-
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-quick-actions .nav-shortcut {
-  order: 2;
-  font-weight: 400;
-  opacity: 1;
-}
-
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-search-button::after {
-  content: 'Search';
-}
-
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-add-idea-button::after {
-  content: 'Add idea';
+  color: inherit;
+  border-color: transparent;
 }
 
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-footer {
@@ -309,49 +264,14 @@
 
 /* Places: StartPanel.PlacesList, #d3e5fa with its 24px icons, #0a246a text
    and the column's own edge pixels. */
-:root[data-theme='windowsxp'] :is(.sidebar .primary-nav [data-nav-view='settings'], .sidebar .primary-nav .mobile-undo-button, .sidebar-quick-actions) {
+:root[data-theme='windowsxp'] :is(.sidebar .primary-nav .mobile-undo-button, .sidebar-quick-actions) {
   background-color: #d3e5fa;
   box-shadow: inset 1px 0 #1854c2, inset -1px 0 #1854c2, inset -2px 0 #2b6dd1, inset -3px 0 #a6c2e6, inset -4px 0 #b8d0ee;
-}
-
-:root[data-theme='windowsxp'] .sidebar .primary-nav [data-nav-view='settings'] {
-  min-height: 34px;
-  margin: auto 0 0;
-  padding: 2px 8px 2px 38px;
-  border-top: 1px solid #95bdee;
-  background-image: url('/themes/windowsxp/icons/settings-24.png');
-  background-position: 8px center;
-  background-repeat: no-repeat;
-  color: #0a246a;
 }
 
 :root[data-theme='windowsxp'] .sidebar .primary-nav .mobile-undo-button {
   margin: 0;
   color: #0a246a;
-}
-
-:root[data-theme='windowsxp'] .sidebar-quick-actions {
-  padding: 5px 0 6px;
-  background-image: url('/themes/windowsxp/startmenu/places-separator.png');
-  background-position: 10px 2px;
-  background-repeat: no-repeat;
-}
-
-:root[data-theme='windowsxp'] .sidebar-quick-actions > button {
-  min-height: 30px;
-  margin: 0 4px 0 1px;
-  padding: 2px 8px 2px 37px;
-  background: transparent no-repeat 7px center;
-  color: #0a246a;
-  font-size: var(--win-text);
-}
-
-:root[data-theme='windowsxp'] .sidebar-quick-actions > .sidebar-search-button {
-  background-image: url('/themes/windowsxp/icons/search-24.png');
-}
-
-:root[data-theme='windowsxp'] .sidebar-quick-actions > .sidebar-add-idea-button {
-  background-image: url('/themes/windowsxp/icons/run-24.png');
 }
 
 /* Log Off bar: StartPanel.Logoff (SizingMargins 49, 47, 0, 38). */
@@ -401,11 +321,11 @@
   color: #f4f4ef;
 }
 
-:root[data-color-scheme='dark'][data-theme='windowsxp'] :is(.sidebar .primary-nav [data-nav-view='settings'], .sidebar .primary-nav .mobile-undo-button, .sidebar-quick-actions) {
+:root[data-color-scheme='dark'][data-theme='windowsxp'] :is(.sidebar .primary-nav .mobile-undo-button, .sidebar-quick-actions) {
   background-color: #283349;
 }
 
-:root[data-color-scheme='dark'][data-theme='windowsxp'] :is(.sidebar .primary-nav [data-nav-view='settings'], .sidebar .primary-nav .mobile-undo-button, .sidebar-quick-actions > button) {
+:root[data-color-scheme='dark'][data-theme='windowsxp'] :is(.sidebar .primary-nav .mobile-undo-button, .sidebar-quick-actions > button) {
   color: #c5deff;
 }
 
@@ -453,7 +373,7 @@
 }
 
 /* Places on glass: white text, the composited place-list selection on hover. */
-:root[data-theme='windowsvista'] :is(.sidebar-active-projects button, .sidebar .primary-nav [data-nav-view='settings'], .sidebar-add-idea-button, .sidebar-footer .generate-day-button) {
+:root[data-theme='windowsvista'] :is(.sidebar-active-projects button, .sidebar-footer .generate-day-button) {
   min-height: 27px;
   padding: 2px 10px;
   border-style: solid;
@@ -466,7 +386,7 @@
   font-weight: 400;
 }
 
-:root[data-theme='windowsvista'] :is(.sidebar-active-projects button, .sidebar .primary-nav [data-nav-view='settings'], .sidebar-add-idea-button, .sidebar-footer .generate-day-button):is(:hover, .active, :focus-visible):not(:disabled) {
+:root[data-theme='windowsvista'] :is(.sidebar-active-projects button, .sidebar-footer .generate-day-button):is(:hover, .active, :focus-visible):not(:disabled) {
   border-image: url('/themes/windowsvista/startmenu/place-selected.png') 4 36 4 36 fill / 4px 36px 4px 36px;
   outline: 0;
 }
@@ -482,7 +402,6 @@
 
 /* The white program list: crops of the composited program-list frame. */
 :root[data-theme='windowsvista'] .sidebar .primary-nav {
-  --vista-places-height: 34px;
   position: relative;
   margin: 0 7px;
   padding: 6px 3px 0;
@@ -502,17 +421,17 @@
 
 :root[data-theme='windowsvista'] .sidebar .primary-nav::before {
   top: 0;
-  bottom: calc(var(--vista-places-height) + 6px);
+  bottom: 6px;
   border-image: url('/themes/windowsvista/startmenu/panel-top.png') 6 6 0 6 fill / 6px 6px 0 6px;
 }
 
 :root[data-theme='windowsvista'] .sidebar .primary-nav::after {
-  bottom: var(--vista-places-height);
+  bottom: 0;
   height: 6px;
   border-image: url('/themes/windowsvista/startmenu/panel-bottom.png') 0 6 6 6 fill / 0 6px 6px 6px;
 }
 
-:root[data-theme='windowsvista'] .sidebar .primary-nav button:not([data-nav-view='settings']) {
+:root[data-theme='windowsvista'] .sidebar .primary-nav button {
   min-height: 36px;
   margin: 0;
   padding: 1px 6px 1px 4px;
@@ -521,12 +440,12 @@
   font-weight: 400;
 }
 
-:root[data-theme='windowsvista'] .sidebar .primary-nav button:not([data-nav-view='settings']):is(:hover, :focus-visible) {
+:root[data-theme='windowsvista'] .sidebar .primary-nav button:is(:hover, :focus-visible) {
   border-image: url('/themes/windowsvista/startmenu/program-hot.png') 11 2 9 3 fill / 11px 2px 9px 3px;
   outline: 0;
 }
 
-:root[data-theme='windowsvista'] .sidebar .primary-nav button:not([data-nav-view='settings']).active {
+:root[data-theme='windowsvista'] .sidebar .primary-nav button.active {
   border-image: url('/themes/windowsvista/startmenu/program-selected.png') 11 2 9 3 fill / 11px 2px 9px 3px;
 }
 
@@ -534,13 +453,7 @@
   color: #6d6d6d;
 }
 
-:root[data-theme='windowsvista'] .sidebar .primary-nav [data-nav-view='settings'] {
-  height: 28px;
-  min-height: 28px;
-  margin: auto -3px 4px;
-}
-
-:root[data-theme='windowsvista'] :is(.sidebar .primary-nav [data-nav-view='settings'], .sidebar-quick-actions, .sidebar-footer) .nav-shortcut {
+:root[data-theme='windowsvista'] :is(.sidebar-quick-actions, .sidebar-footer) .nav-shortcut {
   color: #c8c8c8;
 }
 
@@ -556,54 +469,8 @@
   color: #d6d6d6;
 }
 
-:root[data-theme='windowsvista'] .sidebar-quick-actions {
-  order: 3;
-  gap: 4px;
-  padding: 2px 7px 8px;
-  background: url('/themes/windowsvista/startmenu/places-separator.png') 10px 0 no-repeat;
-}
-
-:root[data-theme='windowsvista'] .sidebar-add-idea-button {
-  margin-top: 4px;
-}
-
-/* Start Search: the SearchBox part (SizingMargins 3, 5, 5, 5) with its italic
-   prompt and the Vista search icon. */
-:root[data-theme='windowsvista'] .sidebar-search-button {
-  order: 2;
-  min-height: 23px;
-  padding: 0 4px 0 7px;
-  border-image: url('/themes/windowsvista/startmenu/search.png') 5 5 5 3 fill / 5px 5px 5px 3px;
-  background: transparent;
-  color: #575757;
-  font-size: var(--win-text);
-  font-style: italic;
-}
-
-:root[data-theme='windowsvista'] .sidebar-search-button:hover {
-  border-image-source: url('/themes/windowsvista/startmenu/search-hot.png');
-}
-
-:root[data-theme='windowsvista'] .sidebar-search-button:is(.active, :focus-visible) {
-  border-image-source: url('/themes/windowsvista/startmenu/search-focus.png');
-  outline: 0;
-}
-
-:root[data-theme='windowsvista'] .sidebar-search-button::before {
-  content: '';
-  order: 3;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  background: url('/themes/windowsvista/startmenu/search-glyph.png') no-repeat;
-}
-
-:root[data-theme='windowsvista'] .sidebar-search-button .nav-shortcut {
-  display: none;
-}
-
-:root[data-theme='windowsvista'] .sidebar-add-idea-button .nav-shortcut {
-  color: #c8c8c8;
+:root[data-theme='windowsvista'] .sidebar-quick-actions > button:is(:hover, .active, :focus-visible) {
+  border-image: url('/themes/windowsvista/startmenu/place-selected.png') 4 36 4 36 fill / 4px 36px;
 }
 
 /* An adaptation: the program list darkens inside the same glass. */
@@ -623,7 +490,7 @@
   background: #17242c;
 }
 
-:root[data-color-scheme='dark'][data-theme='windowsvista'] .sidebar .primary-nav button:not([data-nav-view='settings']) {
+:root[data-color-scheme='dark'][data-theme='windowsvista'] .sidebar .primary-nav button {
   color: #f1f7fa;
 }
 
@@ -632,8 +499,8 @@
 }
 
 /* The selection art stays light, so its label stays dark. */
-:root[data-color-scheme='dark'][data-theme='windowsvista'] .sidebar .primary-nav button:not([data-nav-view='settings']):is(:hover, :focus-visible, .active),
-:root[data-color-scheme='dark'][data-theme='windowsvista'] .sidebar .primary-nav button:not([data-nav-view='settings']):is(:hover, :focus-visible, .active) .nav-shortcut {
+:root[data-color-scheme='dark'][data-theme='windowsvista'] .sidebar .primary-nav button:is(:hover, :focus-visible, .active),
+:root[data-color-scheme='dark'][data-theme='windowsvista'] .sidebar .primary-nav button:is(:hover, :focus-visible, .active) .nav-shortcut {
   color: #282828;
 }
 
@@ -661,28 +528,14 @@
     background: #fff;
   }
 
-  :root[data-theme='windowsxp'] .sidebar-brand-heading {
-    padding-top: calc(var(--mobile-top-inset) + 52px);
-  }
-
   :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-footer {
     padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
   }
 
-  :root[data-theme='windowsvista'] .sidebar-brand-heading {
-    padding-top: calc(var(--mobile-top-inset) + 52px);
-  }
-
-  :root[data-theme='windowsvista'] .sidebar-quick-actions {
-    padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
-  }
-
-  :root[data-theme='windowsvista'] .sidebar .primary-nav {
-    --vista-places-height: 44px;
-  }
-
-  :root[data-theme='windowsvista'] .sidebar .primary-nav [data-nav-view='settings'] {
-    height: 40px;
+  :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-quick-actions {
+    justify-content: flex-end;
+    align-self: stretch;
+    padding-top: calc(var(--mobile-top-inset) + 4px);
   }
 }
 

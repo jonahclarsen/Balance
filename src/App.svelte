@@ -32,7 +32,6 @@
   import ProgressBar from './lib/ProgressBar.svelte'
   import PlanItemEditor from './lib/PlanItemEditor.svelte'
   import RecentDayPlans from './lib/RecentDayPlans.svelte'
-  import NextTaskPanel from './lib/NextTaskPanel.svelte'
   import { findNextTask } from './lib/nextTask'
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './lib/collapsedPlanItems'
   import TaskCheckbox from './lib/TaskCheckbox.svelte'
@@ -150,7 +149,7 @@
   import { isNoteTrashed } from './lib/noteTrash'
   import { noteVersionGroupId } from './lib/noteVersions'
   import LinkContextMenu from './lib/LinkContextMenu.svelte'
-  import { navigationURL, parseNavigationURL } from './lib/navigationLinks'
+  import { LINKABLE_VIEWS, navigationURL, parseNavigationURL, type LinkableView } from './lib/navigationLinks'
   import { BALANCE_DEEP_LINK_EVENT, parseBalanceDeepLink } from './lib/deepLinks'
   import { captureRenderedPlanSnapshot } from './lib/renderedPlanDiagnostics'
   import { openClickedLink, openRenderedLinkFromShortcut } from './lib/externalLinks'
@@ -182,10 +181,9 @@
     { id: 'dark', name: 'Dark', description: 'Always use dark mode' },
   ]
 
-  type View = 'situate' | 'next' | 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'projects' | 'projectSort' | 'projectHistory' | 'ideas' | 'metrics' | 'settings'
+  type View = LinkableView
   const WINDOW_CAPTIONS = {
     situate: { title: 'Situate', icon: 'situate' },
-    next: { title: 'Next', icon: 'next' },
     today: { title: 'Today', icon: 'today' },
     templates: { title: 'Days', icon: 'templates' },
     listTemplates: { title: 'Lists', icon: 'listTemplates' },
@@ -304,9 +302,7 @@
 
   const storedWorkspaceViewState = readWorkspaceViewState()
   const launchDate = todayISO()
-  // Next greets the first launch of each Balance day; later launches that day
-  // resume the last page. Playwright pins the start page to Today because most
-  // tests begin there.
+  // Start on Today each day, then resume the last page on subsequent launches.
   const resumesLastView = import.meta.env.VITE_BALANCE_START_VIEW === 'today' || storedWorkspaceViewState?.launchDate === launchDate
   const recentPages = createRecentPages()
   $: recentPages.visit(view)
@@ -314,7 +310,7 @@
 
   let view: View = import.meta.env.VITE_BALANCE_START_VIEW === 'today'
     ? 'today'
-    : (resumesLastView && storedWorkspaceViewState?.view) || 'next'
+    : (resumesLastView && storedWorkspaceViewState?.view) || 'today'
   let linkedProjectId = ''
   let openProjectId = ''
 
@@ -708,8 +704,6 @@ return rows`
   }
   $: displayedPlanDate = celebrationPreview?.previewDate ?? $plannerStore.activePlanDate
   $: activePlan = $plannerStore.plans.find((plan) => plan.date === displayedPlanDate)
-  $: currentDayPlan = $plannerStore.plans.find((plan) => plan.date === currentDay)
-  $: nextTask = view === 'next' && currentDayPlan ? findNextTask(currentDayPlan.items) : null
   // Scroll position is remembered per page. Today scrolls independently for each
   // date, and List Templates scrolls independently for each template.
   $: scrollPageKey =
@@ -1281,13 +1275,8 @@ return rows`
       }
       if (!changed) return
       const destination = historyDestination(before, $plannerStore)
-      // Next shows today's plan changes in place, so undo stays there instead
-      // of jumping to Today, whose editor rows are not mounted.
-      const stayOnNext = view === 'next' && destination?.view === 'today'
-      if (destination && !stayOnNext) await revealHistoryDestination(destination)
-      if (stayOnNext) {
-        // Leave focus alone.
-      } else if (completionCaret) {
+      if (destination) await revealHistoryDestination(destination)
+      if (completionCaret) {
         await focusTaskById(completionCaret.containerId, completionCaret.completedItemId, completionCaret.completedCaret ?? undefined)
       } else if (destination?.entityId === editorSelection?.containerId) {
         restoreTreeEditorSelection(editorSelection)
@@ -1527,7 +1516,7 @@ return rows`
   ) {
     if (!ready) return
 
-    if (celebrationKind === 'day' && celebrationDate && (celebrationDate !== selectedDate || (currentView !== 'today' && currentView !== 'next'))) {
+    if (celebrationKind === 'day' && celebrationDate && (celebrationDate !== selectedDate || currentView !== 'today')) {
       dismissCelebration()
     }
     if (!plan) {
@@ -1539,7 +1528,7 @@ return rows`
     const wasComplete = planCompletionById.get(plan.id)
     planCompletionById.set(plan.id, complete)
 
-    if (wasComplete === false && complete && (currentView === 'today' || currentView === 'next') && plan.date === todayISO()) {
+    if (wasComplete === false && complete && currentView === 'today' && plan.date === todayISO()) {
       celebrationDate = plan.date
       celebrationListId = null
       celebrationKind = 'day'
@@ -1873,11 +1862,6 @@ return rows`
   }
 
   function openLinkedDestinationForActiveTask(): boolean {
-    if (view === 'next') {
-      return currentDayPlan && nextTask
-        ? openItemLinkFromShortcut(currentDayPlan, nextTask.item, currentDay)
-        : false
-    }
     if (activeItemSurface() !== 'plan' || !activeTasks) return false
 
     const itemId = selectedItemIds.length > 0
@@ -1885,13 +1869,9 @@ return rows`
       : activeFocusedItemId()
     const item = itemId ? findPlanItem(activeTasks.items, itemId) : null
     if (!item) return false
-    return openItemLinkFromShortcut(activeTasks, item)
-  }
-
-  function openItemLinkFromShortcut(plan: Pick<DailyPlan, 'id'>, item: PlanItem, date?: string): boolean {
     return openRenderedLinkFromShortcut(
       renderItemDisplayHTML(item.html, item.text, linkifyItemText(item.text, listTemplates, metrics, notes)),
-      (link) => openLink(link, { container: 'plan', containerId: plan.id, itemId: item.id }, date),
+      (link) => openLink(link, { container: 'plan', containerId: activeTasks.id, itemId: item.id }),
     )
   }
 
@@ -3420,7 +3400,7 @@ return rows`
 
       if (rawOverlay && typeof rawOverlay === 'object' && !Array.isArray(rawOverlay)) {
         const overlay = rawOverlay as Record<string, unknown>
-        const overlayView = isView(overlay.view) ? overlay.view : null
+        const overlayView = readStoredView(overlay.view)
         const opener = readStoredOpener(overlay.opener)
         if (typeof overlay.listId === 'string' && typeof overlay.date === 'string' && overlayView) {
           storedOverlay = { listId: overlay.listId, date: overlay.date, opener, view: overlayView }
@@ -3428,7 +3408,7 @@ return rows`
       }
 
       return {
-        view: isView(parsed.view) ? parsed.view : null,
+        view: readStoredView(parsed.view),
         launchDate: typeof parsed.launchDate === 'string' ? parsed.launchDate : null,
         scrollPositionsByPage: readStoredNumberRecord(parsed.scrollPositionsByPage, (key) => key.startsWith('today:')),
         listOverlay: storedOverlay,
@@ -3441,21 +3421,9 @@ return rows`
     }
   }
 
-  function isView(value: unknown): value is View {
-    return (
-      value === 'next' ||
-      value === 'today' ||
-      value === 'templates' ||
-      value === 'listTemplates' ||
-      value === 'lists' ||
-      value === 'notes' ||
-      value === 'projects' ||
-      value === 'projectSort' ||
-      value === 'projectHistory' ||
-      value === 'ideas' ||
-      value === 'metrics' ||
-      value === 'settings'
-    )
+  function readStoredView(value: unknown): View | null {
+    if (value === 'next') return 'today'
+    return LINKABLE_VIEWS.find((candidate) => candidate === value) ?? null
   }
 
   function readStoredOpener(value: unknown): Opener | null {
@@ -4005,7 +3973,6 @@ return rows`
   // When you add/remove/change a shortcut here, also update the user-facing
   // reference in src/lib/KeyboardShortcutsModal.svelte (opened with `?`).
   const sidebarViewByCode: Partial<Record<string, View>> = {
-    KeyX: 'next',
     KeyD: 'templates',
     KeyN: 'notes',
     KeyP: 'projects',
@@ -4648,14 +4615,6 @@ return rows`
         selectAllItems()
         return
       }
-    }
-
-    if (view === 'next' && key === 'd' && !event.shiftKey) {
-      event.preventDefault()
-      if (currentDayPlan && nextTask && !event.repeat) {
-        plannerStore.patchPlanItem(currentDayPlan.id, nextTask.item.id, { done: true })
-      }
-      return
     }
 
     if (key === 'd' && !event.shiftKey) {
@@ -7174,6 +7133,7 @@ return rows`
     aria-hidden={mobileDrawerPressing && !mobileDrawerOpen ? 'true' : undefined}
     inert={mobileDrawerPressing}
     use:ignoreOpeningPress={mobileDrawerOpen}
+    use:previewMobileNavigation
     bind:this={mobileDrawerEl}
   >
     <div class="sidebar-quick-actions">
@@ -7199,6 +7159,19 @@ return rows`
       >
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
         <kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('A')}</kbd>
+      </button>
+      <button
+        class:active={selectedNavView === 'settings'}
+        data-nav-view="settings"
+        type="button"
+        title={`Settings (${altShortcutLabel('S')})`}
+        aria-label="Settings"
+        aria-current={view === 'settings' ? 'page' : undefined}
+        aria-keyshortcuts="Alt+S"
+        on:click={() => selectMobileDrawerView('settings')}
+      >
+        <NavIcon name="settings" />
+        <kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('S')}</kbd>
       </button>
     </div>
 
@@ -7235,10 +7208,8 @@ return rows`
       aria-label="Primary"
       style:--active-nav-animation-delay={activeNavAnimationDelay}
       bind:this={primaryNavEl}
-      use:previewMobileNavigation
     >
       <button data-nav-view="today" aria-current={view === 'today' ? 'page' : undefined} class:active={selectedNavView === 'today'} type="button" title="Today (Alt+T)" aria-keyshortcuts="Alt+T" on:click={() => selectMobileDrawerView('today')}><span class="nav-label"><NavIcon name="today" />Today</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('T')}</kbd></button>
-      <button data-nav-view="next" aria-current={view === 'next' ? 'page' : undefined} class:active={selectedNavView === 'next'} type="button" title="Next (Alt+X)" aria-keyshortcuts="Alt+X" on:click={() => selectMobileDrawerView('next')}><span class="nav-label"><NavIcon name="next" />Next</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('X')}</kbd></button>
       <button data-nav-view="templates" aria-current={view === 'templates' ? 'page' : undefined} class:active={selectedNavView === 'templates'} type="button" title="Days (Alt+D)" aria-keyshortcuts="Alt+D" on:click={() => selectMobileDrawerView('templates')}><span class="nav-label"><NavIcon name="templates" />Days</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('D')}</kbd></button>
       <button data-nav-view="listTemplates" aria-current={view === 'listTemplates' ? 'page' : undefined} class:active={selectedNavView === 'listTemplates'} type="button" title="Lists (Alt+E)" aria-keyshortcuts="Alt+E" on:click={() => selectMobileDrawerView('listTemplates')}><span class="nav-label"><NavIcon name="listTemplates" />Lists</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('E')}</kbd></button>
       {#if listHistoryNavigationVisible}
@@ -7252,7 +7223,6 @@ return rows`
       {/if}
       <button data-nav-view="ideas" aria-current={view === 'ideas' ? 'page' : undefined} class:active={selectedNavView === 'ideas'} type="button" title="Ideas (Alt+B)" aria-keyshortcuts="Alt+B" on:click={() => selectMobileDrawerView('ideas')}><span class="nav-label"><NavIcon name="ideas" />Ideas</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('B')}</kbd></button>
       <button data-nav-view="situate" aria-current={view === 'situate' ? 'page' : undefined} class:active={selectedNavView === 'situate'} type="button" title="Situate (Alt+Z)" aria-keyshortcuts="Alt+Z" on:click={() => selectMobileDrawerView('situate')}><span class="nav-label"><NavIcon name="situate" />Situate</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('Z')}</kbd></button>
-      <button data-nav-view="settings" aria-current={view === 'settings' ? 'page' : undefined} class:active={selectedNavView === 'settings'} type="button" title="Settings (Alt+S)" aria-keyshortcuts="Alt+S" on:click={() => selectMobileDrawerView('settings')}><span class="nav-label"><NavIcon name="settings" />Settings</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('S')}</kbd></button>
       {#if !isAndroid}
         <button
           class="mobile-undo-button"
@@ -7313,18 +7283,6 @@ return rows`
       bind:this={workspaceEl}
       on:scroll={handleWorkspaceScroll}
     >
-    {#if view === 'next'}
-      <NextTaskPanel
-        plan={currentDayPlan}
-        next={nextTask}
-        {listTemplates}
-        {metrics}
-        {notes}
-        onOpenLink={(link, itemId) => currentDayPlan && openLink(link, { container: 'plan', containerId: currentDayPlan.id, itemId }, currentDay)}
-        onComplete={(planId, itemId) => plannerStore.patchPlanItem(planId, itemId, { done: true })}
-        onOpenToday={() => openDateInToday(currentDay)}
-      />
-    {/if}
     <RecentPage retained={$recentPages.includes('today')} active={view === 'today'}>
       <section
         class="day-pane"

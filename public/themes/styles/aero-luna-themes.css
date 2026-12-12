@@ -424,10 +424,10 @@
 }
 
 /* Square corners and no soft shadows on Balance's own cards and controls. */
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.active-project-gate, .alert-action, .app-error-banner, .chart-card, .chart-tooltip, .chip, .choice, .choice button, .color-picker, .completed-list-card, .database-load-error, .devices button, .document-find, .done-tint-preview, .export-panel div, .extension-alert, .history-notice, .history-range input, .image-tools, .link-copy-status, .list-archived-banner, .list-item-archive, .list-trim-nudge, .menu, .menu button, .metric-card, .metric-question-prompt, .mobile-selection-toggle, .mobile-task-menu, .mobile-time-end-side, .mobile-time-start-side, .navigation-link-status, .next-task-card, .next-task-row, .next-task-time, .note-format-toolbar, .note-new-shortcut, .note-title, .note-trash-notice, .notes-sidebar, .paste-review-card, .path-row, .probability-input, .qr-scan-cancel, .range-switcher, .recovery-json, .recovery-key, .recovery-panel-status, .recovery-row, .situate-pill, .sync-card, .sync-choice, .sync-code, .targets-panel, .time-end-side, .time-start-side, .viewer-close, .voice-clip-chip, .voice-idea-play, .voice-idea-text textarea, .voice-record-button.voice-record-button, .widget-privacy-control, div.project-card, kbd) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.active-project-gate, .alert-action, .app-error-banner, .chart-card, .chart-tooltip, .chip, .choice, .choice button, .color-picker, .completed-list-card, .database-load-error, .devices button, .document-find, .done-tint-preview, .export-panel div, .extension-alert, .history-notice, .history-range input, .image-tools, .link-copy-status, .list-archived-banner, .list-item-archive, .list-trim-nudge, .menu, .menu button, .metric-card, .metric-question-prompt, .mobile-selection-toggle, .mobile-task-menu, .mobile-time-end-side, .mobile-time-start-side, .navigation-link-status, .note-format-toolbar, .note-new-shortcut, .note-title, .note-trash-notice, .notes-sidebar, .paste-review-card, .path-row, .probability-input, .qr-scan-cancel, .range-switcher, .recovery-json, .recovery-key, .recovery-panel-status, .recovery-row, .situate-pill, .sync-card, .sync-choice, .sync-code, .targets-panel, .time-end-side, .time-start-side, .viewer-close, .voice-clip-chip, .voice-idea-play, .voice-idea-text textarea, .voice-record-button.voice-record-button, .widget-privacy-control, div.project-card, kbd) {
   border-radius: 0;
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.chart-tooltip, .metric-card, .next-task-card, .notes-sidebar) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.chart-tooltip, .metric-card, .notes-sidebar) {
   box-shadow: none;
 }
 
@@ -607,9 +607,6 @@
   padding: 0;
 }
 
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .next-task-row .check {
-  align-self: center;
-}
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .note-format-toolbar {
   border: 0;
   border-bottom: 1px solid var(--line);

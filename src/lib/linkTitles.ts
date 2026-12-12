@@ -9,7 +9,7 @@ type LinkTitleState = Pick<AppState, 'notes' | 'projects' | 'templates' | 'listT
 type Tree = { id: Id; children: Tree[] }
 
 const VIEW_TITLES: Record<LinkableView, string> = {
-  situate: 'Situate', next: 'Next', today: 'Today', templates: 'Days', listTemplates: 'Lists', lists: 'List History',
+  situate: 'Situate', today: 'Today', templates: 'Days', listTemplates: 'Lists', lists: 'List History',
   notes: 'Notes', projects: 'Projects', projectSort: 'Project sort', projectHistory: 'Project History', ideas: 'Ideas', metrics: 'Quizzes', settings: 'Settings',
 }
 

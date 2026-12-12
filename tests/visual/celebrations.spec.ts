@@ -1,6 +1,6 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { COMPLETION_CELEBRATIONS } from '../../src/lib/celebrations'
-import { primaryNavigation } from '../helpers/navigation'
+import { openView } from '../helpers/navigation'
 
 function addDays(date: string, days: number): string {
   const [year, month, day] = date.split('-').map(Number)
@@ -19,11 +19,8 @@ async function resetBrowserState(page: Page) {
   await expect(page.locator('.today-date-input')).toBeVisible()
 }
 
-async function openSettings(page: Page, testInfo: TestInfo) {
-  if (testInfo.project.name === 'mobile') {
-    await page.getByRole('button', { name: 'Open navigation' }).click()
-  }
-  await primaryNavigation(page).getByRole('button', { name: 'Settings', exact: true }).click()
+async function openSettings(page: Page) {
+  await openView(page, 'Settings')
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
 }
 
@@ -44,7 +41,7 @@ async function storedNavigationAndPlans(page: Page) {
 test('Settings hides the preview gallery behind a disclosure with no explanatory blurb', async ({ page }, testInfo) => {
   if (testInfo.project.name === 'desktop') await page.setViewportSize({ width: 1600, height: 900 })
   await resetBrowserState(page)
-  await openSettings(page, testInfo)
+  await openSettings(page)
 
   const section = page.locator('.celebration-settings')
   const toggle = section.locator('[data-celebration-gallery-toggle]')
@@ -111,7 +108,7 @@ test('previewing leaves preferences, navigation, and plans unchanged, then close
   await resetBrowserState(page)
   const initialDate = await page.locator('.today-date-input').inputValue()
   const before = await storedNavigationAndPlans(page)
-  await openSettings(page, testInfo)
+  await openSettings(page)
   await openCelebrationGallery(page)
 
   const picker = page.getByRole('group', { name: 'Celebration previews' })
@@ -175,13 +172,13 @@ test('previewing leaves preferences, navigation, and plans unchanged, then close
   await expect.poll(() => storedNavigationAndPlans(page)).toEqual(before)
 
   await page.reload()
-  await openSettings(page, testInfo)
+  await openSettings(page)
   await expect(page.getByRole('group', { name: 'Celebration previews' })).toHaveCount(0)
 })
 
-test('Tiny Janitor renders an articulated sweeping character without a signature pill', async ({ page }, testInfo) => {
+test('Tiny Janitor renders an articulated sweeping character without a signature pill', async ({ page }) => {
   await resetBrowserState(page)
-  await openSettings(page, testInfo)
+  await openSettings(page)
   await openCelebrationGallery(page)
 
   const option = page.locator('[data-celebration-option="tiny-janitor"]')
@@ -224,9 +221,9 @@ test('Tiny Janitor renders an articulated sweeping character without a signature
   })
 })
 
-test('mindful celebrations render their distinct presence, metta, and enough scenes', async ({ page }, testInfo) => {
+test('mindful celebrations render their distinct presence, metta, and enough scenes', async ({ page }) => {
   await resetBrowserState(page)
-  await openSettings(page, testInfo)
+  await openSettings(page)
   await openCelebrationGallery(page)
 
   const recipes = [
@@ -266,11 +263,11 @@ test('mindful celebrations render their distinct presence, metta, and enough sce
   }
 })
 
-test('reduced motion draws no canvas frames and automatic return restores Settings and focus', async ({ page }, testInfo) => {
+test('reduced motion draws no canvas frames and automatic return restores Settings and focus', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await resetBrowserState(page)
   const before = await storedNavigationAndPlans(page)
-  await openSettings(page, testInfo)
+  await openSettings(page)
   await openCelebrationGallery(page)
 
   const option = page.locator('[data-celebration-option="infinite-feedback-cathedral"]')
@@ -304,7 +301,7 @@ test('every catalog entry launches its own stable hooks and fully cleans up', as
   test.setTimeout(120_000)
   test.skip(testInfo.project.name !== 'desktop', 'The complete catalog sweep only needs one browser profile.')
   await resetBrowserState(page)
-  await openSettings(page, testInfo)
+  await openSettings(page)
 
   const scrollbarFreeIds = new Set(COMPLETION_CELEBRATIONS.slice(-5).map(({ id }) => id))
 
@@ -338,9 +335,9 @@ test('every catalog entry launches its own stable hooks and fully cleans up', as
   }
 })
 
-test('celebration picker arrows rove without saving or previewing until activation', async ({ page }, testInfo) => {
+test('celebration picker arrows rove without saving or previewing until activation', async ({ page }) => {
   await resetBrowserState(page)
-  await openSettings(page, testInfo)
+  await openSettings(page)
   await openCelebrationGallery(page)
 
   const picker = page.getByRole('group', { name: 'Celebration previews' })

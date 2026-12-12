@@ -353,7 +353,7 @@ const pageSelectors = {
   Lists: '.primary-nav button[aria-keyshortcuts="Alt+E"]',
   Notes: '.primary-nav button[aria-keyshortcuts="Alt+N"]',
   Metrics: '.primary-nav button[aria-keyshortcuts="Alt+V"]',
-  Settings: '.primary-nav button[aria-keyshortcuts="Alt+S"]',
+  Settings: '.sidebar-quick-actions button[data-nav-view="settings"]',
 }
 
 async function openPage(page) {

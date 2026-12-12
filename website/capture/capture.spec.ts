@@ -69,7 +69,6 @@ test.describe('desktop', () => {
     await open(page, scheme)
     await shot(page, scheme, 'mac-today')
     for (const [view, name] of [
-      ['Next', 'mac-next'],
       ['Days', 'mac-days'],
       ['Lists', 'mac-lists'],
       ['Notes', 'mac-notes'],

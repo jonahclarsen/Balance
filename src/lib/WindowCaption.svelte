@@ -9,7 +9,7 @@
   // with the Mac Plus, and Balance needs it for full screen.
   export let variant: 'windows' | 'mac'
   export let title: string
-  export let icon: 'next' | 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics' | 'projects' | 'ideas' | 'situate' | 'settings' | null = null
+  export let icon: 'today' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics' | 'projects' | 'ideas' | 'situate' | 'settings' | null = null
   export let fullscreen = false
   // Phones and tablets (Samsung DeX included) manage their own windows.
   export let controls = true

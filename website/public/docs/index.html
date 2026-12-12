@@ -30,7 +30,6 @@
         <li><a href="#today">Today</a></li>
         <li><a href="#days">Day templates</a></li>
         <li><a href="#times">Times and reminders</a></li>
-        <li><a href="#next">Next</a></li>
         <li class="group">Track</li>
         <li><a href="#quizzes">Quizzes</a></li>
         <li><a href="#projects">Projects</a></li>
@@ -121,12 +120,6 @@
         <tr><td><code>{sunset+4h &lt;10pm}</code></td><td>Four hours after sunset, no later than 10 PM</td></tr>
         <tr><td><code>{sunset &gt;8pm}</code></td><td>Sunset, no earlier than 8 PM</td></tr>
       </table></div>
-
-      <h2 id="next">Next</h2>
-      <p>Shows only your next unchecked task. <kbd>⌘</kbd><kbd>D</kbd> completes it.</p>
-      <figure>
-        <div class="mac"><div class="bar"><i></i><i></i><i></i></div><picture><source srcset="/images/mac-next-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/mac-next.webp" width="1920" height="1200" alt="Next page showing one task" loading="lazy"></picture></div>
-      </figure>
 
       <h2 id="quizzes">Quizzes</h2>
       <p>Questions you answer regularly: text, number or yes/no. Answers become charts.</p>
@@ -244,7 +237,7 @@ npx wrangler secret put RELAY_SECRET</code></pre>
       <div class="table-scroll"><table>
         <tr><th>Keys</th><th>Does</th></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>Today; again jumps to the next unchecked task</td></tr>
-        <tr><td><kbd>Alt</kbd>+<kbd>X</kbd> <kbd>D</kbd> <kbd>E</kbd> <kbd>N</kbd> <kbd>V</kbd> <kbd>P</kbd> <kbd>B</kbd> <kbd>Z</kbd> <kbd>S</kbd></td><td>Next, Days, Lists, Notes, Quizzes, Projects, Ideas, Situate, Settings</td></tr>
+        <tr><td><kbd>Alt</kbd>+<kbd>D</kbd> <kbd>E</kbd> <kbd>N</kbd> <kbd>V</kbd> <kbd>P</kbd> <kbd>B</kbd> <kbd>Z</kbd> <kbd>S</kbd></td><td>Days, Lists, Notes, Quizzes, Projects, Ideas, Situate, Settings</td></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>Q</kbd> / <kbd>W</kbd></td><td>Previous / next day, template or quiz</td></tr>
         <tr><td><kbd>⌘</kbd><kbd>K</kbd> or <kbd>Alt</kbd>+<kbd>C</kbd></td><td>Search everything</td></tr>
         <tr><td><kbd>⌘</kbd><kbd>F</kbd></td><td>Find in view</td></tr>
@@ -262,6 +255,7 @@ npx wrangler secret put RELAY_SECRET</code></pre>
       </table></div>
 
       <h2 id="settings">Settings</h2>
+      <p>Click the sliders icon next to Search and Add idea at the top of the sidebar, or press <kbd>Alt</kbd>+<kbd>S</kbd> (<kbd>⌥</kbd><kbd>S</kbd> on Mac).</p>
       <ul>
         <li><strong>Color theme:</strong> fifteen themes, including Mac System 1, Windows XP, Windows Vista, and Wii Sports, or Random for a different one each day. Screenshots here use Iridescent.</li>
         <li><strong>Appearance:</strong> system, light or dark.</li>
