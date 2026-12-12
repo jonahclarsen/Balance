@@ -221,7 +221,7 @@ test('IMAX mode maximizes Notes and restores its surrounding panels', async ({ p
   const notesPageHeader = page.locator('.notes-page-header')
   const notesSidebar = page.locator('.notes-sidebar')
   const noteListToggle = page.getByRole('button', { name: 'Note list', exact: true })
-  const binButton = notesPageActions.getByRole('button', { name: 'Bin', exact: true })
+  const binButton = notesPageActions.getByRole('button', { name: 'View Bin', exact: true })
   const imaxButton = page.getByRole('button', { name: 'Enter IMAX mode' })
   const sidebar = page.getByRole('complementary', { name: 'Primary navigation drawer' })
 
@@ -2196,7 +2196,7 @@ test('binning a note happens immediately and remains undoable', async ({ page })
 
   await page.locator('.note-actions').getByRole('button', { name: 'Bin it', exact: true }).click()
   await expect(page.getByLabel('Note title')).toHaveCount(0)
-  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'Bin', exact: true })).toBeVisible()
+  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true })).toBeVisible()
 
   await page.keyboard.press('Meta+Z')
   await expect(page.getByLabel('Note title')).toHaveValue('Temporary note')
@@ -2212,7 +2212,7 @@ test('Bin keeps notes read-only, restores them, and supports immediate deletion'
   await page.locator('.lexical-note-editor .note-text').first().fill('Worth keeping after all')
 
   await page.locator('.note-actions').getByRole('button', { name: 'Bin it', exact: true }).click()
-  await page.locator('.notes-page-actions').getByRole('button', { name: 'Bin', exact: true }).click()
+  await page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true }).click()
 
   await expect(page.getByRole('heading', { name: 'Recoverable thought' })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Permanently deleted in 30 days')
@@ -2221,10 +2221,10 @@ test('Bin keeps notes read-only, restores them, and supports immediate deletion'
 
   await page.getByRole('button', { name: 'Restore' }).click()
   await expect(page.getByLabel('Note title')).toHaveValue('Recoverable thought')
-  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'Bin', exact: true })).toBeVisible()
+  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true })).toBeVisible()
 
   await page.locator('.note-actions').getByRole('button', { name: 'Bin it', exact: true }).click()
-  await page.locator('.notes-page-actions').getByRole('button', { name: 'Bin', exact: true }).click()
+  await page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true }).click()
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Delete now' }).click()
   await expect(page.getByRole('heading', { name: 'Bin is empty' })).toBeVisible()
@@ -2258,8 +2258,8 @@ test('notes expire from Bin after 30 days', async ({ page }) => {
   await page.reload()
   await openNotesView(page)
 
-  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'Bin', exact: true })).toBeVisible()
-  await page.locator('.notes-page-actions').getByRole('button', { name: 'Bin', exact: true }).click()
+  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true })).toBeVisible()
+  await page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Bin is empty' })).toBeVisible()
 })
 

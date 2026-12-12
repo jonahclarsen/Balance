@@ -7883,7 +7883,7 @@ return rows`
             aria-pressed={notesTrashOpen}
             title={notesTrashOpen ? 'Back to Notes' : 'Open Notes Bin'}
             on:click={() => (notesTrashOpen ? notesPanel?.showNotes() : notesPanel?.openTrash())}
-          >Bin</button>
+          >View Bin</button>
           <ImaxButton active={viewMaximized} onToggle={(event) => toggleViewMaximized('notes', event)} />
         </div>
       </header>
