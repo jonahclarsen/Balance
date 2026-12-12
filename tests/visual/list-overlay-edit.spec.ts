@@ -205,8 +205,7 @@ test('Alt+F opens a labeled Projects link from the active Today task', async ({ 
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
-  await page.getByRole('complementary').getByRole('button', { name: 'Generate day' })
-    .evaluate((button: HTMLButtonElement) => button.click())
+  await generateDay(page)
   const taskInput = page.locator('[data-plan-text-input]').first()
   await taskInput.fill('Review my projects')
   await pasteLinkOverText(taskInput, 'balance://projects', 7, 18)

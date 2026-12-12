@@ -1389,30 +1389,15 @@ nav button.active {
   display: block;
 }
 
-.generation-template-field {
-  display: grid;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.generation-template-field select {
-  width: 100%;
-  min-width: 0;
-  color: var(--ink);
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
 .day-template-options {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 8px;
+}
+
+.day-template-options.generation-template-options {
+  grid-template-columns: 1fr;
 }
 
 .day-template-option {
@@ -1446,6 +1431,11 @@ nav button.active {
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.generation-template-options .day-template-option span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .day-template-option .nav-shortcut {
@@ -1599,8 +1589,7 @@ nav button.active {
   gap: 8px;
 }
 
-/* A long label like "Generate selected day" wraps instead of pushing the
-   shortcut chip past the button's edge. */
+/* Let the label wrap without pushing the shortcut out of the button. */
 .generate-day-button > span {
   min-width: 0;
 }
@@ -4164,11 +4153,6 @@ time[data-balance-time]:not(.note-time) {
     margin-top: 0;
   }
 
-  .sidebar-footer .generation-template-field {
-    grid-template-columns: auto minmax(120px, 1fr);
-    align-items: center;
-  }
-
   /* Compact wrapping tab bar: every button stays fully visible and clickable,
      but tight padding/sizing keeps the nav short so it doesn't push the
      workspace down. */
@@ -6543,11 +6527,6 @@ textarea.note-title {
     display: grid;
     gap: 10px;
     margin-top: auto;
-  }
-
-  .sidebar-footer .generation-template-field {
-    display: grid;
-    grid-template-columns: 1fr;
   }
 
   .mobile-drawer-backdrop {

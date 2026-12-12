@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openView, skipCalendarCheck } from '../helpers/navigation'
+import { openView, showPrimaryNavigation, skipCalendarCheck } from '../helpers/navigation'
 
 test.beforeEach(({ page }) => skipCalendarCheck(page))
 
@@ -43,11 +43,14 @@ test('past days can be generated once but existing past plans are kept', async (
 })
 
 for (const shortcut of ['Meta+Shift+g', 'Control+Shift+g']) {
-  test(`${shortcut} generates the selected day`, async ({ page }) => {
+  test(`${shortcut} opens the picker for the displayed day`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))
     await page.goto('/')
     await page.locator('.date-input').fill('2026-09-18')
     await page.keyboard.press(shortcut)
+    const picker = page.getByRole('dialog', { name: 'Choose a day template' })
+    await expect(picker.getByRole('button', { name: 'Default day' })).toBeFocused()
+    await page.keyboard.press('Enter')
 
     await expect(page.locator('.date-input')).toHaveValue('2026-09-18')
     await expect(page.locator('[data-plan-text-input]').filter({ hasText: 'Wake up' })).toBeVisible()
@@ -57,6 +60,43 @@ for (const shortcut of ['Meta+Shift+g', 'Control+Shift+g']) {
     })).toEqual(['2026-09-18'])
   })
 }
+
+test('Generate day lets you cancel or choose a different template when regenerating', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))
+  await page.goto('/')
+  await page.locator('.empty-state').getByRole('button', { name: 'Default day' }).click()
+  await expect(page.locator('[data-plan-text-input]').filter({ hasText: 'Wake up' })).toBeVisible()
+
+  await openView(page, 'Days')
+  await page.getByRole('button', { name: 'New day', exact: true }).click()
+  await page.getByLabel('Template name').fill('Weekend')
+  await page.getByRole('textbox', { name: 'Template item' }).fill('Rest')
+  await page.getByRole('button', { name: 'Default day', exact: true }).click()
+
+  await openView(page, 'Today')
+  await showPrimaryNavigation(page)
+  const sidebar = page.getByRole('complementary', { name: 'Primary navigation drawer' })
+  const generate = sidebar.getByRole('button', { name: 'Generate day' })
+  await expect(sidebar.getByRole('combobox', { name: 'Template' })).toHaveCount(0)
+  await generate.click()
+
+  const picker = page.getByRole('dialog', { name: 'Choose a day template' })
+  await expect(picker.getByRole('button', { name: 'Default day' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(page.locator('[data-plan-text-input]').filter({ hasText: 'Wake up' })).toBeVisible()
+
+  await showPrimaryNavigation(page)
+  await generate.click()
+  const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+    expect(dialog.message()).toContain('Generate a fresh day')
+    await dialog.accept()
+  })
+  await picker.getByRole('button', { name: 'Weekend' }).click()
+  await confirmation
+  await expect(page.locator('[data-plan-text-input]:visible').filter({ hasText: 'Rest' })).toBeVisible()
+  await expect(page.locator('[data-plan-text-input]:visible').filter({ hasText: 'Wake up' })).toHaveCount(0)
+})
 
 test('unshifted Cmd/Ctrl+G does not generate a day and Find keeps its shortcuts', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))

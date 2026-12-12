@@ -51,11 +51,9 @@ export async function closeNoteList(page: Page) {
   await expect(page.locator('.notes-sidebar')).toBeHidden()
 }
 
-export async function generateDay(page: Page, name = 'Generate day') {
+export async function generateDay(page: Page) {
   const drawer = page.getByRole('complementary', { name: 'Primary navigation drawer' })
-  const button = drawer.getByRole('button', { name, exact: true })
-  const menu = page.getByRole('button', { name: 'Open navigation', exact: true })
-  const openedDrawer = await menu.isVisible() && await menu.getAttribute('aria-expanded') !== 'true'
+  const button = drawer.getByRole('button', { name: 'Generate day', exact: true })
   await showPrimaryNavigation(page)
   // Generation controls live on Today; returning from a template preserves the selected date.
   if (await button.count() === 0) {
@@ -63,7 +61,8 @@ export async function generateDay(page: Page, name = 'Generate day') {
     await showPrimaryNavigation(page)
   }
   await button.click()
-  if (openedDrawer) await hidePrimaryNavigation(page)
+  await page.getByRole('dialog', { name: 'Choose a day template' })
+    .locator('button[aria-current=true]').click()
   // Keyboard presses skip locator handlers, so pass the check before returning.
   if (skippingCalendarCheck.has(page)) {
     const check = calendarCheck(page)

@@ -53,7 +53,7 @@
         { keys: ['mod', 'shift', 'Z'], label: 'Redo and reveal change (redoes typing in unsaved fields)', alt: ['mod', 'shift', 'C'] },
         { keys: ['mod', 'shift', 'P'], label: 'Open recovery panel' },
         { keys: ['esc'], label: 'Close backup browser (workspace shortcuts pause while browsing)' },
-        { keys: ['mod', 'shift', 'G'], label: 'Generate selected day (while Find is closed)' },
+        { keys: ['mod', 'shift', 'G'], label: 'Choose a day template (while Find is closed)' },
         { keys: ['mod', 'shift', 'letter'], label: 'Generate an empty day with the template showing that letter' },
         { keys: ['mod', 'N'], label: 'Create note (while in Notes)' },
         { keys: ['alt', 'A'], label: 'Add an idea to Proposition Party' },

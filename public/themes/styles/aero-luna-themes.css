@@ -418,7 +418,7 @@
 }
 
 /* Windows had sentence-case labels, never tracked capitals. */
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.eyebrow, .field-label, .color-control-label, .day-quiz-progress, .generation-template-field, .metric-progress, .rail-chip-archived, .search-group-toggle, .shortcut-group h4, label > span) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.eyebrow, .field-label, .color-control-label, .day-quiz-progress, .metric-progress, .rail-chip-archived, .search-group-toggle, .shortcut-group h4, label > span) {
   letter-spacing: 0;
   text-transform: none;
 }

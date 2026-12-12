@@ -416,12 +416,8 @@ test('sidebar has no standalone hide control', async ({ page }, testInfo) => {
   if (testInfo.project.name === 'mobile') return
 
   await expect(sidebar).toBeVisible()
-  const templateSelectBox = await sidebar.getByRole('combobox').boundingBox()
-  const generateButtonBox = await sidebar.getByRole('button', { name: 'Generate day' }).boundingBox()
-  expect(templateSelectBox).not.toBeNull()
-  expect(generateButtonBox).not.toBeNull()
-  expect(Math.abs((templateSelectBox?.x ?? 0) - (generateButtonBox?.x ?? 0))).toBeLessThan(1)
-  expect(Math.abs((templateSelectBox?.width ?? 0) - (generateButtonBox?.width ?? 0))).toBeLessThan(1)
+  await expect(sidebar.getByRole('combobox', { name: 'Template' })).toHaveCount(0)
+  await expect(sidebar.getByRole('button', { name: 'Generate day' })).toBeVisible()
 })
 
 test('macOS window dragging is limited to the top strip without covering sticky controls', async ({ page }, testInfo) => {
@@ -603,7 +599,7 @@ test('core planner screens render and screenshot cleanly', async ({ page }, test
   await expect(generateButton).toBeVisible()
   await expect(page.getByRole('region', { name: 'Daily plan' })).toHaveClass(/current-day-pane/)
 
-  await generateButton.click()
+  await generateDay(page)
   await expect(page.locator('[data-plan-text-input]').first()).toBeVisible()
   const renderedDate = await page.locator('.date-input').inputValue()
   await page.keyboard.press('Alt+W')

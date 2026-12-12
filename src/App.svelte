@@ -472,6 +472,9 @@
   // The day generation whose dialogs this window is showing.
   let dayGenerationRunning: { run: number; date: string } | null = null
   let dayGenerationRuns = 0
+  let generationPickerDate: string | null = null
+  let generationPickerOptions: HTMLDivElement
+  let generationPickerOpener: HTMLElement | null = null
   // Lists + Metrics feature state
   let selectedListTemplateId = ''
   let listViewTemplateId = ''
@@ -868,10 +871,9 @@ return rows`
   $: metricOverlayMetric = metricOverlay ? metrics.find((metric) => metric.id === metricOverlay?.metricId) : null
   $: metricOverlayAnswers =
     metricOverlay && metricOverlayMetric ? answersForEntry($plannerStore.metricEntries, metricOverlay.metricId, metricOverlay.date) : {}
-  $: canGenerateDisplayedDay = displayedPlanDate >= currentDay || !activePlan
+  $: canGenerateDisplayedDay = templates.length > 0 && (displayedPlanDate >= currentDay || !activePlan)
   $: dayTemplateShortcuts = dayTemplateShortcutLetters(templates.map((template) => template.name || 'Untitled day'))
   $: dayGenerationTemplateId = $plannerStore.dayGenerations.find(({ id }) => id === displayedPlanDate)?.templateId
-  $: generateButtonLabel = 'Generate day'
   $: themeId = selectedThemeForDate(deviceAppearance, currentDay)
   $: effectiveThemeId = effectiveThemeForDate(deviceAppearance, currentDay)
   $: randomThemeScheduled = deviceAppearance.themeId !== 'random'
@@ -3848,9 +3850,30 @@ return rows`
     quiz?.resolve(answers)
   }
 
-  async function generateSelectedDay() {
-    if (!selectedTemplate) return
-    await generateDayFromTemplate(selectedTemplate.id)
+  async function openGenerationPicker(opener = document.activeElement) {
+    if (!canGenerateDisplayedDay || dayGenerationRunning || generationPickerDate !== null) return
+    generationPickerOpener = mobileDrawerOpen
+      ? document.querySelector<HTMLButtonElement>('.mobile-menu-button')
+      : opener instanceof HTMLElement ? opener : null
+    if (mobileDrawerOpen) closeMobileDrawer()
+    generationPickerDate = displayedPlanDate || todayISO()
+    await tick()
+    generationPickerOptions?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()
+  }
+
+  async function dismissGenerationPicker() {
+    const opener = generationPickerOpener
+    generationPickerOpener = null
+    generationPickerDate = null
+    await tick()
+    opener?.focus({ preventScroll: true })
+  }
+
+  function generatePickedDay(templateId: Id, date: string) {
+    generationPickerOpener = null
+    generationPickerDate = null
+    selectDayTemplate(templateId)
+    void generateDayFromTemplate(templateId, date)
   }
 
   async function saveTauriExportFile(filename: string, content: string): Promise<string> {
@@ -4056,6 +4079,8 @@ return rows`
       return
     }
 
+    if (generationPickerDate !== null) return
+
     if (mobileDrawerOpen && event.key === 'Escape') {
       event.preventDefault()
       closeMobileDrawer()
@@ -4214,7 +4239,7 @@ return rows`
 
     if (primaryModifier && !event.altKey && !event.isComposing && event.code === 'KeyG' && event.shiftKey) {
       event.preventDefault()
-      if (!event.repeat) void generateSelectedDay()
+      if (!event.repeat) void openGenerationPicker()
       return
     }
 
@@ -7009,7 +7034,7 @@ return rows`
   class:page-maximized={viewMaximized}
   class:mobile-drawer-dragging={mobileDrawerDragging}
   style={appShellStyle}
-  inert={$databaseLoadPending || Boolean($databaseLoadError) || Boolean(celebrationPreview)}
+  inert={$databaseLoadPending || Boolean($databaseLoadError) || Boolean(celebrationPreview) || generationPickerDate !== null}
   aria-hidden={$databaseLoadPending || $databaseLoadError || celebrationPreview ? 'true' : undefined}
 >
   {#if isMac && !isMobile}
@@ -7244,28 +7269,16 @@ return rows`
     </nav>
 
     <div class="sidebar-footer">
-      {#if selectedTemplate && view === 'today'}
-        <label class="generation-template-field">
-          <span>Template</span>
-          <select
-            value={selectedTemplate.id}
-            on:change={(event) => selectDayTemplate(event.currentTarget.value)}
-          >
-            {#each templates as template (template.id)}
-              <option value={template.id}>{template.name || 'Untitled day'}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
       {#if view === 'today'}
         <button
           class="primary generate-day-button"
           type="button"
-          title={`${generateButtonLabel} (${primaryShortcutLabel(shiftShortcutLabel('G'))})`}
+          title={`Generate day (${primaryShortcutLabel(shiftShortcutLabel('G'))})`}
+          aria-haspopup="dialog"
           aria-keyshortcuts={isMac ? 'Meta+Shift+G' : 'Control+Shift+G'}
           disabled={!canGenerateDisplayedDay}
-          on:click={() => { void generateSelectedDay() }}
-        ><span>{generateButtonLabel}</span><kbd class="nav-shortcut" aria-hidden="true">{primaryShortcutLabel(shiftShortcutLabel('G'))}</kbd></button>
+          on:click={(event) => { void openGenerationPicker(event.currentTarget) }}
+        ><span>Generate day</span><kbd class="nav-shortcut" aria-hidden="true">{primaryShortcutLabel(shiftShortcutLabel('G'))}</kbd></button>
       {/if}
       <p class="tiny sidebar-stats">
         <span>{$plannerStore.plans.length} saved days</span>
@@ -8768,6 +8781,23 @@ return rows`
 {/if}
 
 <Celebration bind:this={celebration} />
+
+{#if generationPickerDate !== null}
+  {@const date = generationPickerDate}
+  <OverlayModal title="Choose a day template" cover="viewport" z={100} maxWidth={400} backdropStyle={appShellStyle} onClose={dismissGenerationPicker}>
+    <div class="day-template-options generation-template-options" bind:this={generationPickerOptions}>
+      {#each templates as template (template.id)}
+        <button
+          class="day-template-option"
+          class:selected={selectedTemplate?.id === template.id}
+          aria-current={selectedTemplate?.id === template.id ? 'true' : undefined}
+          type="button"
+          on:click={() => generatePickedDay(template.id, date)}
+        ><span>{template.name || 'Untitled day'}</span></button>
+      {/each}
+    </div>
+  </OverlayModal>
+{/if}
 
 {#if templateReview}
   <OverlayModal

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { hidePrimaryNavigation, skipCalendarCheck } from '../helpers/navigation'
+import { generateDay, skipCalendarCheck } from '../helpers/navigation'
 
 test.beforeEach(({ page }) => skipCalendarCheck(page))
 
@@ -17,8 +17,7 @@ for (const [pageName, selector] of [
     await page.reload()
     if (info.project.name === 'mobile') await page.getByRole('button', { name: 'Open navigation' }).click()
     if (pageName === 'Today') {
-      await page.getByRole('complementary').getByRole('button', { name: 'Generate day' }).click()
-      if (info.project.name === 'mobile') await hidePrimaryNavigation(page)
+      await generateDay(page)
     } else {
       await page.getByRole('button', { name: pageName, exact: true }).click()
       if (pageName === 'Lists') await page.getByRole('button', { name: 'New list' }).click()

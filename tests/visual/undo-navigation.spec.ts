@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { skipCalendarCheck } from '../helpers/navigation'
+import { generateDay, skipCalendarCheck } from '../helpers/navigation'
 
 test.beforeEach(({ page }) => skipCalendarCheck(page))
 
@@ -14,7 +14,7 @@ test('undo opens the sidebar page that owns the restored change', async ({ page 
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
-  await page.getByRole('complementary').getByRole('button', { name: 'Generate day' }).click()
+  await generateDay(page)
   const planItem = page.locator('[data-plan-text-input]').first()
   await planItem.fill('Restored on Today')
   await expect.poll(() => page.evaluate(() => {

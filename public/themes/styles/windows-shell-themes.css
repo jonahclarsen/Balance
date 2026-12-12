@@ -158,25 +158,6 @@
   margin-top: 0;
 }
 
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-footer .generation-template-field {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  color: inherit;
-  font-size: inherit;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-/* Windows comboboxes are 21px tall. */
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-footer .generation-template-field select {
-  height: 22px;
-  min-height: 22px;
-  padding-block: 0;
-  font-size: inherit;
-}
-
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .sidebar-footer .generate-day-button {
   display: flex;
   align-items: center;
@@ -568,10 +549,6 @@
   gap: 2px;
   padding: 0 7px 4px;
   color: #fff;
-}
-
-:root[data-theme='windowsvista'] .sidebar-footer .generation-template-field {
-  padding: 0 10px;
 }
 
 :root[data-theme='windowsvista'] .sidebar-stats {

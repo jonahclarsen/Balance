@@ -378,7 +378,7 @@
 :root[data-theme='system1'] .time-range button.time-part {
   font-size: inherit;
 }
-:root[data-theme='system1'] :is(button.mobile-time-summary, .generation-template-field, .nav-shortcut, .sidebar-stats) {
+:root[data-theme='system1'] :is(button.mobile-time-summary, .nav-shortcut, .sidebar-stats) {
   font-size: 16px;
 }
 :root[data-theme='system1'] button.note-empty-editor {
@@ -411,9 +411,6 @@
   font-variant-numeric: normal;
   color: var(--ink);
   white-space: nowrap;
-}
-:root[data-theme='system1'] .generation-template-field {
-  letter-spacing: 0;
 }
 :root[data-theme='system1'] .app-shell {
   --app-default-zoom: 1;

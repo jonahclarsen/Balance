@@ -1,16 +1,15 @@
 import { expect, test } from '@playwright/test'
 import { createInitialState, createNote, createNoteItem, createPlanItem } from '../../src/lib/planner'
-import { skipCalendarCheck } from '../helpers/navigation'
+import { generateDay, skipCalendarCheck } from '../helpers/navigation'
 
 test.beforeEach(({ page }) => skipCalendarCheck(page))
 
-test('search finds saved days, list history, and editable lists without Enter', async ({ page, isMobile }) => {
+test('search finds saved days, list history, and editable lists without Enter', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
-  if (isMobile) await page.getByRole('button', { name: 'Open navigation', exact: true }).click()
-  await page.getByRole('complementary').getByRole('button', { name: 'Generate day' }).click()
+  await generateDay(page)
   await page.evaluate(() => {
     const key = 'balance.appState.v1'
     const state = JSON.parse(localStorage.getItem(key) || '{}')

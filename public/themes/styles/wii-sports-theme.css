@@ -632,9 +632,6 @@
   color: var(--wii-on-sky);
   --muted: var(--wii-on-sky);
 }
-:root[data-theme='wiisports'] .generation-template-field > span {
-  color: var(--wii-on-sky);
-}
 :root[data-theme='wiisports'] .sidebar-active-projects button {
   border: 1.5px solid var(--wii-navy);
   border-radius: 9px;
