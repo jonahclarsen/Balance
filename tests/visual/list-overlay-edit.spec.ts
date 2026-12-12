@@ -134,7 +134,7 @@ test('long unbroken list item text wraps instead of widening the list modal', as
   expect(await body.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
 })
 
-test('Alt+F opens a task linked list from either its caret or item selection', async ({ page }) => {
+test('Alt+G opens a task linked list from either its caret or item selection', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -149,7 +149,7 @@ test('Alt+F opens a task linked list from either its caret or item selection', a
   const taskInput = page.locator('[data-plan-text-input]').first()
   await taskInput.fill('Groceries')
 
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   const dialog = page.getByRole('dialog', { name: 'Groceries' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Close' }).click()
@@ -157,17 +157,19 @@ test('Alt+F opens a task linked list from either its caret or item selection', a
   const taskRow = page.getByRole('listitem', { name: 'Plan item: Groceries' })
   await taskRow.locator('[data-plan-text-input]').focus()
   await page.keyboard.press('Meta+Shift+A')
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   await expect(dialog).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Close' }).click()
   await page.keyboard.press('Alt+/')
-  const shortcut = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
-    .locator('.shortcut-row').filter({ hasText: 'Open the link at the mouse or cursor' })
-  await expect(shortcut.locator('kbd')).toHaveText([/^(?:⌥|Alt)$/, 'F'])
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' }).locator('.shortcut-row')
+  await expect(shortcuts.filter({ hasText: 'Go to the link at the mouse or cursor' }).locator('kbd'))
+    .toHaveText([/^(?:⌥|Alt)$/, 'G'])
+  await expect(shortcuts.filter({ hasText: 'Focus task on Today' }).locator('kbd'))
+    .toHaveText([/^(?:⌥|Alt)$/, 'F'])
 })
 
-test('Alt+F opens a labeled Projects link from the active Today task', async ({ page }, testInfo) => {
+test('Alt+G opens a labeled Projects link from the active Today task', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Option-key shortcuts are desktop-only')
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
@@ -188,7 +190,7 @@ test('Alt+F opens a labeled Projects link from the active Today task', async ({ 
   await taskInput.focus()
   expect(await taskInput.evaluate((input) => document.activeElement === input)).toBe(true)
   const shortcutAllowed = await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', {
-    key: 'f', code: 'KeyF', altKey: true, bubbles: true, cancelable: true,
+    key: 'g', code: 'KeyG', altKey: true, bubbles: true, cancelable: true,
   })))
   expect(shortcutAllowed).toBe(false)
   await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
@@ -231,7 +233,7 @@ for (const url of ['https://example.com/docs', 'file:///tmp/Balance%20test.pdf',
     })
     await taskInput.focus()
     await page.evaluate(() => {
-      const shortcut = { key: 'f', code: 'KeyF', altKey: true, bubbles: true, cancelable: true }
+      const shortcut = { key: 'g', code: 'KeyG', altKey: true, bubbles: true, cancelable: true }
       window.dispatchEvent(new KeyboardEvent('keydown', shortcut))
       window.dispatchEvent(new KeyboardEvent('keydown', shortcut))
     })
@@ -242,7 +244,7 @@ for (const url of ['https://example.com/docs', 'file:///tmp/Balance%20test.pdf',
   })
 }
 
-test('Alt+F opens only the first URL in the selected list modal task', async ({ page }) => {
+test('Alt+G opens only the first URL in the selected list modal task', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -273,21 +275,21 @@ test('Alt+F opens only the first URL in the selected list modal task', async ({ 
       return null
     }) as typeof window.open
   })
-  // macOS Option+F produces ƒ; the shortcut must use the physical key code.
+  // macOS Option+G produces ©; the shortcut must use the physical key code.
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', {
-    key: 'ƒ', code: 'KeyF', altKey: true, bubbles: true, cancelable: true,
+    key: '©', code: 'KeyG', altKey: true, bubbles: true, cancelable: true,
   })))
   await expect.poll(() => page.evaluate(() => (window as typeof window & { openedURLs?: string[] }).openedURLs))
     .toEqual(['https://example.com/first'])
   await expect(dialog).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await expect(dialog.locator('.plan-row.selected')).toContainText('No link')
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   expect(await page.evaluate(() => (window as typeof window & { openedURLs?: string[] }).openedURLs))
     .toEqual(['https://example.com/first'])
 })
 
-test('Alt+F skips an empty leftover link in the selected list modal task', async ({ page }) => {
+test('Alt+G skips an empty leftover link in the selected list modal task', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -318,7 +320,7 @@ test('Alt+F skips an empty leftover link in the selected list modal task', async
       return null
     }) as typeof window.open
   })
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   await expect.poll(() => page.evaluate(() => (window as typeof window & { openedURLs?: string[] }).openedURLs))
     .toEqual(['https://example.com/first'])
 })
@@ -327,7 +329,7 @@ for (const destination of [
   { text: 'balance://projects', heading: 'Projects' },
   { text: 'balance://projects', heading: 'Projects', label: 'My projects' },
 ]) {
-  test(`Alt+F follows ${destination.label ?? destination.text} from the selected list modal item`, async ({ page }) => {
+  test(`Alt+G follows ${destination.label ?? destination.text} from the selected list modal item`, async ({ page }) => {
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())
     await page.reload()
@@ -348,13 +350,13 @@ for (const destination of [
     await page.getByTitle('Open Navigation', { exact: true }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Navigation' })
     await expect(dialog.locator('.plan-row.selected')).toContainText(destination.label ?? destination.text)
-    await page.keyboard.press('Alt+f')
+    await page.keyboard.press('Alt+g')
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('heading', { name: destination.heading, exact: true })).toBeVisible()
   })
 }
 
-test('Alt+F opens the metric linked by the selected list item', async ({ page }) => {
+test('Alt+G opens the metric linked by the selected list item', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -379,7 +381,7 @@ test('Alt+F opens the metric linked by the selected list item', async ({ page })
 
   const listDialog = page.getByRole('dialog', { name: 'Groceries' })
   await expect(listDialog.locator('.plan-row.selected')).toContainText('Record Mood')
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
 
   const metricDialog = page.getByRole('dialog', { name: 'Mood' })
   await expect(metricDialog).toBeVisible()

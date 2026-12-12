@@ -1482,8 +1482,8 @@ class LexicalNoteEditorView implements NoteEditorView {
       }
     }
 
-    // Alt+F opens the link at the caret, else the one under the pointer.
-    if (event.altKey && !mod && !event.shiftKey && event.code === 'KeyF' && this.openLinkAtCursor()) {
+    // Alt+G opens the link at the caret, else the one under the pointer.
+    if (event.altKey && !mod && !event.shiftKey && event.code === 'KeyG' && this.openLinkAtCursor()) {
       event.preventDefault()
       return true
     }

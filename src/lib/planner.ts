@@ -1943,7 +1943,7 @@ function sanitizeNode(node: Node): string {
   if (tag === 'p' || tag === 'div') return children ? `${children}<br>` : ''
 
   if (tag === 'a') {
-    // An empty anchor is invisible but would still be the first link Alt+F opens.
+    // An empty anchor is invisible but would still be the first link Alt+G opens.
     if (!children) return ''
     const href = element.getAttribute('href') ?? ''
     if (itemLinkFromURL(href)) return `<a href="${escapeHTML(href.trim())}">${children}</a>`

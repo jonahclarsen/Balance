@@ -29,11 +29,19 @@ function saveCollapsedIds(ids: Set<Id>) {
 export const collapsedPlanItemIds = writable<Set<Id>>(loadCollapsedIds())
 
 export function setPlanItemCollapsed(itemId: Id, collapsed: boolean) {
+  setPlanItemsCollapsed([[itemId, collapsed]])
+}
+
+export function setPlanItemsCollapsed(changes: Iterable<readonly [Id, boolean]>) {
   collapsedPlanItemIds.update((ids) => {
-    if (ids.has(itemId) === collapsed) return ids
-    const next = new Set(ids)
-    if (collapsed) next.add(itemId)
-    else next.delete(itemId)
+    let next: Set<Id> | undefined
+    for (const [id, collapsed] of changes) {
+      if ((next ?? ids).has(id) === collapsed) continue
+      next ??= new Set(ids)
+      if (collapsed) next.add(id)
+      else next.delete(id)
+    }
+    if (!next) return ids
     saveCollapsedIds(next)
     return next
   })

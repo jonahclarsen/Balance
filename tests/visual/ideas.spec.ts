@@ -872,7 +872,7 @@ test('sort new ideas leaves a long idea readable with every control in reach', a
   await expect(sorter(page).locator('.paste-review-hint')).toBeInViewport()
 })
 
-test('sort new ideas opens web links by click and Option-F without advancing', async ({ page }) => {
+test('sort new ideas opens web links by click and Option-G without advancing', async ({ page }) => {
   await open(page)
   await storeCall(page, `
     const id = plannerStore.addIdea('Synthetic first and second')
@@ -895,7 +895,7 @@ test('sort new ideas opens web links by click and Option-F without advancing', a
   await sorter(page).getByRole('link', { name: 'second', exact: true }).click()
   await expect.poll(() => page.evaluate(() => (window as any).openedURLs)).toEqual(['https://example.com/second'])
   await page.evaluate(() => {
-    const shortcut = { key: 'ƒ', code: 'KeyF', altKey: true, bubbles: true, cancelable: true }
+    const shortcut = { key: '©', code: 'KeyG', altKey: true, bubbles: true, cancelable: true }
     window.dispatchEvent(new KeyboardEvent('keydown', shortcut))
     window.dispatchEvent(new KeyboardEvent('keydown', shortcut))
   })
@@ -904,7 +904,7 @@ test('sort new ideas opens web links by click and Option-F without advancing', a
   await expectIdea(page, 1, 1)
   await page.keyboard.press('e')
   await page.clock.fastForward(600)
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   expect(await page.evaluate(() => (window as any).openedURLs)).toHaveLength(2)
   await expect(sorter(page).getByRole('textbox', { name: 'Edit idea' })).toBeFocused()
 })
@@ -957,7 +957,7 @@ for (const method of ['click', 'shortcut']) {
     await generateDay(page)
     await expect(sorter(page).getByRole('link', { name: 'balance://projects', exact: true })).toBeVisible()
     if (method === 'click') await sorter(page).getByRole('link', { name: 'balance://projects', exact: true }).click()
-    else await page.keyboard.press('Alt+f')
+    else await page.keyboard.press('Alt+g')
     await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
   })
 }
@@ -1229,7 +1229,7 @@ test('Search opens over the idea sorter and keeps the letters typed into it', as
   await expectIdea(page, 2, 2)
 })
 
-test('Option-F on the Ideas page opens the link at the mouse or caret', async ({ page }) => {
+test('Option-G on the Ideas page opens the link at the mouse or caret', async ({ page }) => {
   await open(page)
   await storeCall(page, `
     const id = plannerStore.addIdea('Read alpha then beta.')
@@ -1262,7 +1262,7 @@ test('Option-F on the Ideas page opens the link at the mouse or caret', async ({
     getSelection()!.addRange(range)
   })
   await page.mouse.move(0, 0)
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   await expect.poll(opened).toEqual(['https://example.com/beta'])
   await expect(idea).toHaveText('Read alpha then beta.')
 
@@ -1275,13 +1275,13 @@ test('Option-F on the Ideas page opens the link at the mouse or caret', async ({
     getSelection()!.addRange(range)
   })
   await page.clock.fastForward(600)
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   await expect.poll(opened).toEqual(['https://example.com/beta', 'https://example.com/alpha'])
 
   // The mouse over a link wins over the caret.
   await idea.getByRole('link', { name: 'beta' }).hover()
   await page.clock.fastForward(600)
-  await page.keyboard.press('Alt+f')
+  await page.keyboard.press('Alt+g')
   await expect.poll(opened).toEqual(['https://example.com/beta', 'https://example.com/alpha', 'https://example.com/beta'])
 })
 

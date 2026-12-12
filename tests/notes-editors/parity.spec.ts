@@ -1005,7 +1005,7 @@ test.describe('host integration', () => {
     await expect(harness.page.locator('#note-title')).toHaveValue('Checklist')
   })
 
-  test('Alt+F opens the link at the caret, else the link under the pointer', async ({ harness }) => {
+  test('Alt+G opens the link at the caret, else the link under the pointer', async ({ harness }) => {
     await harness.boot({ select: 'Links' })
     const note = harness.noteByTitle('Links')
     await harness.page.evaluate(() => {
@@ -1015,13 +1015,13 @@ test.describe('host integration', () => {
     })
     const opened = () => harness.page.evaluate(() => (window as unknown as { __openedURLs: string[] }).__openedURLs)
     await harness.placeCaret(note.items[0].id, 13)
-    await harness.page.keyboard.press('Alt+f')
+    await harness.page.keyboard.press('Alt+g')
     await expect.poll(opened).toEqual(['https://example.com/path?q=1&r=2'])
     expect(textOf((await harness.storedNote(note.id))!.items, note.items[0].id)).toBe(note.items[0].text)
 
     await harness.placeCaret(note.items[3].id, 2)
     await harness.block(note.items[3].id).locator('a', { hasText: 'B' }).hover()
-    await harness.page.keyboard.press('Alt+f')
+    await harness.page.keyboard.press('Alt+g')
     await expect.poll(opened).toEqual(['https://example.com/path?q=1&r=2', 'https://b.example'])
   })
 

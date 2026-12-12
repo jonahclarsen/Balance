@@ -376,7 +376,7 @@
     return editor && itemId ? { editor, itemId } : null
   }
 
-  // Option-F opens the link under the mouse or at the caret, else the first
+  // Option-G opens the link under the mouse or at the caret, else the first
   // link in the idea being edited or selected, as on Today.
   function openIdeaLink(): boolean {
     if (pointer) {
@@ -473,7 +473,7 @@
       selectFocusedIdea(event)
       return
     }
-    if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyF' &&
+    if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyG' &&
         !event.defaultPrevented && openIdeaLink()) {
       event.preventDefault()
       event.stopPropagation()

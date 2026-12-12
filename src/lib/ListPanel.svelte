@@ -441,7 +441,7 @@
       return
     }
 
-    if (event.altKey && !primaryModifier && !event.shiftKey && event.code === 'KeyF' && openSelectedLink()) {
+    if (event.altKey && !primaryModifier && !event.shiftKey && event.code === 'KeyG' && openSelectedLink()) {
       event.preventDefault()
       event.stopPropagation()
       return

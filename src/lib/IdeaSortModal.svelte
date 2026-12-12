@@ -435,7 +435,7 @@
       return
     }
     if (event.altKey) {
-      if (!event.shiftKey && event.code === 'KeyF' && !editing && current &&
+      if (!event.shiftKey && event.code === 'KeyG' && !editing && current &&
           openRenderedLinkFromShortcut(renderIdeaHTML(current), onOpenLink)) {
         event.preventDefault()
         event.stopPropagation()

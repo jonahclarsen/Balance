@@ -33,7 +33,7 @@
   import PlanItemEditor from './lib/PlanItemEditor.svelte'
   import RecentDayPlans from './lib/RecentDayPlans.svelte'
   import { findNextTask } from './lib/nextTask'
-  import { collapsedPlanItemIds, setPlanItemCollapsed } from './lib/collapsedPlanItems'
+  import { collapsedPlanItemIds, setPlanItemCollapsed, setPlanItemsCollapsed } from './lib/collapsedPlanItems'
   import TaskCheckbox from './lib/TaskCheckbox.svelte'
   import TemplateItemEditor from './lib/TemplateItemEditor.svelte'
   import TemplateTabs from './lib/TemplateTabs.svelte'
@@ -4228,13 +4228,30 @@ return rows`
       }
 
       if (handleSidebarShortcut(event)) return
+
+      if (
+        event.code === 'KeyF' && !event.isComposing &&
+        view === 'today' && activePlan &&
+        !listOverlayVisible && !metricOverlay && !mobileDrawerOpen && !documentFindOpen &&
+        !document.querySelector('[role="dialog"], dialog[open]')
+      ) {
+        const itemId = selectionFocusId && selectedItemIds.includes(selectionFocusId)
+          ? selectionFocusId
+          : selectedItemIds.at(-1) ?? activeFocusedItemId()
+        if (itemId) {
+          event.preventDefault()
+          event.stopPropagation()
+          if (!event.repeat) void focusTodayTask(activePlan, itemId)
+          return
+        }
+      }
     }
 
     if (
       event.altKey &&
       !primaryModifier &&
       !event.shiftKey &&
-      event.code === 'KeyF' &&
+      event.code === 'KeyG' &&
       !metricOverlay
     ) {
       const openedLink = listOverlayVisible && overlayListPanel
@@ -4717,6 +4734,33 @@ return rows`
       key,
       repeat: shortcut.repeat,
     }))
+  }
+
+  async function focusTodayTask(plan: DailyPlan, itemId: Id) {
+    const collapsed = new Map<Id, boolean>()
+
+    function visit(items: PlanItem[]): boolean {
+      let containsTarget = false
+      for (const item of items) {
+        const hasTargetBelow = visit(item.children)
+        if (item.children.length > 0) collapsed.set(item.id, !hasTargetBelow)
+        if (hasTargetBelow || item.id === itemId) containsTarget = true
+      }
+      return containsTarget
+    }
+
+    if (!visit(plan.items)) return
+
+    if (selectedItemIds.length > 1) selectSingleItem(itemId)
+    setPlanItemsCollapsed(collapsed)
+    await tick()
+    if (view !== 'today' || activePlan?.id !== plan.id) return
+    const row = workspaceEl?.querySelector<HTMLElement>(
+      `[data-plan-item-id="${CSS.escape(itemId)}"][data-item-container-id="${CSS.escape(plan.id)}"]`,
+    )
+    if (!row) return
+    row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    keepBelowPinnedParents(row)
   }
 
   function findPlanItemParent(items: PlanItem[], itemId: Id, parent: PlanItem | null = null): PlanItem | null | undefined {
