@@ -36,7 +36,7 @@
 
 <svelte:window on:keydown={handleKeydown} />
 
-<OverlayModal title={note.title.trim() || 'Untitled note'} linkURL={navigationURL('note', note.id)} z={70} {onClose}>
+<OverlayModal title={note.title.trim() || 'Untitled note'} linkURL={navigationURL('note', note.id)} z={70} {onClose} fill>
   {#if !viewing}
     <div class="resurfaced-note">
       <p class="resurfaced-note-reason">{record.reason}</p>
@@ -62,13 +62,21 @@
 
 <style>
   .resurfaced-note {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 14px;
     min-width: min(420px, 70vw);
   }
 
+  .note-blocks,
+  .resurfaced-note-reason {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .resurfaced-note-next {
     display: flex;
+    flex-shrink: 0;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;

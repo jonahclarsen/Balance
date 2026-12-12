@@ -51,6 +51,9 @@ test('a resurfacing note blocks day generation until it is read', async ({ page 
     state.noteResurfacing[0] = { ...state.noteResurfacing[0], last: '2026-09-17', next: '2026-10-01' }
     const note = state.notes.find((candidate: { title: string }) => candidate.title === 'Remember why')
     note.items[0].html = 'Slow down. <a href="https://example.com/why">Why</a>'
+    for (let index = 1; index <= 100; index++) {
+      note.items.push({ ...note.items[0], id: `reminder-line-${index}`, html: `Reminder line ${index}.` })
+    }
     localStorage.setItem('balance.appState.v1', JSON.stringify(state))
   })
   await page.reload()
@@ -61,6 +64,16 @@ test('a resurfacing note blocks day generation until it is read', async ({ page 
   await page.keyboard.press('v')
   await expect(dialog).toContainText('Slow down.')
   await expect(dialog.getByRole('button', { name: /≈|Never/ })).toHaveCount(0)
+  const done = dialog.getByRole('button', { name: 'Done (D)' })
+  const openNote = dialog.getByRole('button', { name: 'Open note (O)' })
+  const lastLine = dialog.getByText('Reminder line 100.', { exact: true })
+  await expect(lastLine).not.toBeInViewport()
+  await expect(done).toBeInViewport({ ratio: 1 })
+  await expect(openNote).toBeInViewport({ ratio: 1 })
+  await lastLine.scrollIntoViewIfNeeded()
+  await expect(lastLine).toBeInViewport()
+  await expect(done).toBeInViewport({ ratio: 1 })
+  await expect(openNote).toBeInViewport({ ratio: 1 })
   await page.evaluate(() => {
     window.open = ((url: string) => { (window as unknown as { openedURL: string }).openedURL = url; return null }) as typeof window.open
   })
