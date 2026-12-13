@@ -35,7 +35,7 @@ jobs:
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_7
-          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -memory 4096
           disable-animations: true
           script: node .github/scripts/android-gboard-probe.mjs
       - uses: actions/upload-artifact@v7
