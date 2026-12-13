@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import OverlayModal from './OverlayModal.svelte'
   import { missedRequest, situate } from './situate/store'
@@ -7,18 +8,45 @@
   // Discord has its own mode and its chatter isn't worth catching up on.
   const SKIPPED_APPS = ['com.discord']
   const SEEN_KEY = 'balance-situate-missed-seen'
+  const DISPLAY_MS = 60_000
   let rows: Row[] = []
   let showing = false
   let request = 0
+  let expiresAt = 0
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
   $: mode = $situate.modes.find(m => m.id === $missedRequest?.mode)
   $: groups = [...rows.reduce((map, row) => map.set(row.app, [...(map.get(row.app) ?? []), row]), new Map<string, Row[]>()).values()]
   $: void load($missedRequest)
+
+  function clearExpiry() {
+    clearTimeout(expiryTimer)
+    expiresAt = 0
+  }
+  function close() {
+    clearExpiry()
+    missedRequest.set(null)
+  }
+  function expireIfDue() {
+    if (!expiresAt || Date.now() < expiresAt) return false
+    close()
+    return true
+  }
+  function startExpiry() {
+    clearTimeout(expiryTimer)
+    expiresAt = Date.now() + DISPLAY_MS
+    expiryTimer = setTimeout(close, DISPLAY_MS)
+  }
+  onDestroy(() => {
+    request++
+    clearExpiry()
+  })
 
   function seen(): Record<string, number> {
     try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}') ?? {} } catch { return {} }
   }
   async function load(current: typeof $missedRequest) {
     const token = ++request
+    clearExpiry()
     rows = []; showing = false
     if (!current) return
     // Offer each notification once, even if the mode turns off again in the same period.
@@ -35,12 +63,22 @@
     } catch { /* No history access: nothing to offer. */ }
     if (token !== request) return
     try { localStorage.setItem(SEEN_KEY, JSON.stringify({ ...seen(), [current.mode]: Date.now() })) } catch { }
-    if (found.length) rows = found
-    else missedRequest.set(null)
+    if (found.length) {
+      rows = found
+      startExpiry()
+    } else close()
   }
-  const close = () => missedRequest.set(null)
-  const open = (row: Row) => invoke('situate_notifications', { action: 'open', query: { id: row.id } }).catch(() => {})
+  function show() {
+    if (expireIfDue()) return
+    showing = true
+    startExpiry()
+  }
+  function open(row: Row) {
+    if (expireIfDue()) return
+    void invoke('situate_notifications', { action: 'open', query: { id: row.id } }).catch(() => {})
+  }
 </script>
+<svelte:document on:visibilitychange={expireIfDue} />
 {#if $missedRequest && mode && rows.length}
   {#if showing}
     <OverlayModal title={`Missed during ${mode.name}`} onClose={close} maxWidth={520} z={150}>
@@ -54,7 +92,7 @@
     </OverlayModal>
   {:else}
     <OverlayModal title={`${rows.length} missed`} onClose={close} maxWidth={420} z={150}>
-      <div class="ask"><button type="button" on:click={close}>Skip</button><button type="button" on:click={() => showing = true}>Show</button></div>
+      <div class="ask"><button type="button" on:click={close}>Skip</button><button type="button" on:click={show}>Show</button></div>
     </OverlayModal>
   {/if}
 {/if}

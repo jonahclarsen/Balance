@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  export type ExternalDrop = {
+    selector: string
+    onDraggingChange: (dragging: boolean) => void
+    onDrop: (containerId: Id, itemId: Id) => void
+  }
+</script>
+
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import { dragAutoScroll } from './dragAutoScroll'
@@ -25,13 +33,16 @@
   // any of those children are still in view.
   export let stickyParent = false
   export let moveItem: (containerId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) => void
+  export let externalDrop: ExternalDrop | undefined = undefined
   export let onSelectionPointerDown: (itemId: Id, event: PointerEvent) => void = () => {}
   export let onSelectionPointerMove: (event: PointerEvent) => void = () => {}
   export let onSelectionPointerEnter: (itemId: Id) => void = () => {}
   export let onWholeRowSelectionToggle: (itemId: Id) => void = () => {}
   export let onRowClick: (event: MouseEvent) => void = () => {}
 
-  type DropTarget = { element: HTMLElement; containerId: Id; targetId: Id; placement: MovePlacement }
+  type RowDropTarget = { element: HTMLElement; containerId: Id; targetId: Id; placement: MovePlacement }
+  type DropTarget = RowDropTarget | { element: HTMLElement; placement: 'external' }
+  const dropMarkerClasses = ['drop-before', 'drop-inside', 'drop-after', 'drop-external']
 
   let dragSelection: TreeEditorSelection | null = null
   let shellElement: HTMLDivElement
@@ -57,6 +68,7 @@
   let dragging = false
   let dragPointerId: number | null = null
   let activeDropTarget: DropTarget | null = null
+  let activeExternalDrop: ExternalDrop | undefined
   let dragPointer: { x: number; y: number } | null = null
   const autoScroller = dragAutoScroll(() => {
     if (dragging && dragPointer) updateDropTarget(dragPointer.x, dragPointer.y)
@@ -89,6 +101,11 @@
     const hovered = document.elementFromPoint(clientX, clientY)
     if (!(hovered instanceof Element)) return null
 
+    if (activeExternalDrop) {
+      const destination = hovered.closest<HTMLElement>(activeExternalDrop.selector)
+      if (destination) return { element: destination, placement: 'external' }
+    }
+
     const row = hovered.closest<HTMLElement>(rowSelector)
     if (row) {
       const targetId = rowItemId(row)
@@ -109,20 +126,21 @@
   }
 
   function clearDropMarker() {
-    activeDropTarget?.element.classList.remove('drop-before', 'drop-inside', 'drop-after')
+    activeDropTarget?.element.classList.remove(...dropMarkerClasses)
     activeDropTarget = null
   }
 
   function markDropTarget(target: DropTarget) {
     if (activeDropTarget?.element !== target.element) clearDropMarker()
     activeDropTarget = target
-    target.element.classList.remove('drop-before', 'drop-inside', 'drop-after')
+    target.element.classList.remove(...dropMarkerClasses)
     target.element.classList.add(`drop-${target.placement}`)
   }
 
   function startPointerDrag(event: PointerEvent) {
     event.preventDefault()
     event.stopPropagation()
+    if (dragging) return
     dragSelection = captureTreeEditorSelection((event.currentTarget as HTMLElement).closest('.item-shell, .template-item'))
     const focusedElement = document.activeElement
     if ((event.pointerType === 'touch' || usesMobileLayout()) && focusedElement instanceof HTMLElement) {
@@ -135,6 +153,8 @@
     // waiting for the platform's long-press haptic.
     if (event.pointerType === 'touch') vibrateSteps()
     dragging = true
+    activeExternalDrop = externalDrop
+    activeExternalDrop?.onDraggingChange(true)
     dragPointerId = event.pointerId
     dragPointer = { x: event.clientX, y: event.clientY }
     if (usesMobileLayout()) autoScroller.start(event.currentTarget as HTMLElement, event.clientX, event.clientY)
@@ -153,7 +173,7 @@
 
   function updateDropTarget(clientX: number, clientY: number) {
     const target = dropTargetAt(clientX, clientY)
-    if (!target || target.containerId !== containerId) {
+    if (!target || (target.placement !== 'external' && target.containerId !== containerId)) {
       clearDropMarker()
       return
     }
@@ -173,14 +193,20 @@
     if (!dragging || event.pointerId !== dragPointerId) return
     // Re-resolve at the drop point: the pointer may have moved within the last
     // hovered row, which changes before/inside/after.
-    const target = dropTargetAt(event.clientX, event.clientY) ?? activeDropTarget
+    const target = dropTargetAt(event.clientX, event.clientY)
+      ?? (activeDropTarget?.placement === 'external' ? null : activeDropTarget)
+    const destination = activeExternalDrop
     clearDropMarker()
     dragging = false
     removeDragListeners()
     stopAutoScroll()
     const savedSelection = dragSelection
     dragSelection = null
-    if (target && target.containerId === containerId && target.targetId !== itemId) {
+    if (target?.placement === 'external' && destination) {
+      destination.onDrop(containerId, itemId)
+      return
+    }
+    if (target && target.placement !== 'external' && target.containerId === containerId && target.targetId !== itemId) {
       moveItem(containerId, itemId, target.targetId, target.placement)
     }
     void restoreDragSelection(savedSelection)
@@ -199,6 +225,8 @@
 
   function removeDragListeners() {
     dragPointerId = null
+    activeExternalDrop?.onDraggingChange(false)
+    activeExternalDrop = undefined
     window.removeEventListener('pointermove', continuePointerDrag)
     window.removeEventListener('pointerup', endPointerDrag)
     window.removeEventListener('pointercancel', cancelPointerDrag)
