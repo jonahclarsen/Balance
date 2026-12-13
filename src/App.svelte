@@ -155,6 +155,7 @@
   import { openClickedLink, openRenderedLinkFromShortcut } from './lib/externalLinks'
   import { ignoreOpeningPress } from './lib/openingPressGuard'
   import { setNativeWindowButtonsHidden, watchFullscreen } from './lib/nativeWindow'
+  import { updateCheckDue } from './lib/updateCheckSchedule'
   import {
     DEFAULT_COMPLETION_CELEBRATION_ID,
     getCompletionCelebration,
@@ -273,7 +274,6 @@
   }
 
   const DISMISSED_UPDATE_VERSION_KEY = 'balance:dismissedUpdateVersion'
-  const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000
   const DATABASE_LOADING_MESSAGE_INTERVAL_MS = 10_000
   const WORD_CAP_UNLOCK_MS = 10_000
   const APP_DEFAULT_ZOOM = 1.1
@@ -538,6 +538,8 @@ return rows`
   let updateInstallState: 'idle' | 'downloading' | 'installing' = 'idle'
   let updateChecksReady = false
   let lastUpdateCheckAt = 0
+  let lastUpdateAttemptAt = 0
+  let updateCheckInFlight = false
   let updateInstallError = ''
   // Settings' manual check: 'current' once GitHub has no newer release.
   let updateCheckState: 'idle' | 'checking' | 'current' | 'error' = 'idle'
@@ -2615,19 +2617,30 @@ return rows`
     }
   })
 
-  // Android keeps the app alive in the background for days, so checking only at
-  // launch can miss a release for a long time. Re-check whenever the app is
-  // used again, at most every UPDATE_CHECK_INTERVAL_MS.
+  // Re-check whenever the app is used again, not only at launch; see
+  // updateCheckSchedule.ts for when a check is due.
   function checkForUpdate() {
-    if (!updateChecksReady || Date.now() - lastUpdateCheckAt < UPDATE_CHECK_INTERVAL_MS) return
-    lastUpdateCheckAt = Date.now()
+    if (!updateChecksReady) return
+    const now = Date.now()
+    if (!updateCheckDue({
+      now,
+      visible: document.visibilityState === 'visible',
+      inFlight: updateCheckInFlight,
+      lastSuccessAt: lastUpdateCheckAt,
+      lastAttemptAt: lastUpdateAttemptAt,
+    })) return
+    lastUpdateAttemptAt = now
+    updateCheckInFlight = true
     void invoke<AvailableUpdate | null>('check_for_update').then((update) => {
+      lastUpdateCheckAt = Date.now()
       latestUpdate = update
       if (update && localStorage.getItem(DISMISSED_UPDATE_VERSION_KEY) !== update.version) {
         availableUpdate = update
       }
     }).catch((error) => {
       console.error('Failed to check GitHub Releases', error)
+    }).finally(() => {
+      updateCheckInFlight = false
     })
   }
 
