@@ -6,6 +6,7 @@
   import AlarmClockIcon from './AlarmClockIcon.svelte'
   import OverlayModal from './OverlayModal.svelte'
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
+  import { setTodayTaskCollapsed, todayCollapsedPlanItemIds } from './store'
   import { openExternalURL } from './externalLinks'
   import { defaultPlanItemTimeRange, formatMinutes, hasActiveTimeRange, isURL, itemLinkFromAnchor, linkifyItemText, MAX_TIMELINE_MINUTES, renderItemDisplayHTML, type ItemLink, type ItemTextSegment, type ItemTimeWarning } from './planner'
   import { revealCaret, scrollMovedItemsIntoView } from './itemScroll'
@@ -104,19 +105,25 @@
   $: timeWarning = timeWarnings.get(item.id)
 
   $: hasChildren = item.children.length > 0
-  $: childrenCollapsed = collapsible && hasChildren && $collapsedPlanItemIds.has(item.id)
+  $: collapseIds = planDate ? $todayCollapsedPlanItemIds : $collapsedPlanItemIds
+  $: setCollapsed = planDate ? setTodayTaskCollapsed : setPlanItemCollapsed
+  $: childrenCollapsed = collapsible && hasChildren && collapseIds.has(item.id)
   // A task that newly lands under a collapsed parent (indent, split, paste,
   // drop inside) must stay visible so it can take focus, so reveal them.
-  let knownChildIds: Set<Id> | null = null
-  $: {
-    const childIds = new Set(item.children.map((child) => child.id))
-    if (childrenCollapsed && knownChildIds && [...childIds].some((id) => !knownChildIds?.has(id))) {
-      setPlanItemCollapsed(item.id, false)
-      // The store change does not rerun the declaration above within this
-      // update, so reveal the children now.
-      childrenCollapsed = false
+  let knownChildren: PlanItem[] | undefined
+  let knownHistoryRevision = historyRevision
+  $: if (collapsible) {
+    // Backend refreshes can deliver a child and its parent's collapse together.
+    const localEdit = !planDate || knownHistoryRevision === historyRevision
+    if (childrenCollapsed && knownChildren && knownChildren !== item.children && localEdit) {
+      const childIds = new Set(knownChildren.map(child => child.id))
+      if (item.children.some(child => !childIds.has(child.id))) {
+        setCollapsed(item.id, false)
+        childrenCollapsed = false
+      }
     }
-    knownChildIds = childIds
+    knownChildren = item.children
+    knownHistoryRevision = historyRevision
   }
 
   function countDescendants(items: PlanItem[]): number {
@@ -941,7 +948,7 @@
         title={childrenToggleLabel}
         aria-label={childrenToggleLabel}
         aria-expanded={!childrenCollapsed}
-        on:click|stopPropagation={() => setPlanItemCollapsed(item.id, !childrenCollapsed)}
+        on:click|stopPropagation={() => setCollapsed(item.id, !childrenCollapsed)}
       >
         <svg class="children-toggle-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
           <path d="m4 7 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" />

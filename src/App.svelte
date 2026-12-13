@@ -109,6 +109,8 @@
     recoverDatabaseWithKey,
     rotateDatabaseRecoveryKey,
     runDatabaseMaintenanceIfNeeded,
+    setTodayTaskCollapsed,
+    todayCollapsedPlanItemIds,
   } from './lib/store'
   import type { DatabaseHistoryEntry, DatabaseInspection, DatabaseMaintenanceStatus, DatabaseOperationEntry, MetadataEntry, RecoveryEntry, RecoveryKeyStatus } from './lib/store'
   import type { ArchivedListTemplateItem, ColorSchemePreference, DailyPlan, DailyTemplate, DeviceAppearancePreferences, Id, IdeaGroupKind, ListInstance, ListTemplate, ListTemplateItem, Metric, MetricEntry, MetricQuestion, MoveDirection, MovePlacement, Note, NoteViewState, PlanItem, TemplateItem, TemplateQuizAnswers, VoiceClip } from './lib/types'
@@ -1179,25 +1181,26 @@ return rows`
       itemCaretsByContext[`plan:${activePlan.id}`] ||
       currentWorkspaceScrollTop() !== 0
     ) return
-    await revealNextTaskInPlan(activePlan)
+    await revealNextTaskInPlan(activePlan, false)
   }
 
   // The next task is the first unchecked one, descending into its first
   // unchecked subtask for as long as there is one.
-  async function revealNextTaskInPlan(plan: DailyPlan) {
+  async function revealNextTaskInPlan(plan: DailyPlan, expand = true) {
     const next = findNextTask(plan.items)
     if (!next) return
-    for (const ancestor of next.ancestors) setPlanItemCollapsed(ancestor.id, false)
+    if (expand) plannerStore.setTodayTaskCollapses(next.ancestors.map(ancestor => [ancestor.id, false]))
+    const item = expand ? next.item : next.ancestors.find(ancestor => $todayCollapsedPlanItemIds.has(ancestor.id)) ?? next.item
     clearItemSelection()
     await tick()
     const row = workspaceEl?.querySelector<HTMLElement>(
-      `[data-plan-item-id="${CSS.escape(next.item.id)}"][data-item-container-id="${CSS.escape(plan.id)}"]`,
+      `[data-plan-item-id="${CSS.escape(item.id)}"][data-item-container-id="${CSS.escape(plan.id)}"]`,
     )
     if (!row) return
     row.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
     keepBelowPinnedParents(row)
     // Focusing a task in the phone layout would raise the keyboard, so only scroll there.
-    if (!phoneLayout) await focusTaskById(plan.id, next.item.id)
+    if (!phoneLayout) await focusTaskById(plan.id, item.id)
   }
 
   function openMobileDrawerView(nextView: View) {
@@ -1750,11 +1753,11 @@ return rows`
     navigationMessageTimer = setTimeout(() => navigationMessage = '', 4000)
   }
 
-  function revealTaskParents(items: PlanItem[], id: string): boolean {
+  function revealTaskParents(items: PlanItem[], id: string, expand = setPlanItemCollapsed): boolean {
     for (const item of items) {
       if (item.id === id) return true
-      if (revealTaskParents(item.children, id)) {
-        setPlanItemCollapsed(item.id, false)
+      if (revealTaskParents(item.children, id, expand)) {
+        expand(item.id, false)
         return true
       }
     }
@@ -1794,7 +1797,7 @@ return rows`
       const list = !plan && $plannerStore.lists.find(list => findPlanItem(list.items, target.id))
       const idea = !plan && !list && $plannerStore.ideaBuckets.find(group => findPlanItem(group.items, target.id))
       const project = !plan && !list && !idea && $plannerStore.projects.find(project => findPlanItem(projectTasks(project), target.id))
-      if (plan) { revealTaskParents(plan.items, target.id); openDateInToday(plan.date) }
+      if (plan) { revealTaskParents(plan.items, target.id, setTodayTaskCollapsed); openDateInToday(plan.date) }
       else if (list) {
         revealTaskParents(list.items, target.id)
         plannerStore.setActivePlanDate(list.date)
@@ -4765,7 +4768,7 @@ return rows`
     if (!visit(plan.items)) return
 
     if (selectedItemIds.length > 1) selectSingleItem(itemId)
-    setPlanItemsCollapsed(collapsed)
+    plannerStore.setTodayTaskCollapses(collapsed)
     await tick()
     if (view !== 'today' || activePlan?.id !== plan.id) return
     const row = workspaceEl?.querySelector<HTMLElement>(
@@ -4792,12 +4795,14 @@ return rows`
   // selected it acts on each selected task that has subtasks, hiding them all
   // unless every one is already hidden.
   async function togglePlanItemChildrenFromKeyboard(items: PlanItem[]) {
+    const collapsedIds = openProject ? $collapsedPlanItemIds : $todayCollapsedPlanItemIds
+    const setCollapsed = openProject ? setPlanItemsCollapsed : plannerStore.setTodayTaskCollapses
     if (selectedItemIds.length > 1) {
       const parents = selectedItemIds
         .map((id) => findPlanItem(items, id))
         .filter((item): item is PlanItem => Boolean(item?.children.length))
-      const collapse = parents.some((parent) => !$collapsedPlanItemIds.has(parent.id))
-      for (const parent of parents) setPlanItemCollapsed(parent.id, collapse)
+      const collapse = parents.some((parent) => !collapsedIds.has(parent.id))
+      setCollapsed(parents.map(parent => [parent.id, collapse]))
       return
     }
 
@@ -4811,8 +4816,8 @@ return rows`
     const target = item?.children.length ? item : findPlanItemParent(items, itemId)
     if (!target) return
 
-    const collapse = !$collapsedPlanItemIds.has(target.id)
-    setPlanItemCollapsed(target.id, collapse)
+    const collapse = !collapsedIds.has(target.id)
+    setCollapsed([[target.id, collapse]])
     if (collapse && target.id !== itemId) {
       if (selectedItemIds.length > 0) selectedItemIds = []
       await tick()

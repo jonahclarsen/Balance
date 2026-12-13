@@ -180,9 +180,10 @@ const DAY_THEME_PREFERENCE_PREFIX: &str = "dayTheme/";
 // `goals` and `goalCompletions` belong to the retired Goals feature. The app no
 // longer reads or writes them, but their rows stay stored and synced so the
 // feature can be restored from an older commit without data loss.
-const ENTITY_COLLECTIONS: [&str; 25] = [
+const ENTITY_COLLECTIONS: [&str; 26] = [
     "images",
     "uneditedPlanItems",
+    "todayTaskCollapses",
     "templateQuestions",
     "templateItemConditions",
     "templateListExpansions",
@@ -3278,6 +3279,7 @@ fn read_app_state_from_database_with_progress(
         "notes": lists_metrics_data["notes"].clone(),
         "images": read_entity_collection(connection, "images")?,
         "uneditedPlanItems": read_entity_collection(connection, "uneditedPlanItems")?,
+        "todayTaskCollapses": read_entity_collection(connection, "todayTaskCollapses")?,
         "templateQuestions": read_entity_collection(connection, "templateQuestions")?,
         "templateItemConditions": read_entity_collection(connection, "templateItemConditions")?,
         "noteResurfacing": read_entity_collection(connection, "noteResurfacing")?,

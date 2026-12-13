@@ -1,15 +1,14 @@
 import { writable } from 'svelte/store'
 import type { Id } from './types'
 
-// Which Today tasks have their subtasks hidden. This is a per-device view
-// preference, like scroll speed, so it lives in localStorage rather than in the
-// synced planner state.
+// Ideas and Projects still use device-local collapse state. The original key
+// also supplies the one-time import of Today collapse state.
 const STORAGE_KEY = 'balance.collapsedPlanItems'
 // Ids of tasks deleted while collapsed are never cleared individually; keeping
 // only the most recent ones stops them from accumulating forever.
 const MAX_STORED_IDS = 500
 
-function loadCollapsedIds(): Set<Id> {
+export function loadCollapsedIds(): Set<Id> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
     return new Set(Array.isArray(parsed) ? parsed.filter((id): id is Id => typeof id === 'string') : [])

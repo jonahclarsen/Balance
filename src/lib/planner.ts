@@ -163,6 +163,7 @@ export function createInitialState(): AppState {
     templates: [template],
     plans: [],
     uneditedPlanItems: [],
+    todayTaskCollapses: [],
     templateQuestions: [],
     templateItemConditions: [],
     noteResurfacing: [],

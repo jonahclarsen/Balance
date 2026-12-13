@@ -399,6 +399,12 @@ export type DayGeneration = {
   calendarAnswer?: boolean
 }
 
+export type TodayTaskCollapse = {
+  id: Id
+  // A record imported from local storage is collapsed unless explicitly expanded.
+  collapsed?: boolean
+}
+
 export type AppState = {
   images: ImageAsset[]
   schemaVersion: 1
@@ -417,6 +423,7 @@ export type AppState = {
   situateRules: { id: string }[]
   plans: DailyPlan[]
   uneditedPlanItems: UneditedPlanItem[]
+  todayTaskCollapses: TodayTaskCollapse[]
   listTemplates: ListTemplate[]
   lists: ListInstance[]
   metrics: Metric[]

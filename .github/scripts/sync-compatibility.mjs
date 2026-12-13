@@ -127,6 +127,7 @@ let future = run(futureBinary, 'future', 'write', { operation: generic('future-d
   record('ideaBuckets', 'bucket_proposition', { id: 'bucket_proposition', kind: 'proposition',
     items: [{ ...splitItem('reserved-idea', 'Synthetic reserved idea'), dayAssignmentDate: '2026-09-08' }] }),
   record('taskNotifications', 'synthetic-sunset', { id: 'synthetic-sunset', sourceKind: 'plan', sourceId: 'synthetic-day', itemId: 'synthetic-task', at: 2000000000000, text: 'Synthetic walk 6:51 PM', futureDelivery: { enabled: true } }),
+  record('todayTaskCollapses', 'synthetic-collapsed-task', { id: 'synthetic-collapsed-task', collapsed: true, futureView: 'compact' }),
   record('planDateAliases', 'future-day-alias', { id: 'future-day-alias', date: '2026-09-08', futureRouting: { enabled: true } }),
   record('regeneratedPlanItems', 'future-retired-item', { id: 'future-retired-item', date: '2026-09-08', parentId: null,
     item: { ...splitItem('future-retired-item', 'Synthetic archived item'), futureTaskField: 9 }, futureRetention: { enabled: true } }),
@@ -134,6 +135,33 @@ let future = run(futureBinary, 'future', 'write', { operation: generic('future-d
   record('notes', 'n', { id: 'n', title: 'Before', futureColor: 'blue', items: [{ id: 'task', kind: 'quote', text: 'Synthetic quote', done: false, futureLink: 'f' }] }),
 ]) })
 assert.deepEqual(future.state.futureHabitCheckIns, [{ id: 'f', amount: 7 }])
+// Different devices can edit different parents. A device that upgrades late
+// can still import its old fold without hiding a parent another device opened.
+const collapseId = 'synthetic-collapsed-task'
+const collapseRecord = (id, value, fields) => record('todayTaskCollapses', id, { id, ...value }, [
+  { kind: 'object', fields, remove: [] },
+])
+run(currentBinary, 'collapse-peer', 'init', { state: state('collapse-peer') })
+run(currentBinary, 'collapse-peer', 'merge', { operations: future.operations })
+const expanded = run(currentBinary, 'collapse-peer', 'write', {
+  operation: { ...generic('collapse-peer', 1, [
+    collapseRecord(collapseId, { collapsed: false }, { collapsed: { kind: 'replace', value: false } }),
+    collapseRecord('other-task', { collapsed: true }, { collapsed: { kind: 'replace', value: true } }),
+  ]), timestamp: '2026-09-08T12:01:00.000Z' },
+})
+run(currentBinary, 'late-import', 'init', { state: state('late-import') })
+const mergedCollapses = run(currentBinary, 'late-import', 'merge', { operations: expanded.operations })
+const lateImport = run(currentBinary, 'late-import', 'write', {
+  operation: { ...generic('late-import', 1, [collapseRecord(collapseId, {}, { id: { kind: 'replace', value: collapseId } })]),
+    timestamp: '2026-09-08T12:02:00.000Z' },
+})
+assert.deepEqual(lateImport.state.todayTaskCollapses, mergedCollapses.state.todayTaskCollapses)
+assert.deepEqual(lateImport.state.todayTaskCollapses, [
+  { id: 'other-task', collapsed: true },
+  { id: collapseId, collapsed: false, futureView: 'compact' },
+])
+assert.deepEqual(run(currentBinary, 'collapse-peer', 'merge', { operations: lateImport.operations }).state.todayTaskCollapses, lateImport.state.todayTaskCollapses)
+
 run(blindBinary, 'blind', 'init', { state: state('blind-device') })
 const blindView = run(blindBinary, 'blind', 'merge', { operations: future.operations })
 assert(future.compressedLists > 0)
@@ -161,6 +189,7 @@ blind = run(blindBinary, 'blind', 'checkpoint')
 assert.deepEqual(blind.entities, beforeCompact)
 future = run(futureBinary, 'future', 'merge', { operations: blind.operations })
 assert.deepEqual(future.entities, blind.entities)
+assert.deepEqual(future.state.todayTaskCollapses, [{ id: 'synthetic-collapsed-task', collapsed: true, futureView: 'compact' }])
 const reservedIdea = future.entities.find((row) => row.collection === 'ideaBuckets').value.items[0]
 assert.equal(reservedIdea.dayAssignmentDate, '2026-09-08')
 assert.equal(reservedIdea.text, 'Synthetic edited idea')

@@ -41,8 +41,10 @@ async function seed(page: Page) {
   const state = fixture()
   await page.clock.setFixedTime(new Date(`${date}T17:00:00Z`))
   await page.addInitScript(state => {
-    localStorage.setItem('balance.appState.v1', JSON.stringify(state))
-    localStorage.setItem('balance.collapsedPlanItems', JSON.stringify(['collapsed_parent']))
+    if (!localStorage.getItem('balance.appState.v1')) {
+      localStorage.setItem('balance.appState.v1', JSON.stringify(state))
+      localStorage.setItem('balance.collapsedPlanItems', JSON.stringify(['collapsed_parent', 'other_surface']))
+    }
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
       writeText: async (text: string) => { (window as any).__copiedLink = text },
     } })
@@ -65,14 +67,90 @@ async function index(page: Page) {
   await closeNoteList(page)
 }
 
+test('Today imports existing folds and persists expansion through reload and undo', async ({ page }) => {
+  await seed(page)
+  const parent = page.locator('[data-plan-item-id="collapsed_parent"]')
+  const toggle = parent.locator('.children-toggle').first()
+  const child = page.locator('[data-plan-item-id="linked_child"]')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(child).toHaveCount(0)
+  await toggle.click()
+  await expect(child).toBeVisible()
+  await page.evaluate(async () => {
+    const path = '/src/lib/store.ts'
+    const { plannerStore } = await import(/* @vite-ignore */ path)
+    plannerStore.patchPlanItem('synthetic_plan', 'linked_child', { done: true })
+    plannerStore.setTodayTaskCollapses([['collapsed_parent', true]])
+    await plannerStore.undo()
+  })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(child).toBeVisible()
+  const collapses = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('balance.appState.v1')!).todayTaskCollapses)
+  expect(collapses).toEqual([{ id: 'collapsed_parent', collapsed: false }])
+  await page.reload()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(child).toBeVisible()
+})
+
+test('a peer collapse applies when the same refresh delivers another child', async ({ page }) => {
+  const initial = fixture()
+  const incoming = structuredClone(initial)
+  incoming.plans[0].items[0].children.push(createPlanItem('Child added by peer'))
+  incoming.todayTaskCollapses = [{ id: 'collapsed_parent', collapsed: true }]
+  await page.clock.setFixedTime(new Date(`${date}T17:00:00Z`))
+  await page.addInitScript(initial => {
+    const runtime = window as unknown as {
+      isTauri: boolean
+      todaySyncSnapshot: typeof initial
+      persistedTodayActions: string[]
+      __TAURI_INTERNALS__: unknown
+    }
+    runtime.isTauri = true
+    runtime.todaySyncSnapshot = initial
+    runtime.persistedTodayActions = []
+    runtime.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: () => 1,
+      invoke: async (command: string, args?: { operationJson: string }) => {
+        if (command === 'read_app_state_changes') return { state: runtime.todaySyncSnapshot }
+        if (command === 'pending_deep_links') return []
+        if (command === 'get_sync_settings') return { enabled: false }
+        if (command === 'get_recovery_key_status') return { confirmed: true }
+        if (command === 'persist_operation' && args) {
+          runtime.persistedTodayActions.push(JSON.parse(args.operationJson).payload?.action)
+        }
+        return null
+      },
+    }
+  }, initial)
+  await page.goto('/')
+  const child = page.locator('[data-plan-item-id="linked_child"]')
+  await expect(child).toBeVisible()
+  const update = async (snapshot: typeof incoming) => {
+    return page.evaluate(async snapshot => {
+      const runtime = window as unknown as { todaySyncSnapshot: typeof snapshot; persistedTodayActions: string[] }
+      runtime.todaySyncSnapshot = snapshot
+      const path = '/src/lib/store.ts'
+      const { plannerStore } = await import(/* @vite-ignore */ path)
+      await plannerStore.ready
+      await plannerStore.reloadFromBackend()
+      await plannerStore.flushPendingOperations()
+      return runtime.persistedTodayActions
+    }, snapshot)
+  }
+  expect(await update(incoming)).not.toContain('set_today_task_collapses')
+  await expect(child).toHaveCount(0)
+  expect(await update({ ...incoming, todayTaskCollapses: [{ id: 'collapsed_parent', collapsed: false }] }))
+    .not.toContain('set_today_task_collapses')
+  await expect(child).toBeVisible()
+  await expect(page.getByText('Child added by peer', { exact: true })).toBeVisible()
+})
+
 test('context links choose the nearest object and return to tasks and note paragraphs', async ({ page }) => {
   const state = await seed(page)
   await expect(page.locator('.day-pane h2')).toContainText('Synthetic day')
-  await page.evaluate(async () => {
-    const path = '/src/lib/collapsedPlanItems.ts'
-    const { setPlanItemCollapsed } = await import(/* @vite-ignore */ path)
-    setPlanItemCollapsed('collapsed_parent', true)
-  })
   await expect(page.locator('[data-plan-item-id="linked_child"]')).toHaveCount(0)
   expect(await copyLink(page, page.locator('.day-pane h2'))).toBe(`balance://day/${date}`)
   expect(await copyLink(page, page.locator('[data-plan-item-id="collapsed_parent"] .plan-item-main'))).toBe('balance://task/collapsed_parent')
@@ -178,6 +256,7 @@ test('native launch queue routes navigation after loading the workspace', async 
         if (command === 'read_app_state_changes') return { state: structuredClone(state) }
         if (command === 'pending_deep_links') return ['balance://note/destination?item=paragraph']
         if (command === 'acknowledge_deep_link') { runtime.__acknowledged.push(args.url); return }
+        if (command === 'pending_deep_links') return []
         if (command === 'get_sync_settings') return { enabled: false, pairingCode: null, relayUrl: '' }
         if (command === 'get_database_maintenance_status') return { due: false }
         if (command === 'get_export_settings') return { exportDirectory: '/tmp', defaultExportDirectory: '/tmp', usesDefaultExportDirectory: true }

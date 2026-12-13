@@ -10,7 +10,8 @@ import { noteItemsEqual } from './noteEditor/noteItems'
 import { pickerColorToHex } from './colors'
 import { projectRootTask, projectTasks, withProjectTasks } from './projectTasks'
 import { isProjectActive, projectActiveUntil, projectActiveUntilOn, projectStartOn, templateForGeneration, withActiveUntil } from './projects'
-import { get, writable, type Writable } from 'svelte/store'
+import { derived, get, writable, type Writable } from 'svelte/store'
+import { loadCollapsedIds } from './collapsedPlanItems'
 import {
   hasNoRecordChanges,
   mergeNativeChanges,
@@ -221,6 +222,7 @@ const ENTITY_COLLECTIONS = [
   'voiceClips',
   'audio',
   'uneditedPlanItems',
+  'todayTaskCollapses',
   'templateQuestions',
   'templateItemConditions',
   'templateListExpansions',
@@ -649,16 +651,19 @@ function entityChangesBetween(before: AppState, after: AppState): EntityChanges 
     afterValues.forEach((value, position) => {
       const key = afterKeys[position]
       const previous = beforeByKey.get(key)
-      // Markers are a set: deleting one must not rewrite the positions of all
-      // remaining records (and inflate the operation log).
-      const moved = collection !== 'uneditedPlanItems' && previous?.position !== position
+      // These records have no user-visible order.
+      const unordered = collection === 'uneditedPlanItems' || collection === 'todayTaskCollapses'
+      const moved = !unordered && previous?.position !== position
       if (
         !previous ||
         moved ||
         (previous.value !== value && !jsonEqual(previous.value, value))
       ) {
-        const storedPosition = collection === 'uneditedPlanItems' ? (previous ? null : 0) : (!previous || moved ? position : null)
-        upserts.push({ collection, key, position: storedPosition, value, patches: [entityPatch(previous?.value, value)] })
+        const storedPosition = unordered ? (previous ? null : 0) : (!previous || moved ? position : null)
+        // Merge the fields of a first-seen collapse record, too. A legacy import
+        // only adds the ID, so it cannot override an explicit edit on a peer.
+        const beforeValue = previous?.value ?? (collection === 'todayTaskCollapses' ? {} : undefined)
+        upserts.push({ collection, key, position: storedPosition, value, patches: [entityPatch(beforeValue, value)] })
       }
     })
     beforeKeys.forEach((key) => {
@@ -833,7 +838,37 @@ function createPlannerStore() {
     localStorage.setItem(ACTIVE_PLAN_DATE_KEY, state.activePlanDate)
     if (persistenceReady && persistenceTarget === 'localStorage') persistLocalState(state)
   })
-  const ready = hydratePersistence(store)
+  const ready = hydratePersistence(store).then(importLocalTodayCollapses)
+
+  async function importLocalTodayCollapses() {
+    const migrationKey = 'balance.todayTaskCollapsesImported'
+    if (!persistenceReady || localStorage.getItem(migrationKey)) return
+    const legacyIds = loadCollapsedIds()
+    if (!legacyIds.size) return
+
+    commitEntities('import_today_task_collapses', {}, (state) => {
+      const known = new Set(state.todayTaskCollapses.map(({ id }) => id))
+      const imported: AppState['todayTaskCollapses'] = []
+      function visit(items: PlanItem[]) {
+        for (const { id, children } of items) {
+          if (legacyIds.has(id) && !known.has(id)) {
+            known.add(id)
+            imported.push({ id })
+          }
+          visit(children)
+        }
+      }
+      for (const plan of state.plans) visit(plan.items)
+      return imported.length ? { ...state, todayTaskCollapses: [...state.todayTaskCollapses, ...imported] } : state
+    }, { undoable: false })
+
+    try {
+      await flushOperations()
+      localStorage.setItem(migrationKey, '1')
+    } catch (error) {
+      console.error('Could not finish importing Today task collapse state', error)
+    }
+  }
 
   async function waitForLocalMutationQuietPeriod(): Promise<void> {
     let observedRevision = localMutationRevision
@@ -1220,6 +1255,22 @@ function createPlannerStore() {
     setActivePlanDate(date: string) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
       store.update((state) => state.activePlanDate === date ? state : { ...state, activePlanDate: date })
+    },
+
+    setTodayTaskCollapses(changes: Iterable<readonly [Id, boolean]>) {
+      const requested = new Map(changes)
+      commitEntities('set_today_task_collapses', {}, (state) => {
+        const records = new Map(state.todayTaskCollapses.map(record => [record.id, record]))
+        let changed = false
+        for (const [id, collapsed] of requested) {
+          const record = records.get(id)
+          const wasCollapsed = record !== undefined && record.collapsed !== false
+          if (collapsed === wasCollapsed) continue
+          records.set(id, { ...record, id, collapsed })
+          changed = true
+        }
+        return changed ? { ...state, todayTaskCollapses: [...records.values()] } : state
+      }, { undoable: false })
     },
 
     patchPreferences(patch: Partial<ReplicatedPreferences>) {
@@ -3907,12 +3958,13 @@ function stateFromNativeHistoryEntry(current: AppState, snapshot: AppState, loca
     images: current.images,
     deviceId: current.deviceId,
     localSequence,
-    // Preferences, day generation progress and Situate are intentionally not
-    // undoable and may have changed after this history entry was recorded.
+    // Preferences, day generation progress, task collapse and Situate may
+    // have changed after this history entry was recorded.
     // Native undo never rewinds them.
     preferences: current.preferences,
     dayGenerations: current.dayGenerations,
     situateRules: current.situateRules,
+    todayTaskCollapses: current.todayTaskCollapses,
     activePlanDate: current.activePlanDate,
     operations: [],
     historyRevision: current.historyRevision + 1,
@@ -3921,7 +3973,7 @@ function stateFromNativeHistoryEntry(current: AppState, snapshot: AppState, loca
 
 // Fields a native history snapshot restores; stateFromNativeHistoryEntry
 // keeps the rest current.
-const NATIVE_HISTORY_KEPT_FIELDS = new Set<string>(['images', 'deviceId', 'localSequence', 'preferences', 'dayGenerations', 'situateRules', 'activePlanDate', 'operations', 'historyRevision'])
+const NATIVE_HISTORY_KEPT_FIELDS = new Set<string>(['images', 'deviceId', 'localSequence', 'preferences', 'dayGenerations', 'situateRules', 'todayTaskCollapses', 'activePlanDate', 'operations', 'historyRevision'])
 
 function changesNativeHistoryContent(before: AppState, after: AppState): boolean {
   return (Object.keys(after) as (keyof AppState)[]).some((key) => !NATIVE_HISTORY_KEPT_FIELDS.has(key) && before[key] !== after[key])
@@ -3934,9 +3986,12 @@ function applyPatch<T extends object>(target: T, patch: Partial<Record<keyof T, 
 
 function applyHistorySnapshot(current: AppState, entryState: AppState, type: string, entry: HistoryEntry): AppState {
   const sequence = current.localSequence + 1
-  // Day generation progress is not undoable; a closed sorter stays closed.
-  // Undo must not hand back a Situate pass or a rule.
-  const snapshot = { ...entryState, dayGenerations: current.dayGenerations, situateRules: current.situateRules }
+  const snapshot = {
+    ...entryState,
+    dayGenerations: current.dayGenerations,
+    situateRules: current.situateRules,
+    todayTaskCollapses: current.todayTaskCollapses,
+  }
 
   return {
     ...snapshot,
@@ -4394,6 +4449,17 @@ function renderItems(items: PlanItem[]): string {
 
 export const plannerStore = createPlannerStore()
 
+let lastTodayTaskCollapses: AppState['todayTaskCollapses'] | undefined
+export const todayCollapsedPlanItemIds = derived(plannerStore, (state, set: (ids: ReadonlySet<Id>) => void) => {
+  if (lastTodayTaskCollapses === state.todayTaskCollapses) return
+  lastTodayTaskCollapses = state.todayTaskCollapses
+  set(new Set(state.todayTaskCollapses.filter(record => record.collapsed !== false).map(record => record.id)))
+}, new Set<Id>())
+
+export function setTodayTaskCollapsed(id: Id, collapsed: boolean) {
+  plannerStore.setTodayTaskCollapses([[id, collapsed]])
+}
+
 // Balance runs day to day from the dev server. A hot update would start a
 // second store beside this one, and both would allocate operation IDs from
 // their own sequence, colliding in the database. Save what this one still
@@ -4586,6 +4652,7 @@ export async function inspectDatabase(): Promise<DatabaseInspection | null> {
       templates: [],
       plans: parsed.plans ?? [],
       uneditedPlanItems: [],
+      todayTaskCollapses: [],
       templateQuestions: [],
       templateItemConditions: [],
       noteResurfacing: [],
@@ -4729,6 +4796,7 @@ function* normalizeStateSteps(state: AppState): Generator<void, AppState, void> 
     ...state,
     images: state.images ?? [],
     uneditedPlanItems: state.uneditedPlanItems ?? [],
+    todayTaskCollapses: state.todayTaskCollapses ?? [],
     templateQuestions: state.templateQuestions ?? [],
     templateItemConditions: state.templateItemConditions ?? [],
     noteResurfacing: state.noteResurfacing ?? [],
