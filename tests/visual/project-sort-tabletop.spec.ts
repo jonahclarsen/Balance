@@ -65,7 +65,8 @@ test('slips arrive cut, drag one at a time, undo and start over restore the tabl
   await expect(startOver).toBeEnabled()
 })
 
-test('IMAX widens the table to the whole window and a slip still drags', async ({ page }) => {
+test('IMAX widens the table to the whole window and a slip still drags', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'The phone layout already uses the full workspace and has no IMAX control')
   await page.goto('/')
   await openView(page, 'Projects')
   await add(page, 'Synthetic studio')

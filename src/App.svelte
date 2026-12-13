@@ -7346,6 +7346,7 @@ return rows`
       data-balance-link={view === 'templates' && selectedTemplate ? navigationURL('day-template', selectedTemplate.id) : view === 'listTemplates' && selectedListTemplate ? navigationURL('list-template', selectedListTemplate.id) : view === 'metrics' && selectedMetric ? navigationURL('quiz', selectedMetric.id) : navigationURL('page', view)}
       class:notes-view-workspace={view === 'notes'}
       class:settings-workspace={view === 'settings'}
+      class:project-sort-workspace={view === 'projectSort'}
       class:list-template-workspace={view === 'templates' || view === 'listTemplates'}
       class:tree-sticky-workspace={view === 'today' || view === 'lists' || view === 'ideas'}
       class:before-current-day-workspace={view === 'today' && displayedPlanDate < currentDay}

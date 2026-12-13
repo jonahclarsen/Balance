@@ -6262,6 +6262,10 @@ textarea.note-title {
     width: min(72vw, 248px);
   }
 
+  .project-sort-workspace {
+    min-height: calc(100dvh - var(--mobile-header-height) - env(safe-area-inset-bottom));
+  }
+
   .mobile-app-header {
     position: sticky;
     z-index: 60;
