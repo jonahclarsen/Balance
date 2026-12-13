@@ -639,6 +639,40 @@ test('a project is one task tree: its tasks check, nest and stay under its name'
   await expect(page.locator('section[aria-labelledby="open-projects-title"] .project-card')).toHaveText(/Synthetic tree/)
 })
 
+test('Option+F follows a web link and Option+G follows a Balance link from project tasks', async ({ page }) => {
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await addProject(page, 'Synthetic links')
+  await page.locator('.project-card', { hasText: 'Synthetic links' }).click()
+  const details = page.getByRole('dialog', { name: 'Synthetic links details' })
+  const webURL = 'https://example.com/project'
+  await addTask(details, 'Project site')
+  const webTask = taskInputs(details).first()
+  await pasteLinkOverText(webTask, webURL, 0, 'Project site'.length)
+  await expect(webTask.getByRole('link')).toHaveAttribute('href', webURL)
+
+  await page.evaluate(() => {
+    const openedURLs: string[] = []
+    Object.assign(window, { openedURLs })
+    window.open = url => {
+      openedURLs.push(String(url))
+      return null
+    }
+  })
+  await webTask.press('Alt+f')
+  await expect.poll(() => page.evaluate(() => (window as Window & { openedURLs?: string[] }).openedURLs))
+    .toEqual([webURL])
+  await expect(details).toBeVisible()
+
+  await addTask(details, 'Open projects')
+  const internalTask = taskInputs(details).last()
+  await pasteLinkOverText(internalTask, 'balance://projects', 0, 'Open projects'.length)
+  await expect(internalTask.getByRole('link')).toHaveAttribute('href', 'balance://projects')
+  await internalTask.press('Alt+g')
+  await expect(details).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
+})
+
 test('an old description opens as tasks, saved as tasks on the first edit', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')

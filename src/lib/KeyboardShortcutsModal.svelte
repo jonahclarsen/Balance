@@ -102,6 +102,7 @@
         { keys: ['mod', 'D'], label: 'Toggle selected checkboxes (in Notes)', alt: ['mod', 'enter'] },
         { keys: ['mod', 'R'], label: 'Hide / show children of the active or selected items (Today, Ideas and Notes)' },
         { keys: ['alt', 'F'], label: 'Focus task on Today (collapse other branches)' },
+        { keys: ['alt', 'F'], label: 'Open the active task’s link in project details' },
         { keys: ['alt', 'G'], label: 'Go to the link at the mouse or cursor, else from the active task or idea (web or any Balance destination; first web URL takes priority)' },
         { keys: ['W / O'], label: 'Select previous list item (overlay and List History)' },
         { keys: ['S / L'], label: 'Select next list item (overlay and List History)' },

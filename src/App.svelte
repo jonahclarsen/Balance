@@ -1876,7 +1876,14 @@ return rows`
     if (!item) return false
     return openRenderedLinkFromShortcut(
       renderItemDisplayHTML(item.html, item.text, linkifyItemText(item.text, listTemplates, metrics, notes)),
-      (link) => openLink(link, { container: 'plan', containerId: activeTasks.id, itemId: item.id }),
+      (link) => {
+        if (openProject) {
+          openProjectId = ''
+          openLink(link, null)
+        } else {
+          openLink(link, { container: 'plan', containerId: activeTasks.id, itemId: item.id })
+        }
+      },
     )
   }
 
@@ -4267,7 +4274,8 @@ return rows`
       event.altKey &&
       !primaryModifier &&
       !event.shiftKey &&
-      event.code === 'KeyG' &&
+      (event.code === 'KeyG' || (event.code === 'KeyF' && openProject && !listOverlayVisible)) &&
+      !event.isComposing &&
       !metricOverlay
     ) {
       const openedLink = listOverlayVisible && overlayListPanel
