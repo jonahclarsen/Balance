@@ -50,6 +50,7 @@
   import { getProjectSortLayouts } from './lib/legacyProjectSort'
   import ProjectSortPage from './lib/ProjectSortPage.svelte'
   import ProjectsPanel from './lib/ProjectsPanel.svelte'
+  import ProjectDetailsModal from './lib/ProjectDetailsModal.svelte'
   import { activeProjects, needsProjectPick, templateForGeneration } from './lib/projects'
   import IdeasPanel from './lib/IdeasPanel.svelte'
   import { finishVoiceRecording, recoverVoiceRecordings, voiceRecording, voiceRecordingError } from './lib/voiceRecorder'
@@ -962,11 +963,10 @@ return rows`
   // Before viewMaximized: returning to a recent IMAX page sets maximizedView.
   $: followViewWithImax(view)
   $: viewMaximized = maximizedView === view
-  // Derived rather than computed on demand so switching surfaces retriggers the guard below.
-  $: if (view !== 'projects' && view !== 'projectHistory') openProjectId = ''
-  $: openProject = view === 'projects' || view === 'projectHistory'
-    ? $plannerStore.projects.find((project) => project.id === openProjectId)
-    : undefined
+  // Project details can open over any page. Close them when navigating away.
+  $: if (view) closeProjectDetails()
+  $: openProject = $plannerStore.projects.find((project) => project.id === openProjectId)
+  $: if (openProjectId && !openProject) closeProjectDetails()
   // The task tree being edited: the open project's, or the displayed day's.
   $: activeTasks = (openProject
     ? { id: openProject.id, date: '', items: [projectRootTask(openProject)] }
@@ -1124,7 +1124,16 @@ return rows`
     finishMobileDrawerGesture()
   }
 
-  async function openActiveProject(projectId: Id) {
+  function closeProjectDetails() {
+    openProjectId = ''
+  }
+
+  function openSidebarProject(projectId: Id) {
+    closeMobileDrawer()
+    openProjectId = projectId
+  }
+
+  async function openProjectOnProjectsPage(projectId: Id) {
     linkedProjectId = ''
     await selectMobileDrawerView('projects')
     await tick()
@@ -1806,7 +1815,7 @@ return rows`
       } else if (idea) { revealTaskParents(idea.items, target.id); showIdeaGroup(idea.kind); view = 'ideas' }
       else if (project) {
         revealTaskParents(projectTasks(project), target.id)
-        await openActiveProject(project.id)
+        await openProjectOnProjectsPage(project.id)
         // The modal opens a moment after its page shows.
         await tick()
         await tick()
@@ -4274,11 +4283,11 @@ return rows`
       event.altKey &&
       !primaryModifier &&
       !event.shiftKey &&
-      (event.code === 'KeyG' || (event.code === 'KeyF' && openProject && !listOverlayVisible)) &&
+      (event.code === 'KeyG' || (event.code === 'KeyF' && openProject)) &&
       !event.isComposing &&
       !metricOverlay
     ) {
-      const openedLink = listOverlayVisible && overlayListPanel
+      const openedLink = !openProject && listOverlayVisible && overlayListPanel
         ? overlayListPanel.openSelectedLink()
         : openLinkedDestinationForActiveTask()
       if (openedLink) {
@@ -4291,7 +4300,7 @@ return rows`
     // While the list overlay toast is open it owns the keyboard: route arrows and
     // Cmd-D to its own selection before any plan-level shortcut can fire (an
     // unscoped ArrowUp would otherwise jump focus to a plan row behind the toast).
-    if (listOverlayVisible && overlayListPanel) {
+    if (!openProject && listOverlayVisible && overlayListPanel) {
       // Leave Escape to OverlayModal so it closes the topmost overlay instead of
       // the plan-level handler below swallowing it to clear a focused row.
       if (event.key === 'Escape') return
@@ -4445,7 +4454,7 @@ return rows`
 
     // Let the task menu consume Escape even when its trigger is focused in a task row.
     if (event.key === 'Escape' && !document.querySelector('.mobile-task-menu') &&
-      (selectedItemIds.length > 0 || (view === 'today' && activeFocusedItemId()))) {
+      (selectedItemIds.length > 0 || (!openProject && view === 'today' && activeFocusedItemId()))) {
       event.preventDefault()
       event.stopPropagation()
       releaseTextEditingFocus()
@@ -6853,7 +6862,7 @@ return rows`
       return
     }
     if (target.kind === 'project') {
-      await openActiveProject(target.projectId)
+      await openProjectOnProjectsPage(target.projectId)
       return
     }
 
@@ -7270,7 +7279,7 @@ return rows`
       {#if sidebarActiveProjects.length}
         <ul class="sidebar-active-projects" aria-label="Active projects">
           {#each sidebarActiveProjects as project (project.id)}
-            <li><button type="button" style:--project-color={project.color} data-balance-link={`balance://projects/${project.id}`} on:click={() => openActiveProject(project.id)}><span class="project-dot" aria-hidden="true"></span><span class="sidebar-active-project-name">{project.name}</span></button></li>
+            <li><button type="button" style:--project-color={project.color} data-balance-link={`balance://projects/${project.id}`} aria-haspopup="dialog" on:click={() => openSidebarProject(project.id)}><span class="project-dot" aria-hidden="true"></span><span class="sidebar-active-project-name">{project.name}</span></button></li>
           {/each}
         </ul>
       {/if}
@@ -8170,27 +8179,7 @@ return rows`
         searchShortcutLabel={isMac ? '⌘F' : 'Ctrl+F'}
         projects={$plannerStore.projects}
         {linkedProjectId}
-        bind:openProjectId
-        selection={{
-          ids: selectedItemIdSet,
-          dragging: selectingItems,
-          onPointerDown: beginItemSelection,
-          onPointerMove: handleSelectionPointerMove,
-          onPointerEnter: extendItemSelection,
-          onMobileStart: startMobileItemSelection,
-          onMobileToggle: toggleMobileItemSelection,
-          onShiftArrow: selectItemWithAdjacent,
-          toggleDone: toggleSelectedPlanItemsDone,
-        }}
-        moveItem={movePlanItemFromDrag}
-        moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
-        onCopyItem={copyPlanItemFromMenu}
-        onPasteItem={pastePlanItemFromMenu}
-        onCutItem={cutPlanItemFromMenu}
-        mobile={phoneLayout}
-        {listTemplates}
-        {metrics}
-        {notes}
+        onOpenProject={(projectId) => openProjectId = projectId}
         now={projectClock}
         showingHistory={view === 'projectHistory'}
         onSort={() => { sortLinkId = ''; view = 'projectSort' }}
@@ -8616,6 +8605,37 @@ return rows`
       {/if}
     {/if}
     </section>
+
+    {#if openProject}
+      {#key openProject.id}
+        <ProjectDetailsModal
+          project={openProject}
+          selection={{
+            ids: selectedItemIdSet,
+            dragging: selectingItems,
+            onPointerDown: beginItemSelection,
+            onPointerMove: handleSelectionPointerMove,
+            onPointerEnter: extendItemSelection,
+            onMobileStart: startMobileItemSelection,
+            onMobileToggle: toggleMobileItemSelection,
+            onShiftArrow: selectItemWithAdjacent,
+            toggleDone: toggleSelectedPlanItemsDone,
+          }}
+          moveItem={movePlanItemFromDrag}
+          moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
+          onCopyItem={copyPlanItemFromMenu}
+          onPasteItem={pastePlanItemFromMenu}
+          onCutItem={cutPlanItemFromMenu}
+          mobile={phoneLayout}
+          {listTemplates}
+          {metrics}
+          {notes}
+          now={projectClock}
+          onClose={closeProjectDetails}
+          onOpenLink={(link) => openLink(link, null)}
+        />
+      {/key}
+    {/if}
 
     {#if listOverlayInstance && listOverlayView && $recentPages.includes(listOverlayView)}
       {#key listOverlay}

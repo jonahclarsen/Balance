@@ -55,19 +55,33 @@ test('active projects last whole days from 7 a.m., lead the list and sidebar, an
   const preview = page.locator('.sidebar-active-projects button')
   await expect(preview).toHaveText('Synthetic second')
 
+  const workspace = page.locator('.workspace')
   await openView(page, 'Today')
   await showPrimaryNavigation(page)
-  await page.locator('.sidebar-active-projects button').click()
-  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
+  await preview.click()
   await expect(details).toBeVisible()
+  await expect(workspace).toHaveAttribute('data-balance-link', 'balance://page/today')
+  const menu = page.getByRole('button', { name: 'Open navigation', exact: true })
+  if (await menu.isVisible()) await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await addTask(details, 'Synthetic project detail')
+  await page.keyboard.press('Escape')
+  await expect(details).toHaveCount(0)
+  await expect(workspace).toHaveAttribute('data-balance-link', 'balance://page/today')
+
+  await openView(page, 'Notes')
+  await showPrimaryNavigation(page)
+  await preview.click()
+  await expect(taskInputs(details)).toHaveText(['Synthetic project detail'])
   await details.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(workspace).toHaveAttribute('data-balance-link', 'balance://page/notes')
 
   // The app clock drops it once 7 a.m. passes.
   await page.clock.fastForward('01:01:00')
   await expect(preview).toHaveCount(0)
+  await openView(page, 'Projects')
   await expect(page.locator('.project-card.active')).toHaveCount(0)
-  // Marking it active was its latest edit, so it still leads Open.
-  await expect(names).toHaveText(['Synthetic second', 'Synthetic first'])
+  // Its task edit keeps it first in Open after it lapses.
+  await expect(names).toHaveText(['Synthetic second:', 'Synthetic first'])
 })
 
 test('completed and archived projects move to dated sections and support undo, restore and deletion', async ({ page }) => {
