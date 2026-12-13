@@ -686,7 +686,8 @@
     .sidebar nav button.active,
     .sidebar .sync-status-dot
   ),
-  :root[data-theme='iridescent'] .macos-titlebar-overlay .plan-row .item-text:focus::after {
+  :root[data-theme='iridescent'] .macos-titlebar-overlay .plan-row .item-text:focus:not(:empty)::before,
+  :root[data-theme='iridescent'] .macos-titlebar-overlay .plan-row .item-text:focus:empty::after {
     will-change: transform;
   }
 }
@@ -759,8 +760,11 @@
   border-color: transparent;
 }
 
+/* Keep the ring before editable text so Blink doesn't lay out a third line
+   after the trailing caret break. Empty editors use ::before for their hint. */
 :root[data-theme='iridescent'] .sidebar nav button.active::after,
-:root[data-theme='iridescent'] .plan-row .item-text:focus::after,
+:root[data-theme='iridescent'] .plan-row .item-text:focus:not(:empty)::before,
+:root[data-theme='iridescent'] .plan-row .item-text:focus:empty::after,
 :root[data-theme='iridescent'] :is(
   .day-template-option:not(.selected),
   .list-panel,

@@ -96,7 +96,7 @@ try {
         return {
           focused: editor === document.activeElement,
           html: editor.innerHTML, visualText: editor.innerText,
-          height: editor.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(editor).lineHeight),
+          height: editor.getBoundingClientRect().height,
           caret: range && [range.startContainer.nodeName, range.startOffset, range.getBoundingClientRect().top],
           rows: [...document.querySelectorAll('.day-pane [data-plan-text-input]')].map(el => el.innerText),
         }
@@ -132,12 +132,19 @@ try {
     await sleep(700)
     trial.post = await client.evaluate('window.probeState()')
     trial.events = await client.evaluate(`window.probeEvents.slice(${offset})`)
-    trial.addedVisualLines = (trial.post.height - trial.pre.height) / trial.pre.lineHeight
     screenshot(`${placement}-post`)
     console.log(JSON.stringify(trial))
     assert(trial.events.some(event => event.trusted && (event.key === 'Enter'
       || /insertParagraph|insertLineBreak/.test(event.inputType) || /[\r\n]/.test(event.data ?? ''))),
     'The Gboard tap did not produce a trusted Enter edit')
+  }
+  const middle = report.trials[1]
+  report.lineHeight = middle.post.height - middle.pre.height
+  assert(report.lineHeight > 10, 'Middle Enter should still add a line')
+  for (const trial of report.trials) {
+    trial.addedVisualLines = (trial.post.height - trial.pre.height) / report.lineHeight
+    assert(Math.abs(trial.addedVisualLines - 1) < 0.1,
+      `${trial.placement}: expected one visible line, measured ${trial.addedVisualLines}`)
   }
 } finally {
   writeFileSync('gboard-probe/report.json', JSON.stringify(report, null, 2))
