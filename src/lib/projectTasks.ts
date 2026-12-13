@@ -64,10 +64,14 @@ export function projectTasks(project: Project): PlanItem[] {
   let tasks = taskCache.get(project)
   if (!tasks) {
     const items = project.items ?? []
-    const known = new Set(flattenTasks(items).map(({ id }) => id))
+    tasks = items
     const converted = tasksFromDescription(project.id, project.description, project.descriptionHtml)
-      .filter((task) => !known.has(task.id))
-    tasks = converted.length ? [...items, ...converted] : items
+    if (converted.length) {
+      const known = new Set<string>()
+      visitTasks(items, (task) => known.add(task.id))
+      const newTasks = converted.filter((task) => !known.has(task.id))
+      if (newTasks.length) tasks = [...items, ...newTasks]
+    }
     taskCache.set(project, tasks)
   }
   return tasks
@@ -97,11 +101,27 @@ export function withProjectTasks(project: Project, items: PlanItem[]): Project {
   return { ...rest, description: '', items }
 }
 
-function flattenTasks(items: PlanItem[]): PlanItem[] {
-  return items.flatMap((item) => [item, ...flattenTasks(item.children)])
+function visitTasks(items: PlanItem[], visit: (task: PlanItem) => void) {
+  for (const item of items) {
+    visit(item)
+    visitTasks(item.children, visit)
+  }
 }
+
+const taskTextCache = new WeakMap<PlanItem[], string>()
 
 // Every task's text, one per line, for search and card previews.
 export function projectTasksText(project: Project): string {
-  return flattenTasks(projectTasks(project)).map(({ text }) => text.trim()).filter(Boolean).join('\n')
+  const items = projectTasks(project)
+  const cached = taskTextCache.get(items)
+  if (cached !== undefined) return cached
+
+  const lines: string[] = []
+  visitTasks(items, ({ text }) => {
+    const line = text.trim()
+    if (line) lines.push(line)
+  })
+  const text = lines.join('\n')
+  taskTextCache.set(items, text)
+  return text
 }

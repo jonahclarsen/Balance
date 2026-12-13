@@ -1,3 +1,5 @@
+<svelte:options immutable />
+
 <script lang="ts">
   import { isTauri } from '@tauri-apps/api/core'
   import { confirm as confirmDialog } from '@tauri-apps/plugin-dialog'
@@ -102,6 +104,11 @@
     highlightTimer = setTimeout(() => highlightedId = '', 1700)
   }
   onDestroy(() => clearTimeout(highlightTimer))
+
+  function openDetailsLink(link: ItemLink) {
+    closeDetails()
+    onOpenLink(link)
+  }
 
   function openProject(id: string) {
     openProjectId = id
@@ -274,7 +281,7 @@
           {listTemplates}
           {metrics}
           {notes}
-          onOpenLink={(link) => { closeDetails(); onOpenLink(link) }}
+          onOpenLink={openDetailsLink}
           projectName
           hideTime
           collapsible
