@@ -793,11 +793,12 @@ mod tests {
         d["epochs"] = json!([{"at":0,"end":3_600_000,"phase":"day"},{"at":3_600_000,"end":7_200_000,"phase":"night"}]);
         d["modes"][0]["eveningOnly"] = json!(true);
         d["modes"][0]["headsUp"] = json!([15, 5]);
-        let s = status(&d, "mac", 60_000);
+        d["modes"][0]["platforms"] = json!(["android"]);
+        let s = status(&d, "android", 60_000);
         assert_eq!((s["aiBlocked"].clone(), s["modes"][0]["soon"].clone(), s["refreshAt"].clone()), (json!(false), Value::Null, json!(2_700_000)));
-        assert_eq!(status(&d, "mac", 2_700_000)["modes"][0]["soon"], 15);
-        assert_eq!(status(&d, "mac", 3_400_000)["modes"][0]["soon"], 5);
-        assert_eq!(status(&d, "mac", 3_600_000)["aiBlocked"], true);
+        assert_eq!(status(&d, "android", 2_700_000)["modes"][0]["soon"], 15);
+        assert_eq!(status(&d, "android", 3_400_000)["modes"][0]["soon"], 5);
+        assert_eq!(status(&d, "android", 3_600_000)["aiBlocked"], true);
     }
     #[test]
     fn android_does_not_poll_when_no_rule_transition_is_due() {

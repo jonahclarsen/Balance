@@ -180,17 +180,19 @@ class SituateNotifications : NotificationListenerService() {
         // Silencing never waits behind archive writes, exports or schedule refreshes.
         private val silencer = Executors.newSingleThreadExecutor()
         private val archiver = Executors.newSingleThreadExecutor()
-        private val sweepQueued = java.util.concurrent.atomic.AtomicBoolean(false)
-        /** Silences notifications already showing from apps an active mode blocks. */
-        private fun sweep() {
-            val listener = connected ?: return
-            if (!sweepQueued.compareAndSet(false, true)) return
-            silencer.execute {
-                sweepQueued.set(false)
-                if (connected === listener) listener.sweepActive()
-            }
+    }
+
+    private val sweepQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Silences notifications already showing from apps an active mode blocks. */
+    private fun sweep() {
+        if (connected !== this || !sweepQueued.compareAndSet(false, true)) return
+        silencer.execute {
+            sweepQueued.set(false)
+            if (connected === this) sweepActive()
         }
     }
+
     private val main = Handler(Looper.getMainLooper())
     private var observer: FileObserver? = null
     private var boundaryRegistered = false
