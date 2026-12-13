@@ -25,6 +25,8 @@ object BalanceSituate {
     @JvmStatic external fun nativeStatus(document: String, now: Long): String
     @JvmStatic external fun nativeDeepLink(url: String)
     val executor = Executors.newSingleThreadExecutor()
+    fun boundaryAction(context: Context) = context.packageName + ".SITUATE_BOUNDARY"
+    fun internalPermission(context: Context) = context.packageName + ".permission.SITUATE_INTERNAL"
     private fun rules(context: Context) = File(context.noBackupFilesDir, "situate-rules.json")
     fun initialize(context: Context) { nativeInitialize(context.applicationContext); executor.execute { SituateSelfTest.runIfRequested(context); refresh(context) } }
     fun resume(activity: Activity) {
@@ -95,9 +97,14 @@ object BalanceSituate {
         prefs.edit().putStringSet("active", active).putStringSet("soon", soon).apply()
         val alarm = context.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(context, 32741, Intent(context, SituateReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val at = maxOf(System.currentTimeMillis()+1000, status.optLong("refreshAt", System.currentTimeMillis()+3600000))
-        if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending)
-        else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending)
+        val refreshAt = status.optLong("refreshAt", 0)
+        if (refreshAt <= 0) {
+            alarm.cancel(pending)
+        } else {
+            val at = maxOf(System.currentTimeMillis() + 1000, refreshAt)
+            if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        }
         SituateAccessibility.enforceCurrent()
         // The widget shows which modes are on. Redrawing it reads the encrypted
         // database, so skip that on the periodic ticks that change nothing.
@@ -154,7 +161,18 @@ object BalanceSituate {
     }
 }
 class SituateReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context,intent: Intent) { val pending=goAsync(); BalanceSituate.executor.execute { try { BalanceSituate.refresh(context) } finally { pending.finish() } } }
+    override fun onReceive(context: Context, intent: Intent) {
+        // A Handler timer pauses in deep sleep. Let the bound listener catch up
+        // when the system delivers an alarm or reports a wall-clock change.
+        context.sendBroadcast(
+            Intent(BalanceSituate.boundaryAction(context)).setPackage(context.packageName),
+            BalanceSituate.internalPermission(context),
+        )
+        val pending = goAsync()
+        BalanceSituate.executor.execute {
+            try { BalanceSituate.refresh(context) } finally { pending.finish() }
+        }
+    }
 }
 class SituateNotifications : NotificationListenerService() {
     companion object {
@@ -162,30 +180,32 @@ class SituateNotifications : NotificationListenerService() {
         // Silencing never waits behind archive writes, exports or schedule refreshes.
         private val silencer = Executors.newSingleThreadExecutor()
         private val archiver = Executors.newSingleThreadExecutor()
-        private val sweepQueued = java.util.concurrent.atomic.AtomicBoolean(false)
-        /** Silences notifications already showing from apps an active mode blocks. */
-        private fun sweep() {
-            val listener = connected ?: return
-            if (!sweepQueued.compareAndSet(false, true)) return
-            silencer.execute {
-                sweepQueued.set(false)
-                if (connected === listener) listener.sweepActive()
-            }
+    }
+
+    private val sweepQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Silences notifications already showing from apps an active mode blocks. */
+    private fun sweep() {
+        if (connected !== this || !sweepQueued.compareAndSet(false, true)) return
+        silencer.execute {
+            sweepQueued.set(false)
+            if (connected === this) sweepActive()
         }
     }
+
     private val main = Handler(Looper.getMainLooper())
     private var observer: FileObserver? = null
-    private val tick = object : Runnable {
-        override fun run() {
-            if (connected !== this@SituateNotifications) return
-            // Re-evaluate schedules and passes without the planner or its alarms.
-            sweep()
-            main.postDelayed(this, 1000)
-        }
+    private var boundaryRegistered = false
+    private var tracing = false
+    private val nextSweep = Runnable { sweep() }
+    private val boundary = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { sweep() }
     }
     override fun onListenerConnected() {
         stopWatching()
         connected = this
+        tracing = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+            File(filesDir, "situate-ci-trace").exists()
         // Only the pure evaluator; never start the planner or widget database here.
         BalanceSituate.nativeInitialize(applicationContext)
         @Suppress("DEPRECATION")
@@ -196,10 +216,19 @@ class SituateNotifications : NotificationListenerService() {
         }
         observer = watcher
         watcher.startWatching()
-        main.post(tick)
+        val filter = IntentFilter(BalanceSituate.boundaryAction(this)).apply { addAction(Intent.ACTION_SCREEN_ON) }
+        val permission = BalanceSituate.internalPermission(this)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(boundary, filter, permission, main, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(boundary, filter, permission, main)
+        boundaryRegistered = true
+        sweep()
     }
     private fun stopWatching() {
-        main.removeCallbacks(tick)
+        main.removeCallbacks(nextSweep)
+        if (boundaryRegistered) {
+            unregisterReceiver(boundary)
+            boundaryRegistered = false
+        }
         observer?.stopWatching()
         observer = null
     }
@@ -236,8 +265,17 @@ class SituateNotifications : NotificationListenerService() {
     }
     private fun sweepActive() {
         try {
-            val active = activeNotifications ?: return
             val status = BalanceSituate.status(applicationContext)
+            val refreshAt = status.optLong("refreshAt", 0)
+            main.post {
+                if (connected !== this) return@post
+                main.removeCallbacks(nextSweep)
+                if (refreshAt > 0) {
+                    main.postDelayed(nextSweep, maxOf(0L, refreshAt - System.currentTimeMillis()))
+                }
+            }
+            if (tracing) android.util.Log.i("BalanceSituate", "Notification sweep")
+            val active = activeNotifications ?: return
             val blocked = active.filter { !SituateRedaction.redacted(it.notification) && BalanceSituate.blocked(status, applicationContext, it.packageName).isNotEmpty() }
             if (blocked.isNotEmpty()) cancelNotifications(blocked.map { it.key }.toTypedArray())
             blocked.forEach { SituateCodeNotices.post(applicationContext, it, status) }

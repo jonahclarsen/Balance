@@ -116,7 +116,17 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         .unwrap_or(number(&doc["generatedAt"]));
     let end = epoch.map(|e| number(&e["end"])).unwrap_or(now + 60_000);
     let grants = doc["grants"].as_array().cloned().unwrap_or_default();
-    let mut refresh = end;
+    // Desktop also uses refreshAt to detect stale integration feeds. On Android
+    // it schedules a device wakeup, so only report real future rule boundaries.
+    let mut refresh = if platform == "android" && epoch.is_none() {
+        epochs.into_iter().flatten()
+            .map(|e| number(&e["at"]))
+            .filter(|&at| at > now)
+            .min()
+            .unwrap_or(MAX_SAFE_INTEGER)
+    } else {
+        end
+    };
     let mut modes = Vec::new();
     let mut ai_blocked = false;
     let mut countdown = Value::Null;
@@ -162,7 +172,7 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         };
         for grant in &grants {
             let until = number(&grant["until"]);
-            if until > now {
+            if until > now && (platform != "android" || grant["mode"] == id) {
                 refresh = refresh.min(until);
             }
         }
@@ -205,7 +215,8 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         }
         modes.push(json!({"id":id,"name":mode["name"],"description":mode["description"],"color":mode["color"],"active":active,"soon":soon,"targets":targets,"allTargets":mode["targets"].as_array().into_iter().flatten().map(public_target).collect::<Vec<_>>()}));
     }
-    json!({"version":1,"modes":modes,"aiBlocked":ai_blocked,"countdownUntil":countdown,"refreshAt":refresh,"enabled":true,"quizUrl":"balance://situate?mode=touch-grass"})
+    let refresh_at = (platform != "android" || refresh < MAX_SAFE_INTEGER).then_some(refresh);
+    json!({"version":1,"modes":modes,"aiBlocked":ai_blocked,"countdownUntil":countdown,"refreshAt":refresh_at,"enabled":true,"quizUrl":"balance://situate?mode=touch-grass"})
 }
 // Async: on Android a synchronous command holds the WebView's JavaScript
 // thread until it returns, and these touch files and the Android bridge.
@@ -782,11 +793,27 @@ mod tests {
         d["epochs"] = json!([{"at":0,"end":3_600_000,"phase":"day"},{"at":3_600_000,"end":7_200_000,"phase":"night"}]);
         d["modes"][0]["eveningOnly"] = json!(true);
         d["modes"][0]["headsUp"] = json!([15, 5]);
-        let s = status(&d, "mac", 60_000);
+        d["modes"][0]["platforms"] = json!(["android"]);
+        let s = status(&d, "android", 60_000);
         assert_eq!((s["aiBlocked"].clone(), s["modes"][0]["soon"].clone(), s["refreshAt"].clone()), (json!(false), Value::Null, json!(2_700_000)));
-        assert_eq!(status(&d, "mac", 2_700_000)["modes"][0]["soon"], 15);
-        assert_eq!(status(&d, "mac", 3_400_000)["modes"][0]["soon"], 5);
-        assert_eq!(status(&d, "mac", 3_600_000)["aiBlocked"], true);
+        assert_eq!(status(&d, "android", 2_700_000)["modes"][0]["soon"], 15);
+        assert_eq!(status(&d, "android", 3_400_000)["modes"][0]["soon"], 5);
+        assert_eq!(status(&d, "android", 3_600_000)["aiBlocked"], true);
+    }
+    #[test]
+    fn android_does_not_poll_when_no_rule_transition_is_due() {
+        let mut d = fixture();
+        d["modes"][0]["platforms"] = json!(["mac", "android"]);
+        d["modes"][0]["scheduled"] = json!(false);
+        d["epochs"] = json!([{"at":100,"end":300,"phase":"day"}]);
+        d["grants"] = json!([{"mode":"touch-grass","epoch":100,"until":MAX_SAFE_INTEGER}]);
+        assert_eq!(status(&d, "android", 400)["refreshAt"], Value::Null);
+        assert_eq!(status(&d, "mac", 400)["refreshAt"], 60_400);
+        d["epochs"] = json!([{"at":500,"end":1_000,"phase":"night"}]);
+        d["grants"][0]["until"] = json!(800);
+        assert_eq!(status(&d, "android", 400)["refreshAt"], 500);
+        assert_eq!(status(&d, "android", 600)["refreshAt"], 800);
+        assert_eq!(status(&d, "android", 1_000)["refreshAt"], Value::Null);
     }
     #[test]
     fn change_at_is_the_next_flip() {

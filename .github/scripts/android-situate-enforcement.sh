@@ -298,6 +298,15 @@ wait_for code_notice_present 482913
 sleep 1
 notification_absent situate-ci-new-code
 [[ "$(code_notice_count)" == 1 ]]
+# With stable rules and no future boundary, the bound listener should do no
+# periodic sweeps, even though Android and the emulator are still awake.
+notification_sweeps() { adb logcat -d -s BalanceSituate:I | grep -c "Notification sweep" || true; }
+sweeps_before=$(notification_sweeps)
+(( sweeps_before > 0 ))
+sleep 8
+sweeps_after=$(notification_sweeps)
+echo "Notification sweeps over 8 seconds with stable rules: $((sweeps_after - sweeps_before))"
+[[ "$sweeps_after" == "$sweeps_before" ]]
 # Pass expiry sweeps without the planner or a new notification callback.
 rules pass
 adb shell cmd notification post -t Situate-expiry situate-ci-expiry SYNTHETIC_ALLOWED
