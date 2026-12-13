@@ -156,7 +156,8 @@ listener after unbinding it in the background, notifications already showing fro
 apps it blocks are silenced too. The notification listener and its archive run in a
 separate process from the planner and app blocker, so a busy or restarted planner
 does not interrupt notification cancellation. The listener watches rule edits and
-checks schedules and pass expiry once per second independently of the planner.
+sweeps at schedule changes and pass expiry independently of the planner. It also
+rechecks when the screen wakes.
 Android delivers listener callbacks after posting notifications, so cancellation
 cannot guarantee that an initial sound, vibration, or banner is prevented. Also grant **App detection access** (Android Usage access) so Situate
 can recover the current app after a service restart or a missed accessibility
