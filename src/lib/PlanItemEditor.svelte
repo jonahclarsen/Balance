@@ -12,7 +12,7 @@
   import { focusTaskBelow } from './taskCompletionFocus'
   import RichTextEditor from './RichTextEditor.svelte'
   import TimeRange, { type TimeShiftTarget } from './TimeRange.svelte'
-  import TreeItemRow from './TreeItemRow.svelte'
+  import TreeItemRow, { type ExternalDrop } from './TreeItemRow.svelte'
   import TaskCheckbox from './TaskCheckbox.svelte'
   import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, PlanItem } from './types'
 
@@ -52,6 +52,7 @@
   export let deleteItem: (planId: Id, itemId: Id) => void
   export let deleteItemPreservingChildren: (planId: Id, itemId: Id) => void = deleteItem
   export let moveItem: (planId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) => void
+  export let externalDrop: ExternalDrop | undefined = undefined
   export let moveItemWithinLevel: (
     planId: Id,
     itemId: Id,
@@ -873,6 +874,7 @@
   showSelectionHandle={!mobile}
   movable={!projectName}
   {moveItem}
+  {externalDrop}
   {onSelectionPointerDown}
   {onSelectionPointerMove}
   {onSelectionPointerEnter}
@@ -1090,6 +1092,7 @@
             {deleteItem}
             {deleteItemPreservingChildren}
             {moveItem}
+            {externalDrop}
             {moveItemWithinLevel}
             {outdentItem}
             {historyRevision}

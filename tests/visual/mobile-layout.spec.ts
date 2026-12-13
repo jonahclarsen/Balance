@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openView } from '../helpers/navigation'
 
 const isMobileProject = (projectName: string) => projectName === 'mobile'
 
@@ -277,6 +278,61 @@ test('mobile task dragging auto-scrolls near both viewport edges', async ({ page
   })
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(startingScrollY - 80)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+})
+
+test('mobile Today tasks can be dropped under Add idea and restored with Undo', async ({ page }, testInfo) => {
+  test.skip(!isMobileProject(testInfo.project.name), 'The Ideas drop target is mobile-only')
+
+  const task = 'Parent task with a scheduled time'
+  const child = 'Nested task without a time'
+  const today = page.getByRole('region', { name: 'Daily plan' })
+  const taskRow = today.getByRole('listitem', { name: `Plan item: ${task}` })
+  const handle = taskRow.getByRole('button', { name: 'Drag to move item' })
+  const destination = page.getByText('Move to Ideas', { exact: true })
+  const addIdea = page.getByRole('button', { name: 'Add idea', exact: true })
+  const cdp = await page.context().newCDPSession(page)
+
+  async function dragToIdeas() {
+    const source = await handle.boundingBox()
+    if (!source) throw new Error('Missing task drag handle')
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: source.x + source.width / 2, y: source.y + source.height / 2 }],
+    })
+    await expect(destination).toBeVisible()
+    const target = await destination.boundingBox()
+    const plus = await addIdea.boundingBox()
+    if (!target || !plus) throw new Error('Missing Ideas drop target geometry')
+    expect(target.y).toBeGreaterThanOrEqual(plus.y + plus.height)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: target.x + target.width / 2, y: target.y + target.height / 2 }],
+    })
+    await expect(destination).toHaveClass(/drop-external/)
+  }
+
+  await expect(destination).toBeHidden()
+  await dragToIdeas()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  await expect(destination).toBeHidden()
+  await expect(taskRow).toBeVisible()
+
+  await dragToIdeas()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(destination).toBeHidden()
+  await expect(taskRow).toHaveCount(0)
+
+  const propositions = page.locator('[data-idea-pane="proposition"]')
+  await openView(page, 'Ideas')
+  await expect(propositions.getByText(task, { exact: true })).toBeVisible()
+  await expect(propositions.getByText(child, { exact: true })).toBeVisible()
+
+  await openView(page, 'Today')
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(taskRow).toBeVisible()
+  await expect(today.getByRole('listitem', { name: `Plan item: ${child}` })).toBeVisible()
+  await openView(page, 'Ideas')
+  await expect(propositions.getByText(task, { exact: true })).toHaveCount(0)
 })
 
 test('starting a mobile task drag dismisses the active task editor', async ({ page }, testInfo) => {
