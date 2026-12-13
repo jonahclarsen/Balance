@@ -193,7 +193,8 @@ Android may not let a listener cancel every persistent/system notification.
 
 After passing a mode's quiz on Android, Balance offers the notifications that mode
 silenced since it turned on, except Discord's: **Show** lists them by app, and tapping
-one opens it like an entry in history. Each one is offered once.
+one opens it like an entry in history. The offer closes after one minute. Choosing
+**Show** gives the list its own minute before it closes. Each notification is offered once.
 
 Search whole words, filter by app or mode, show blocked entries, or sort by when
 received or opened from this archive. “Opened here” is not a claim that Balance
