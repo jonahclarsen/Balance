@@ -945,6 +945,32 @@ test('mobile Today indents and outdents an empty task with Space and Backspace',
   await expect(row).toHaveAttribute('data-plan-item-depth', '0')
 })
 
+test('Iridescent mobile task Enter leaves room for exactly one empty line', async ({ page }, testInfo) => {
+  test.skip(!isMobileProject(testInfo.project.name), 'Desktop Enter starts the next task')
+  await page.evaluate(() => {
+    localStorage.setItem('balance:deviceAppearance.v1', JSON.stringify({ version: 1, themeId: 'iridescent' }))
+  })
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'iridescent')
+
+  const editor = page.locator('[data-plan-text-input-id="filler_0"]')
+  await editor.evaluate((element: HTMLElement) => {
+    element.focus()
+    const selection = getSelection()!
+    selection.selectAllChildren(element)
+    selection.collapseToEnd()
+  })
+  const height = () => editor.evaluate((element) => element.getBoundingClientRect().height)
+  const initialHeight = await height()
+  await page.keyboard.press('Enter')
+  const emptyLineHeight = await height()
+  await page.keyboard.insertText('Next line')
+  await expect(editor).toHaveText('Filler task 1Next line')
+  const filledLineHeight = await height()
+  expect(filledLineHeight).toBeGreaterThan(initialHeight)
+  expect(emptyLineHeight).toBeCloseTo(filledLineHeight)
+})
+
 // Android keyboards can also commit Enter as text, often mid-composition.
 for (const input of ['keyboard', 'beforeinput', 'ime-newline', 'ime-composition']) {
   test(`mobile Enter via ${input} adds one line and starts the next task on an empty last line`, async ({ page }, testInfo) => {

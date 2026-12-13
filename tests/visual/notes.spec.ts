@@ -829,20 +829,20 @@ test('notes select all blocks and copy plain text plus semantic HTML lists', asy
   await third.fill('Gamma')
   // Format the completed fixture explicitly. This clipboard test must not
   // depend on transient marks inherited by an empty paragraph after Enter.
-  await pressNoteKey(first, 'Meta+A')
-  await pressNoteKey(first, 'Meta+B')
+  await pressNoteKey(first, 'ControlOrMeta+A')
+  await pressNoteKey(first, 'ControlOrMeta+B')
   await expect(first.locator('strong, b')).toHaveText('Alpha')
   await expect(second.locator('strong, b')).toHaveCount(0)
   await expect(third.locator('strong, b')).toHaveCount(0)
   await placeCaretAtEnd(third)
-  await pressNoteKey(third, 'Meta+A')
-  await pressNoteKey(third, 'Meta+A')
+  await pressNoteKey(third, 'ControlOrMeta+A')
+  await pressNoteKey(third, 'ControlOrMeta+A')
 
   await expect(page.locator('.note-multi-selected')).toHaveCount(3)
   await expect.poll(() => copyNoteSelection(page)).toEqual({
     handled: true,
     plainText: '- Alpha\n- Beta\n  Beta continuation\n- Gamma',
-    html: '<ul><li><strong>Alpha</strong></li><li>Beta\nBeta continuation</li><li>Gamma</li></ul>',
+    html: '<ul><li><strong>Alpha</strong></li><li style="white-space: pre-wrap">Beta\nBeta continuation</li><li>Gamma</li></ul>',
   })
 })
 

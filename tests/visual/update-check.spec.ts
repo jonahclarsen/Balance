@@ -7,6 +7,7 @@ test('Settings checks for updates on request', async ({ page }) => {
     runtime.isTauri = true
     runtime.__checks = 0
     runtime.__opened = []
+    runtime.__installed = []
     runtime.__updateResults = [
       null,
       new Error('Could not check GitHub Releases: offline'),
@@ -28,6 +29,7 @@ test('Settings checks for updates on request', async ({ page }) => {
             if (result instanceof Error) throw result.message
             return result
           }
+          case 'install_android_update': runtime.__installed.push(args.version); return null
           case 'open_external_url': runtime.__opened.push(args.url); return null
           case 'get_recovery_key_status': return { confirmed: true, recoveryKey: null, databasePath: '/tmp/synthetic.sqlite3' }
           case 'get_sync_settings': return { enabled: false, pairingCode: null, relayUrl: '' }
@@ -53,5 +55,10 @@ test('Settings checks for updates on request', async ({ page }) => {
 
   await about.getByRole('button', { name: 'Check for updates' }).click()
   await about.getByRole('button', { name: 'Update to 99.0.0' }).click()
-  await expect.poll(() => page.evaluate(() => (window as any).__opened)).toEqual(['https://github.invalid/releases/latest'])
+  const android = await page.evaluate(() => /android/i.test(navigator.userAgent))
+  if (android) {
+    await expect.poll(() => page.evaluate(() => (window as any).__installed)).toEqual(['99.0.0'])
+  } else {
+    await expect.poll(() => page.evaluate(() => (window as any).__opened)).toEqual(['https://github.invalid/releases/latest'])
+  }
 })
