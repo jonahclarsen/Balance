@@ -57,7 +57,9 @@ export const CATEGORIES: { id: Category; label: string; color: string }[] = [
   { id: 'custom', label: 'Other', color: '#5f7d8c' },
 ]
 const target = (category: Category, kind: Target['kind'], value: string): Target => ({ id: `${kind}:${value}`, category, kind, value })
-const PRESETS = 15
+const PRESETS = 16
+export const ACTIVE_PROJECTS_MODE = 'active-projects'
+const RETIRED_MODE = 'no-active-project'
 /** Lengths offered for an entertainment pass, chosen after its quiz. */
 export const ACCESS_MINUTES = [5, 15, 60]
 const emergency: Question = { ...q('emergency', 'Is this an emergency?'), when: { id: 'planned', answer: false }, minutes: 5 }
@@ -86,18 +88,33 @@ export function defaults(now = Date.now()): Document {
     modes: [
       { id: 'dolo', name: 'Dolo', description: 'Social and messaging apps, plus entertainment.', color: PRESET_COLORS.dolo, platforms: ['mac', 'android'], scheduled: true, dayQuiz: thrust, nightQuiz: thrust, targets: targets.filter(t => t.category !== 'ai') },
       { id: 'touch-grass', name: 'Touch grass', description: 'AI chats and entertainment.', color: PRESET_COLORS['touch-grass'], platforms: ['mac', 'android'], scheduled: true, eveningOnly: true, headsUp: [15, 5], dayQuiz: [q('planned', 'Have you planned tomorrow?'), emergency], nightQuiz: [q('peed', 'Have you just peed?'), q('bed', 'Have you spent one minute in bed with the lights off and Herdr muted?')], targets: targets.filter(t => t.category !== 'social') },
-      reminder('active-projects', 'Active Projects', 'Time for your active projects.', MODE_COLORS[5], { from: 420, until: 1170, untilSunset: 120 }),
+      reminder(ACTIVE_PROJECTS_MODE, 'Active Projects', 'Time for your active projects.', MODE_COLORS[5], { from: 420, until: 1170, untilSunset: 120 }),
       reminder('high-friction-project', 'High-Friction Project', 'During this time, I can only work on a high-friction project, and no other projects.', MODE_COLORS[4], { from: 1170, until: 1230, fromSunset: 120, untilSunset: 180 }),
-      reminder('no-active-project', 'No Active Project', 'Leave projects for tomorrow.', MODE_COLORS[6], { from: 1230, until: 420, fromSunset: 180 }),
       { id: 'discord', name: 'Discord', description: 'Discord on your phone.', color: PRESET_COLORS.discord, platforms: ['android'], scheduled: false, dayQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], nightQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], targets: [target('custom', 'app', 'com.discord'), target('custom', 'domain', 'discord.com')] },
     ],
   }
   return regenerate(doc, now)
 }
 type Legacy = { categories?: unknown; enabled?: unknown; latitude?: unknown; longitude?: unknown; accessMinutes?: unknown; accessQuiz?: Question[] }
-export function upgradePresets(doc: Document): Document {
+export function withoutRetiredMode<T extends Pick<Document, 'modes' | 'manual' | 'grants'>>(rules: T): T {
+  if (!rules.modes.some(({ id }) => id === RETIRED_MODE) &&
+      !(RETIRED_MODE in rules.manual) && !rules.grants.some(({ mode }) => mode === RETIRED_MODE)) return rules
+  const { [RETIRED_MODE]: _retired, ...manual } = rules.manual
+  return {
+    ...rules,
+    modes: rules.modes.filter(({ id }) => id !== RETIRED_MODE),
+    manual,
+    grants: rules.grants.filter(({ mode }) => mode !== RETIRED_MODE),
+  }
+}
+
+export function upgradePresets(saved: Document): Document {
+  const doc = withoutRetiredMode(saved)
+  const windows = doc.windows?.some(({ mode }) => mode === RETIRED_MODE)
+    ? doc.windows.filter(({ mode }) => mode !== RETIRED_MODE)
+    : doc.windows
   const version = doc.presets ?? 1
-  if (version >= PRESETS) return doc
+  if (version >= PRESETS) return windows === doc.windows ? doc : { ...doc, windows }
   // v2 added messaging apps to Dolo and v3 mode colors. v3 briefly dropped entertainment
   // access, which v4 restores, and the global switch gave way to per-mode control. v5 takes
   // the sunset location from the time zone instead of entered coordinates; v6 adds descriptions
@@ -105,10 +122,8 @@ export function upgradePresets(doc: Document): Document {
   // v9 turns Touch grass on only at evening, with 15- and 5-minute heads-ups; v10 replaces
   // each mode's entertainment quiz with one shared quiz, keeping Dolo's; v11 asks each
   // entertainment pass for its length instead of a fixed one; v12 shortens untouched night
-  // passes from 60 and 30 minutes to 50 and 25; v13 moves untouched reminder times to
-  // Active Projects ending and No Active Project starting at a clock time or after sunset;
-  // v14 adds VLC V2.0 to modes that block entertainment; v15 adds High-Friction Project after
-  // Active Projects and starts an untouched No Active Project when it ends.
+  // passes from 60 and 30 minutes to 50 and 25; v13 moves untouched Active Projects
+  // hours; v14 adds VLC V2.0; v15 adds High-Friction Project; v16 retires a reminder.
   const preset = defaults(doc.generatedAt).modes
   const legacy = doc.modes as (Mode & Legacy)[]
   const accessQuiz = doc.accessQuiz ?? [legacy.find(m => m.id === 'dolo'), ...legacy].find(m => m?.accessQuiz?.length)?.accessQuiz ?? entertainment
@@ -119,9 +134,8 @@ export function upgradePresets(doc: Document): Document {
     const fallback = preset.find(p => p.id === m.id)
     const dayQuiz = version < 8 && m.id === 'touch-grass' && m.dayQuiz.some(q => q.id === 'planned') && !m.dayQuiz.some(q => q.id === emergency.id) ? [...m.dayQuiz, emergency] : m.dayQuiz
     const evening = version < 9 && m.id === 'touch-grass' && m.scheduled ? { eveningOnly: true, headsUp: m.headsUp ?? [15, 5] } : {}
-    const hours = version >= 15 ? {}
-      : m.id === 'active-projects' && version < 13 && m.reminder?.until === 1200 ? { reminder: { ...m.reminder, until: 1170, untilSunset: 120 } }
-      : m.id === 'no-active-project' && (version < 13 ? m.reminder?.from === 1260 : m.reminder?.from === 1110 && m.reminder.fromSunset === 180) && m.reminder ? { reminder: { ...m.reminder, from: 1230, fromSunset: 180 } }
+    const hours = version < 13 && m.id === ACTIVE_PROJECTS_MODE && m.reminder?.until === 1200
+      ? { reminder: { ...m.reminder, until: 1170, untilSunset: 120 } }
       : {}
     return { ...mode, ...evening, ...hours, dayQuiz, color: m.color ?? PRESET_COLORS[m.id] ?? MODE_COLORS[i % MODE_COLORS.length], description: m.description ?? fallback?.description ?? '', targets }
   })
@@ -129,11 +143,11 @@ export function upgradePresets(doc: Document): Document {
   const { latitude: _latitude, longitude: _longitude, accessMinutes: _accessMinutes, ...kept } = doc.settings as Settings & Legacy
   const settings = version < 12 && kept.nightMinutes === 60 && kept.lateNightMinutes === 30 ? { ...kept, nightMinutes: 50, lateNightMinutes: 25 } : kept
   const grants = doc.grants.map(g => ({ ...g, target: g.target ?? '' }))
-  const reminders = version < 7 ? preset.filter(p => p.reminder && p.id !== 'high-friction-project' && !modes.some(m => m.id === p.id)) : []
+  const reminders = version < 7 ? preset.filter(p => p.id === ACTIVE_PROJECTS_MODE && !modes.some(m => m.id === p.id)) : []
   const all = [...modes, ...reminders]
   const highFriction = preset.find(p => p.id === 'high-friction-project')!
-  if (version < 15 && !all.some(m => m.id === highFriction.id)) all.splice(all.findIndex(m => m.id === 'active-projects') + 1 || all.length, 0, highFriction)
-  return { ...rest, presets: PRESETS, accessQuiz, settings, modes: all, grants, windows: doc.windows ?? [] }
+  if (version < 15 && !all.some(m => m.id === highFriction.id)) all.splice(all.findIndex(m => m.id === ACTIVE_PROJECTS_MODE) + 1 || all.length, 0, highFriction)
+  return { ...rest, presets: PRESETS, accessQuiz, settings, modes: all, grants, windows: windows ?? [] }
 }
 // NOAA solar geometry. Calculate locally; coordinates never leave this device.
 export function sunset(date: Date, latitude: number, longitude: number): number | null {
@@ -233,9 +247,21 @@ export function regenerate(doc: Document, now = Date.now(), location = timeZoneL
   return { ...doc, generatedAt: now, epochs, windows, grants: doc.grants.filter(g => g.until > now) }
 }
 export function epoch(doc: Document, now: number): Epoch | undefined { return doc.epochs.find(e => e.at <= now && now < e.end) }
+/** The extra hour uses the same replicated manual start time as other modes. */
+export function activeProjectsOverride(doc: Document, mode: Mode): { at: number; end: number } | null {
+  const at = doc.manual[mode.id]
+  return mode.id === ACTIVE_PROJECTS_MODE && mode.reminder && at > 0
+    ? { at, end: at + 60 * minute }
+    : null
+}
+
 export function isActive(doc: Document, mode: Mode, platform: Platform, now = Date.now(), targetId = ''): boolean {
   if (!mode.platforms.includes(platform)) return false
-  if (mode.reminder) return doc.windows.some(w => w.mode === mode.id && w.at <= now && now < w.end)
+  if (mode.reminder) {
+    const extra = activeProjectsOverride(doc, mode)
+    return Boolean(extra && extra.at <= now && now < extra.end) ||
+      doc.windows.some(w => w.mode === mode.id && w.at <= now && now < w.end)
+  }
   const activation = activatedAt(doc, mode, now)
   if (!activation) return false
   return !doc.grants.some(g => g.mode === mode.id && (g.target === '' || g.target === targetId) && g.epoch >= activation && g.until > now)
@@ -276,6 +302,8 @@ export function nextChange(doc: Document, mode: Mode, platform: Platform, now: n
   if (!mode.platforms.includes(platform)) return null
   const on = isActive(doc, mode, platform, now)
   const times = [...doc.epochs.flatMap(e => [e.at, e.end]), ...doc.windows.filter(w => w.mode === mode.id).flatMap(w => [w.at, w.end]), ...doc.grants.filter(g => g.mode === mode.id).map(g => g.until)]
+  const extra = activeProjectsOverride(doc, mode)
+  if (extra) times.push(extra.at, extra.end)
   const soon = [...new Set(times.filter(t => t > now && t <= now + within))].sort((a, b) => a - b)
   return soon.find(t => isActive(doc, mode, platform, t) !== on) ?? null
 }
@@ -351,7 +379,7 @@ export function grant(doc: Document, modeId: string, answers: Answers, startedAt
 export function enableMode(doc: Document, mode: string, now = Date.now()): Document {
   const found = doc.modes.find(m => m.id === mode)
   if (!found) throw new Error('Unknown mode')
-  if (found.reminder) throw new Error('Reminder modes follow their hours')
+  if (found.reminder && mode !== ACTIVE_PROJECTS_MODE) throw new Error('Reminder modes follow their hours')
   return { ...doc, revision: doc.revision + 1, manual: { ...doc.manual, [mode]: now }, grants: doc.grants.filter(g => g.mode !== mode) }
 }
 // Work tools on a blocked site's subdomains stay open unless a target names them.

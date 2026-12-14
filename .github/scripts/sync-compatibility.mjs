@@ -132,6 +132,10 @@ let future = run(futureBinary, 'future', 'write', { operation: generic('future-d
   record('regeneratedPlanItems', 'future-retired-item', { id: 'future-retired-item', date: '2026-09-08', parentId: null,
     item: { ...splitItem('future-retired-item', 'Synthetic archived item'), futureTaskField: 9 }, futureRetention: { enabled: true } }),
   record('uneditedPlanItems', 'synthetic-generated-task', { id: 'synthetic-generated-task', futureRetention: { enabled: true } }),
+  record('projects', 'synthetic-project', { id: 'synthetic-project', name: 'Synthetic project', archived: false,
+    activeSelection: { id: 'synthetic-selection', start: '2026-09-08T13:23:00Z' },
+    activePeriods: [{ id: 'synthetic-prior-selection', start: '2026-09-07T12:34:00Z', end: '2026-09-07T15:01:00Z', outcome: 'stopped' }],
+  }),
   record('notes', 'n', { id: 'n', title: 'Before', futureColor: 'blue', items: [{ id: 'task', kind: 'quote', text: 'Synthetic quote', done: false, futureLink: 'f' }] }),
 ]) })
 assert.deepEqual(future.state.futureHabitCheckIns, [{ id: 'f', amount: 7 }])
@@ -173,6 +177,8 @@ let blind = run(blindBinary, 'blind', 'write', { operation: generic('blind-devic
   { kind: 'object', fields: { items: { kind: 'records', entries: {
     'reserved-idea': { kind: 'object', fields: { text: { kind: 'replace', value: 'Synthetic edited idea' } }, remove: [] },
   }, remove: [] } }, remove: [] },
+]), record('projects', 'synthetic-project', { id: 'synthetic-project' }, [
+  { kind: 'object', fields: { name: { kind: 'replace', value: 'Synthetic renamed project' } }, remove: [] },
 ])]) })
 let note = blind.entities.find((row) => row.key === 'n').value
 assert.equal(blind.entities.find(row => row.collection === 'projectSortLayouts').value.slips[0].futureInk, 'blue')
@@ -190,6 +196,10 @@ assert.deepEqual(blind.entities, beforeCompact)
 future = run(futureBinary, 'future', 'merge', { operations: blind.operations })
 assert.deepEqual(future.entities, blind.entities)
 assert.deepEqual(future.state.todayTaskCollapses, [{ id: 'synthetic-collapsed-task', collapsed: true, futureView: 'compact' }])
+const roundTrippedProject = future.entities.find((row) => row.collection === 'projects' && row.key === 'synthetic-project').value
+assert.equal(roundTrippedProject.name, 'Synthetic renamed project')
+assert.deepEqual(roundTrippedProject.activeSelection, { id: 'synthetic-selection', start: '2026-09-08T13:23:00Z' })
+assert.equal(roundTrippedProject.activePeriods[0].outcome, 'stopped')
 const reservedIdea = future.entities.find((row) => row.collection === 'ideaBuckets').value.items[0]
 assert.equal(reservedIdea.dayAssignmentDate, '2026-09-08')
 assert.equal(reservedIdea.text, 'Synthetic edited idea')

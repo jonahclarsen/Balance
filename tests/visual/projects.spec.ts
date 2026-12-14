@@ -29,9 +29,8 @@ async function readState(page: Page) {
   })
 }
 
-test('active projects last whole days from 7 a.m., lead the list and sidebar, and lapse on time', async ({ page }) => {
-  // 6 a.m. in Vancouver: the most recent 7 a.m. was yesterday's.
-  await page.clock.install({ time: new Date('2026-09-09T13:00:00Z') })
+test('active projects lead the list and sidebar and stay picked until stopped', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T13:00:00Z'))
   await page.goto('/')
   await openView(page, 'Projects')
   await addProject(page, 'Synthetic second')
@@ -42,16 +41,14 @@ test('active projects last whole days from 7 a.m., lead the list and sidebar, an
   await page.locator('.project-card', { hasText: 'Synthetic second' }).click()
   const details = page.getByRole('dialog', { name: 'Synthetic second details', exact: true })
   await details.getByRole('button', { name: 'Mark active', exact: true }).click()
-  await expect(details.getByRole('group', { name: 'Days active' }).getByRole('button')).toHaveText(['1', '2', '3', '4', '5'])
-  await details.getByRole('button', { name: '1 day', exact: true }).click()
   await expect(details).toHaveCount(0)
   const { projects, operation } = await readState(page)
-  expect(projects.find((project: any) => project.name === 'Synthetic second').activeUntil).toBe('2026-09-09T14:00:00.000Z')
+  expect(projects.find((project: any) => project.name === 'Synthetic second').activeSelection.start).toBe('2026-09-09T13:00:00.000Z')
   expect(operation.type).toBe('apply_entity_changes')
   expect(operation.payload.action).toBe('set_project_active')
 
   await expect(names).toHaveText(['Synthetic second', 'Synthetic first'])
-  await expect(page.locator('.project-card.active')).toHaveText(/Synthetic second\s*until Wed/)
+  await expect(page.locator('.project-card.active')).toHaveText(/Synthetic second\s*Started/)
   const preview = page.locator('.sidebar-active-projects button')
   await expect(preview).toHaveText('Synthetic second')
 
@@ -75,13 +72,15 @@ test('active projects last whole days from 7 a.m., lead the list and sidebar, an
   await details.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(workspace).toHaveAttribute('data-balance-link', 'balance://page/notes')
 
-  // The app clock drops it once 7 a.m. passes.
-  await page.clock.fastForward('01:01:00')
-  await expect(preview).toHaveCount(0)
+  await page.clock.setFixedTime(new Date('2026-09-16T20:31:00Z'))
+  await page.reload()
   await openView(page, 'Projects')
+  await expect(page.locator('.project-card.active')).toContainText('Synthetic second')
+  await page.locator('.project-card.active').click()
+  await details.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(page.locator('.project-card.active')).toHaveCount(0)
-  // Its task edit keeps it first in Open after it lapses.
-  await expect(names).toHaveText(['Synthetic second:', 'Synthetic first'])
+  const stopped = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic second')
+  expect(stopped.activePeriods[0]).toMatchObject({ start: '2026-09-09T13:00:00.000Z', end: '2026-09-16T20:31:00.000Z', outcome: 'stopped' })
 })
 
 test('completed and archived projects move to dated sections and support undo, restore and deletion', async ({ page }) => {
@@ -100,7 +99,6 @@ test('completed and archived projects move to dated sections and support undo, r
   const details = page.getByRole('dialog', { name: 'Synthetic garden details', exact: true })
   await addTask(details, 'Native plants')
   await details.getByRole('button', { name: 'Mark active', exact: true }).click()
-  await details.getByRole('button', { name: '3 days', exact: true }).click()
   await expect(details).toHaveCount(0)
   await expect(page.locator('#active-projects-title')).toHaveText('Active 1')
   await expect(open.locator('.project-card')).toHaveText(['Synthetic shed'])
@@ -111,7 +109,8 @@ test('completed and archived projects move to dated sections and support undo, r
   await expect(open.locator('.project-card')).toHaveText(['Synthetic shed'])
   await expect(page.locator('.sidebar-active-projects')).toHaveCount(0)
   const afterComplete = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic garden')
-  expect(afterComplete.activeUntil).toBeUndefined()
+  expect(afterComplete.activeSelection).toBeUndefined()
+  expect(afterComplete.activePeriods[0]).toMatchObject({ start: '2026-09-08T19:00:00.000Z', end: afterComplete.completedAt, outcome: 'completed' })
   expect(afterComplete.items.map((item: any) => item.text)).toEqual(['Native plants'])
 
   await page.evaluate(async () => {
@@ -126,6 +125,8 @@ test('completed and archived projects move to dated sections and support undo, r
   await details.getByRole('button', { name: 'Archive', exact: true }).click()
   await expect(details).toHaveCount(0)
   await expect(archived.locator('.project-card')).toHaveText(/Synthetic garden:\s*Native plants\s*Sep 8/)
+  const afterArchive = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic garden')
+  expect(afterArchive.activePeriods[0]).toMatchObject({ end: afterArchive.archivedAt, outcome: 'archived' })
   await page.reload()
   await openView(page, 'Projects')
   await expect(archived.locator('.project-card')).toHaveText(/Synthetic garden/)
@@ -137,8 +138,6 @@ test('completed and archived projects move to dated sections and support undo, r
   await expect(open.locator('.project-card')).toHaveText(['Synthetic shed', /^\s*Synthetic garden:\s*Native plants\s*$/])
   await open.locator('.project-card', { hasText: 'Synthetic garden' }).click()
   await details.getByRole('button', { name: 'Mark active', exact: true }).click()
-  await expect(details).toBeVisible()
-  await details.getByRole('button', { name: '1 day', exact: true }).click()
   await expect(details).toHaveCount(0)
   await page.locator('.project-card', { hasText: 'Synthetic garden' }).click()
   await details.getByRole('button', { name: 'Stop', exact: true }).click()
@@ -176,13 +175,12 @@ test('project history records active stretches and supports adding, editing, del
   await page.locator('.project-card', { hasText: 'Synthetic garden' }).click()
   const details = page.getByRole('dialog', { name: 'Synthetic garden details', exact: true })
   await details.getByRole('button', { name: 'Mark active', exact: true }).click()
-  await details.getByRole('button', { name: '2 days', exact: true }).click()
 
   await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible()
   const rows = page.locator('.project-history li')
   const headings = page.locator('.project-history h3')
-  await expect(rows).toHaveText([/Synthetic garden\s*2d/])
+  await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/])
   await expect(headings).toHaveText(['tues september 8', 'backstory'])
 
   await page.getByRole('button', { name: 'Add', exact: true }).click()
@@ -192,28 +190,22 @@ test('project history records active stretches and supports adding, editing, del
   await editor.getByLabel('To').fill('2026-08-03')
   await editor.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editor).toHaveCount(0)
-  await expect(rows).toHaveText([/Synthetic garden\s*2d/, /Synthetic shed\s*3d/])
+  await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/, /Synthetic shed\s*Started.*Ended/])
   await expect(headings).toHaveText(['tues september 8', 'sat august 1', 'backstory'])
 
   await rows.filter({ hasText: 'Synthetic shed' }).getByRole('button').click()
   const edit = page.getByRole('dialog', { name: 'Edit active stretch', exact: true })
   await edit.getByLabel('To').fill('2026-08-04')
   await edit.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(rows.nth(1)).toHaveText(/Synthetic shed\s*4d/)
+  await expect(rows.nth(1)).toHaveText(/Synthetic shed\s*Started.*Ended/)
 
-  // Extending the current stretch keeps the project active through its new last day.
-  await rows.filter({ hasText: 'Synthetic garden' }).getByRole('button').click()
-  await edit.getByLabel('To').fill('2026-09-10')
-  await edit.getByRole('button', { name: 'Save', exact: true }).click()
-  const garden = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic garden')
-  expect(garden.activeUntil).toBe('2026-09-11T14:00:00.000Z')
-  expect(garden.activePeriods).toHaveLength(1)
-  expect(garden.activePeriods[0].end).toBe(garden.activeUntil)
+  const shed = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic shed')
+  expect(shed.activePeriods[0].end).toBe('2026-08-05T14:00:00.000Z')
 
   await page.reload()
   await openView(page, 'Projects')
   await page.getByRole('button', { name: 'History', exact: true }).click()
-  await expect(rows).toHaveText([/Synthetic garden\s*3d/, /Synthetic shed\s*4d/])
+  await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/, /Synthetic shed\s*Started.*Ended/])
 
   await rows.filter({ hasText: 'Synthetic shed' }).getByRole('button').click()
   await edit.getByRole('button', { name: 'Delete', exact: true }).click()
@@ -226,7 +218,7 @@ test('project history records active stretches and supports adding, editing, del
   await expect(rows).toHaveCount(2)
 
   await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await expect(page.locator('.project-card.active')).toHaveText(/Synthetic garden\s*until Fri/)
+  await expect(page.locator('.project-card.active')).toHaveText(/Synthetic garden\s*Started/)
 })
 
 test('Project History is its own page under Projects, like List History', async ({ page }) => {
@@ -285,12 +277,14 @@ test('project history keeps writing for each period and a backstory', async ({ p
   await page.locator('.project-card', { hasText: 'Synthetic garden' }).click()
   const details = page.getByRole('dialog', { name: 'Synthetic garden details', exact: true })
   await details.getByRole('button', { name: 'Mark active', exact: true }).click()
-  await details.getByRole('button', { name: '2 days', exact: true }).click()
+  await page.clock.setFixedTime(new Date('2026-09-08T20:00:00Z'))
+  await page.locator('.project-card.active').click()
+  await details.getByRole('button', { name: 'Stop', exact: true }).click()
   await page.getByRole('button', { name: 'History', exact: true }).click()
 
   const period = page.getByRole('region', { name: 'tues september 8', exact: true })
   const backstory = page.getByRole('region', { name: 'backstory', exact: true })
-  await expect(period.locator('li')).toHaveText([/Synthetic garden\s*2d/])
+  await expect(period.locator('li')).toHaveText([/Synthetic garden\s*Started.*Stopped/])
   await period.getByRole('button', { name: 'Start writing…' }).click()
   await page.keyboard.type('Synthetic period notes')
   await backstory.getByRole('button', { name: 'Start writing…' }).click()
@@ -473,9 +467,10 @@ test('the tap that opens a project cannot also press a control in its details', 
     const { x, y, width, height } = button.getBoundingClientRect()
     button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x + width / 2, clientY: y + height / 2 }))
   })
-  await expect(details.getByRole('group', { name: 'Days active' })).toHaveCount(0)
+  await expect(markActive).toBeVisible()
   await markActive.click()
-  await expect(details.getByRole('group', { name: 'Days active' })).toBeVisible()
+  await expect(details).toBeHidden()
+  await expect(page.locator('.project-card.active')).toContainText('Synthetic project')
 })
 
 async function pasteLinkOverText(editor: import('@playwright/test').Locator, link: string, start: number, end: number) {
@@ -783,40 +778,27 @@ test('undo in an unsaved project field undoes typing, and undoing an add leaves 
   expect((await readState(page)).projects.find((project: any) => project.name === 'Synthetic kept').items[0].text).toBe('One')
 })
 
-test('generating a day with no project active right now settles ended projects and picks new ones', async ({ page }) => {
-  // Projects picked at 9 p.m. in Vancouver on the 9th for one day.
-  await page.clock.install({ time: new Date('2026-09-10T04:00:00Z') })
+test('generating a day with no current project opens the picker and preserves its writing', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-10T04:00:00Z'))
   await page.goto('/')
   await openView(page, 'Projects')
-  for (const name of ['Synthetic next', 'Synthetic kept', 'Synthetic ended']) await addProject(page, name)
+  for (const name of ['Synthetic next', 'Synthetic previous']) await addProject(page, name)
+  const previous = page.getByRole('dialog', { name: 'Synthetic previous details', exact: true })
+  await page.locator('.project-card', { hasText: 'Synthetic previous' }).click()
+  await previous.getByRole('button', { name: 'Mark active', exact: true }).click()
+  await page.clock.setFixedTime(new Date('2026-09-10T15:00:00Z'))
+  await page.locator('.project-card.active').click()
+  await previous.getByRole('button', { name: 'Complete', exact: true }).click()
+  await openView(page, 'Today')
   await page.evaluate(async () => {
     const path = '/src/lib/store.ts'
     const { plannerStore } = await import(/* @vite-ignore */ path)
-    let state: any
-    plannerStore.subscribe((value: any) => { state = value })()
-    // Both end at 7 a.m. on the 10th, before noon on the generated day.
-    for (const project of state.projects.filter((project: any) => project.name !== 'Synthetic next')) plannerStore.setProjectActiveDays(project.id, 1)
     plannerStore.setActivePlanDate('2026-09-10')
   })
-  // 8 a.m. on the 10th: both ended at 7 a.m.
-  await page.clock.setSystemTime(new Date('2026-09-10T15:00:00Z'))
 
   await generateDay(page)
   const pick = page.getByRole('dialog', { name: 'Pick projects', exact: true })
-  await expect(pick.locator('.pick')).toHaveText(['Synthetic endedended', 'Synthetic keptended', 'Synthetic next'])
-  const days = pick.getByRole('group', { name: 'Days active' }).getByRole('button')
-  await expect(days.first()).toBeDisabled()
-
-  // Searching filters the open projects; ended and picked ones stay listed.
-  const search = pick.getByRole('searchbox', { name: 'Search projects' })
-  await search.fill('zzz')
-  await expect(pick.locator('.pick')).toHaveText(['Synthetic endedended', 'Synthetic keptended'])
-  await search.fill('next')
-  await pick.getByRole('button', { name: 'Synthetic next' }).click()
-  await search.fill('zzz')
-  await expect(pick.locator('.pick')).toHaveText(['Synthetic endedended', 'Synthetic keptended', 'Synthetic next'])
-  await pick.getByRole('button', { name: 'Synthetic next' }).click()
-  await search.fill('')
+  await expect(pick.getByRole('button', { name: 'Pick', exact: true })).toBeDisabled()
 
   // The outgoing session's History writing is editable here.
   const outgoing = pick.getByRole('region', { name: 'wed september 9', exact: true })
@@ -844,22 +826,17 @@ test('generating a day with no project active right now settles ended projects a
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!).plans.length)).toBe(0)
 
   await generateDay(page)
-  await pick.locator('li', { hasText: 'Synthetic ended' }).getByRole('button', { name: 'Complete', exact: true }).click()
   await pick.getByRole('button', { name: /^Synthetic next/ }).click()
   await pick.getByRole('textbox', { name: 'New project name' }).fill('Synthetic new')
   await pick.getByRole('button', { name: 'Add', exact: true }).click()
-  await pick.getByRole('button', { name: '2 days', exact: true }).click()
+  await pick.getByRole('button', { name: 'Pick', exact: true }).click()
   await expect(pick).toBeHidden()
 
   const { projects } = await readState(page)
   const byName = Object.fromEntries(projects.map((project: any) => [project.name, project]))
-  expect(byName['Synthetic ended'].completedAt).toBeTruthy()
-  expect(byName['Synthetic ended'].activeUntil).toBeUndefined()
-  expect(byName['Synthetic kept'].completedAt).toBeUndefined()
-  expect(byName['Synthetic kept'].activeUntil).toBeUndefined()
-  // Two days from 7 a.m. on the generated day.
-  expect(byName['Synthetic next'].activeUntil).toBe('2026-09-12T14:00:00.000Z')
-  expect(byName['Synthetic new'].activeUntil).toBe('2026-09-12T14:00:00.000Z')
+  expect(byName['Synthetic previous'].activeSelection).toBeUndefined()
+  expect(byName['Synthetic next'].activeSelection.start).toBe('2026-09-10T15:00:00.000Z')
+  expect(byName['Synthetic new'].activeSelection.start).toBe('2026-09-10T15:00:00.000Z')
   await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
 
   await openView(page, 'Projects')
@@ -868,11 +845,11 @@ test('generating a day with no project active right now settles ended projects a
   // The new stretch is filed with the writing about it.
   const newSession = page.getByRole('region', { name: 'thurs september 10', exact: true })
   await expect(newSession).toContainText('Synthetic approach')
-  await expect(newSession.locator('li', { hasText: 'Synthetic next' })).toContainText('2d')
-  await expect(newSession.locator('li', { hasText: 'Synthetic new' })).toContainText('2d')
+  await expect(newSession.locator('li', { hasText: 'Synthetic next' })).toContainText('Active')
+  await expect(newSession.locator('li', { hasText: 'Synthetic new' })).toContainText('Active')
   await openView(page, 'Today')
 
-  // With a project active right now, a day after it lapses still plans without a pick.
+  // A later day still plans without another pick.
   await page.evaluate(async () => {
     const path = '/src/lib/store.ts'
     const { plannerStore } = await import(/* @vite-ignore */ path)
@@ -908,10 +885,10 @@ test('deferred project picking adds a linked first task for the planned date', a
   await expect(pick.getByRole('heading', { name: 'thurs september 10', exact: true })).toBeVisible()
   await expect(pick.getByRole('button', { name: 'Add to day', exact: true })).toHaveCount(0)
   await pick.getByRole('button', { name: 'Synthetic next', exact: true }).click()
-  await pick.getByRole('button', { name: '1 day', exact: true }).click()
+  await pick.getByRole('button', { name: 'Pick', exact: true }).click()
   await expect(pick).toBeHidden()
   const { projects } = await readState(page)
-  expect(projects.find((project: any) => project.name === 'Synthetic next').activeUntil).toBe('2026-09-11T14:00:00.000Z')
+  expect(projects.find((project: any) => project.name === 'Synthetic next').activeSelection.start).toBe('2026-09-09T19:00:00.000Z')
 })
 
 test('the Projects page opens the project pick on demand', async ({ page, isMobile }) => {
@@ -930,11 +907,11 @@ test('the Projects page opens the project pick on demand', async ({ page, isMobi
     await expect(pick.getByRole('textbox', { name: 'New project name' })).toHaveValue('Synthetic picked')
   }
   await pick.getByRole('button', { name: 'Add', exact: true }).click()
-  await pick.getByRole('button', { name: '1 day', exact: true }).click()
+  await pick.getByRole('button', { name: 'Pick', exact: true }).click()
   await expect(pick).toBeHidden()
 
   const { projects } = await readState(page)
-  expect(projects.find((project: any) => project.name === 'Synthetic picked').activeUntil).toBe('2026-09-10T14:00:00.000Z')
+  expect(projects.find((project: any) => project.name === 'Synthetic picked').activeSelection.start).toMatch(/^2026-09-09T19:00:/)
   await expect(page.locator('.project-card.active')).toHaveText(/Synthetic picked/)
 })
 

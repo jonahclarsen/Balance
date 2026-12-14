@@ -8,7 +8,7 @@
   import ProjectHistoryNoteEditor from './ProjectHistoryNoteEditor.svelte'
   import { mountInContentShell } from './contentShellOverlay'
   import {
-    historyDayHeading, isProjectOpen, periodDays, periodFromDays, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay,
+    formatProjectTimestamp, historyDayHeading, isProjectOpen, periodDays, periodFromDays, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay,
     projectHistoryNoteId, projectHistoryPeriods, type ProjectHistoryEntry,
   } from './projects'
   export let projects: Project[] = []
@@ -29,9 +29,6 @@
   $: pickable = [...projects.filter(isProjectOpen), ...projects.filter((project) => !isProjectOpen(project))]
   $: draftValid = Boolean(draft?.projectId && draft.first && draft.last && draft.first <= draft.last)
 
-  function dayCount(first: string, last: string) {
-    return Math.round((Date.parse(`${last}T12:00:00Z`) - Date.parse(`${first}T12:00:00Z`)) / 86_400_000) + 1
-  }
   function today() {
     const now = new Date()
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -40,7 +37,8 @@
     draft = { periodId: null, projectId: pickable[0]?.id ?? '', first: today(), last: today() }
   }
   function editEntry({ project, period }: ProjectHistoryEntry) {
-    const { first, last } = periodDays(period)
+    if (!period.end) return
+    const { first, last } = periodDays({ ...period, end: period.end })
     draft = { periodId: period.id, projectId: project.id, first, last, original: { first, last, start: period.start, end: period.end } }
   }
   function save() {
@@ -67,13 +65,23 @@
       {#if period.entries.length}
         <ul>
           {#each period.entries as entry (entry.period.id)}
-            {@const days = periodDays(entry.period)}
-            <li>
-              <button type="button" style:--project-color={entry.project.color} on:click={() => editEntry(entry)}>
-                <span class="project-dot" aria-hidden="true"></span>
-                <span class="history-name">{entry.project.name}</span>
-                <span class="history-days">{dayCount(days.first, days.last)}d</span>
-              </button>
+            <li style:--project-color={entry.project.color}>
+              {#if entry.period.end}
+                <button class="history-row" type="button" on:click={() => editEntry(entry)}>
+                  <span class="project-dot" aria-hidden="true"></span>
+                  <span class="history-name">{entry.project.name}</span>
+                  <span class="history-time">
+                    <span>Started {formatProjectTimestamp(entry.period.start)}</span>
+                    <span>{entry.period.outcome === 'completed' ? 'Completed' : entry.period.outcome === 'archived' ? 'Archived' : entry.period.outcome === 'stopped' ? 'Stopped' : 'Ended'} {formatProjectTimestamp(entry.period.end)}</span>
+                  </span>
+                </button>
+              {:else}
+                <div class="history-row">
+                  <span class="project-dot" aria-hidden="true"></span>
+                  <span class="history-name">{entry.project.name}</span>
+                  <span class="history-time">Started {formatProjectTimestamp(entry.period.start)} · Active</span>
+                </div>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -121,10 +129,9 @@
   .history-add { justify-self: start; font-size: 14px; padding: 8px 12px; }
   .history-period { display: grid; gap: 10px; min-width: 0; }
   ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-  li button { display: grid; grid-template-columns: auto minmax(0, 1fr) 3ch; align-items: center; gap: 10px; width: 100%; text-align: left; font-size: 14px; padding: 9px 12px; }
+  .history-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; text-align: left; font-size: 14px; padding: 9px 12px; }
   .history-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .history-days { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-  .history-days { text-align: right; }
+  .history-time { grid-column: 2; display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--muted); font-size: 13px; }
   .project-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--project-color); }
   .history-editor { display: grid; gap: 14px; }
   .history-projects { display: flex; flex-wrap: wrap; gap: 6px; max-height: 40vh; overflow-y: auto; }

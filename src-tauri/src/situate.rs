@@ -73,6 +73,11 @@ const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 /// How far ahead `changeAt` looks. Widgets show changes within the hour, so
 /// they also need to know when one enters that hour.
 const CHANGE_HORIZON_MS: i64 = 24 * 60 * 60_000;
+fn active_projects_override(doc: &Value, id: &str) -> Option<(i64, i64)> {
+    let start = number(&doc["manual"][id]);
+    (id == "active-projects" && start > 0).then(|| (start, start.saturating_add(60 * 60_000)))
+}
+
 pub(crate) fn status(doc: &Value, platform: &str, now: i64) -> Value {
     let mut current = evaluate(doc, platform, now);
     // `changeAt` is when each mode next turns on or off, as in the app's `nextChange`.
@@ -86,6 +91,7 @@ pub(crate) fn status(doc: &Value, platform: &str, now: i64) -> Value {
             .flat_map(|e| [number(&e["at"]), number(&e["end"])])
             .chain(windows.iter().filter(|w| w["mode"] == id).flat_map(|w| [number(&w["at"]), number(&w["end"])]))
             .chain(grants.iter().filter(|g| g["mode"] == id).map(|g| number(&g["until"])))
+            .chain(active_projects_override(doc, id.as_str().unwrap_or("")).into_iter().flat_map(|(at, end)| [at, end]))
             .filter(|&t| t > now && t <= now + CHANGE_HORIZON_MS)
             .collect();
         times.sort_unstable();
@@ -138,9 +144,20 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
             continue;
         }
         let id = mode["id"].as_str().unwrap_or("");
-        // Reminder modes block nothing; they are on inside their generated daily windows.
+        if id == "no-active-project" {
+            continue;
+        }
+        // Reminder modes block nothing and can have an extra manual window.
         if mode["reminder"].is_object() {
             let mut active = false;
+            if let Some((start, stop)) = active_projects_override(doc, id) {
+                active = start <= now && now < stop;
+                if start > now {
+                    refresh = refresh.min(start);
+                } else if stop > now {
+                    refresh = refresh.min(stop);
+                }
+            }
             for window in doc["windows"].as_array().into_iter().flatten().filter(|w| w["mode"] == id) {
                 let (start, stop) = (number(&window["at"]), number(&window["end"]));
                 active |= start <= now && now < stop;
@@ -544,7 +561,7 @@ fn shared_rules(doc: &Value) -> Value {
 #[cfg(any(test, target_os = "android"))]
 fn reminders(rules: &Value) -> serde_json::Map<String, Value> {
     rules["modes"].as_array().into_iter().flatten()
-        .filter(|mode| !mode["reminder"].is_null())
+        .filter(|mode| !mode["reminder"].is_null() && mode["id"] != "no-active-project")
         .map(|mode| (mode["id"].as_str().unwrap_or("").to_string(), mode["reminder"].clone()))
         .collect()
 }

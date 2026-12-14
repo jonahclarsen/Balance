@@ -165,10 +165,10 @@ private struct BalanceSnapshot: Codable {
         themeId: "violet"
     )
 
-    /// Projects stop being active at `activeUntil`, which can pass between
+    /// Legacy timed picks can expire between
     /// snapshot publications, so every render re-checks it.
     func projects(activeAt date: Date) -> [ActiveProject] {
-        (activeProjects ?? []).filter { $0.expiresAt.map { $0 > date } ?? false }
+        (activeProjects ?? []).filter { $0.expiresAt.map { $0 > date } ?? ($0.activeUntil == nil) }
     }
 
     func nextProjectExpiry(after date: Date) -> Date? {

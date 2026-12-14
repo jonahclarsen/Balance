@@ -18,7 +18,6 @@ import {
   generateListFromTemplate,
   shiftCalendarDateISO,
 } from '../../src/lib/planner'
-import { projectActiveUntil } from '../../src/lib/projects'
 import { noteTimeHTML } from '../../src/lib/noteTimeMarkup'
 import type { AppState, DailyTemplate, NoteItem, NoteItemKind, PlanItem, TemplateItem } from '../../src/lib/types'
 
@@ -214,7 +213,7 @@ export function createScreenshotState(today: string): AppState {
   }
   const daysAgo = (days: number) => new Date(`${shiftCalendarDateISO(today, -days)}T18:00:00`).toISOString()
   state.projects = [
-    { ...project('Learn piano', 'Play three pieces from memory by spring.', '#7b5bd6'), activeUntil: projectActiveUntil(3) },
+    { ...project('Learn piano', 'Play three pieces from memory by spring.', '#7b5bd6'), activeSelection: { id: 'piano-selection', start: daysAgo(2) } },
     project('Garden redesign', 'Native plants and a small vegetable bed.', '#46b887'),
     project('Short story', 'Finish a 5,000-word draft.', '#f0a23e'),
     project('Photo album', 'Print and arrange the summer trip photos.', '#e0607e'),

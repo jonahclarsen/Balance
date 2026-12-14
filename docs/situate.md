@@ -23,12 +23,14 @@ starts it. Planner data is never shared with integrations.
   a minute in bed with the lights off and Herdr muted. Passes last 50 minutes, or
   25 minutes after the late-night boundary; a pass still running at the boundary drops to 25.
 - **Discord:** mobile only, manually enabled.
-- **Active Projects** (7 a.m. until the later of 7:30 p.m. and sunset + 2 hours),
-  **High-Friction Project** (from then until the later of 8:30 p.m. and sunset + 3 hours)
-  and **No Active Project** (from then until 7 a.m.): reminder modes. They block nothing, have no quiz and can't be turned off; they
-  appear in the sidebar only while on, and clicking one shows its description.
-  A reminder's start or end can be a clock time alone or the later of that and sunset
-  plus an offset.
+- **Active Projects** runs from 7 a.m. until the later of 7:30 p.m. and sunset + 2 hours.
+  **Turn on for 1 hour** adds an hour from the moment you press it.
+- **High-Friction Project** runs from the later of 7:30 p.m. and sunset + 2 hours
+  until the later of 8:30 p.m. and sunset + 3 hours.
+
+These reminders block no apps or websites, have no quiz, and show their description
+when clicked in the sidebar. A reminder's start or end can use a clock time alone
+or the later of that time and sunset plus an offset.
 
 Each mode has a description, shown on its card and in the notification when it
 turns on, a color used across Balance while it is on, and a device list (desktop, mobile, or

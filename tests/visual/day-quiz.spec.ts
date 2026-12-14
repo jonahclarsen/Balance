@@ -138,8 +138,7 @@ test('a day row can wait for no active project, shown by a row indicator', async
   await expect(quiz).toBeHidden()
   await expect(page.getByRole('region', { name: 'Daily plan' }).locator('[data-plan-text-input]')).toHaveText(['Breakfast', 'Pick projects'])
 
-  // Activity is judged at noon on the generated day: a project active until
-  // 7 a.m. on the 10th counts on the 9th but not the 10th.
+  // Current picks gate future days until the project is stopped.
   const generated = await page.evaluate(async () => {
     const path = '/src/lib/store.ts'
     const { plannerStore } = await import(/* @vite-ignore */ path)
@@ -148,14 +147,16 @@ test('a day row can wait for no active project, shown by a row indicator', async
     const template = read().templates.at(-1)
     const gated = template.items.find((item: any) => item.id === read().templateItemConditions[0].id)
     const project = plannerStore.addProject('Synthetic project')
-    plannerStore.setProjectActiveDays(project, 2)
+    plannerStore.setProjectActive(project, true)
     const items = (date: string) => {
       plannerStore.generatePlan(template.id, date, false, { [gated.id]: gated.options[0].id })
       return read().plans.find((plan: any) => plan.date === date).items.map((item: any) => item.text)
     }
-    return { active: items('2026-10-09'), lapsed: items('2026-10-10') }
+    const active = items('2026-10-09')
+    plannerStore.setProjectActive(project, false)
+    return { active, stopped: items('2026-10-10') }
   })
-  expect(generated).toEqual({ active: ['Breakfast'], lapsed: ['Breakfast', 'Pick projects'] })
+  expect(generated).toEqual({ active: ['Breakfast'], stopped: ['Breakfast', 'Pick projects'] })
 
   await openView(page, 'Days')
   await gate.click()

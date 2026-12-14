@@ -9,7 +9,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { noteItemsEqual } from './noteEditor/noteItems'
 import { pickerColorToHex } from './colors'
 import { projectRootTask, projectTasks, withProjectTasks } from './projectTasks'
-import { isProjectActive, projectActiveUntil, projectActiveUntilOn, projectStartOn, templateForGeneration, withActiveUntil } from './projects'
+import { endProjectSelection, migrateProjectSelection, needsProjectSelectionMigration, startProjectSelection, templateForGeneration } from './projects'
 import { derived, get, writable, type Writable } from 'svelte/store'
 import { loadCollapsedIds } from './collapsedPlanItems'
 import {
@@ -966,6 +966,7 @@ function createPlannerStore() {
         if (sameStoredValue(current.operations, parsed.operations) && current.activePlanDate === parsed.activePlanDate) return current
         return { ...current, operations: parsed.operations, activePlanDate: parsed.activePlanDate }
       })
+      plannerStore.migrateProjectSelections()
       return
     }
   }
@@ -2364,44 +2365,40 @@ function createPlannerStore() {
       },
     },
 
-    // Zero days ends the active stretch now.
-    setProjectActiveDays(projectId: Id, days: number) {
-      const now = new Date()
-      const activeUntil = days > 0 ? projectActiveUntil(days, now) : null
-      commitEntities('set_project_active', { projectId, days }, (state) => ({
-        ...state,
-        projects: state.projects.map((project) => {
-          if (project.id !== projectId || project.archived || project.completedAt) return project
-          return { ...withActiveUntil(project, activeUntil, now, () => createId('project-period')), updatedAt: now.toISOString() }
-        }),
-      }))
-    },
-
-    // One undo step for a generated day's project pick: ended projects are
-    // completed, archived or reopened, then the picks are active from that day.
-    reviewProjects(date: string, endings: Record<Id, 'completed' | 'archived' | 'open'>, activeIds: Id[], days: number) {
+    migrateProjectSelections() {
+      if (!get(store).projects.some(needsProjectSelectionMigration)) return
       const timestamp = nowISO()
-      const activeUntil = projectActiveUntilOn(date, days)
-      commitEntities('review_projects', { date, endings, activeIds, days }, (state) => ({
+      commitEntities('migrate_project_selections', {}, (state) => ({
         ...state,
-        projects: state.projects.map((project) => {
-          const ending = endings[project.id]
-          const picked = activeIds.includes(project.id)
-          if ((!ending && !picked) || project.archived || project.completedAt) return project
-          const rest = withActiveUntil(project, picked && (!ending || ending === 'open') ? activeUntil : null, new Date(timestamp), () => createId('project-period'), projectStartOn(date, new Date(timestamp)))
-          if (ending === 'completed') return { ...rest, completedAt: timestamp, updatedAt: timestamp }
-          if (ending === 'archived') return { ...rest, archived: true, archivedAt: timestamp, updatedAt: timestamp }
-          return { ...rest, updatedAt: timestamp }
-        }),
+        projects: state.projects.map((project) => migrateProjectSelection(project, timestamp)),
+      }), { undoable: false })
+    },
+
+    setProjectActive(projectId: Id, active: boolean) {
+      const timestamp = nowISO()
+      const createPeriodId = () => createId('project-period')
+      commitEntities('set_project_active', { projectId, active }, (state) =>
+        updateProjectRecord(state, projectId, (project) => active
+          ? startProjectSelection(project, timestamp, createPeriodId)
+          : endProjectSelection(project, timestamp, 'stopped')))
+    },
+
+    pickProjects(activeIds: Id[]) {
+      if (activeIds.length === 0) return
+      const timestamp = nowISO()
+      const picked = new Set(activeIds)
+      commitEntities('review_projects', { activeIds }, (state) => ({
+        ...state,
+        projects: state.projects.map((project) => picked.has(project.id)
+          ? startProjectSelection(project, timestamp, () => createId('project-period'))
+          : project),
       }))
     },
 
-    // Adds or edits a recorded active stretch, possibly moving it to another
-    // project. Editing the current stretch moves when the project stops.
+    // Adds or edits a recorded stretch, possibly moving it to another project.
     saveProjectActivePeriod(periodId: Id | null, projectId: Id, start: string, end: string) {
       if (!(Date.parse(end) > Date.parse(start))) return
       const id = periodId ?? createId('project-period')
-      const now = Date.now()
       commitEntities('save_project_active_period', { periodId: id, projectId }, (state) => {
         if (!state.projects.some((project) => project.id === projectId)) return state
         const timestamp = nowISO()
@@ -2411,16 +2408,13 @@ function createPlannerStore() {
             const periods = project.activePeriods ?? []
             const existing = periods.find((period) => period.id === id)
             if (!existing && project.id !== projectId) return project
-            const wasCurrent = Boolean(existing) && isProjectActive(project, now) && existing!.end === project.activeUntil
             const kept = periods.filter((period) => period.id !== id)
             const activePeriods = project.id === projectId
               ? [...kept, { ...existing, id, start, end }].sort((a, b) => a.start.localeCompare(b.start))
               : kept
-            const { activeUntil, activePeriods: _activePeriods, ...rest } = project
-            const nextActiveUntil = !wasCurrent ? activeUntil : project.id === projectId && Date.parse(end) > now ? end : undefined
+            const { activePeriods: _activePeriods, ...rest } = project
             return {
               ...rest,
-              ...(nextActiveUntil ? { activeUntil: nextActiveUntil } : {}),
               ...(activePeriods.length ? { activePeriods } : {}),
               updatedAt: timestamp,
             }
@@ -2430,7 +2424,6 @@ function createPlannerStore() {
     },
 
     deleteProjectActivePeriod(periodId: Id) {
-      const now = Date.now()
       commitEntities('delete_project_active_period', { periodId }, (state) => {
         const owner = state.projects.find((project) => project.activePeriods?.some((period) => period.id === periodId))
         if (!owner) return state
@@ -2438,13 +2431,10 @@ function createPlannerStore() {
           ...state,
           projects: state.projects.map((project) => {
             if (project !== owner) return project
-            const period = project.activePeriods!.find(({ id }) => id === periodId)!
-            const wasCurrent = isProjectActive(project, now) && period.end === project.activeUntil
-            const { activeUntil, activePeriods, ...rest } = project
+            const { activePeriods, ...rest } = project
             const kept = activePeriods!.filter(({ id }) => id !== periodId)
             return {
               ...rest,
-              ...(activeUntil && !wasCurrent ? { activeUntil } : {}),
               ...(kept.length ? { activePeriods: kept } : {}),
               updatedAt: nowISO(),
             }
@@ -4076,12 +4066,14 @@ function withProjectDone(project: Project, done: boolean): Project {
 }
 
 function withProjectStatus(project: Project, status: ProjectStatus, timestamp: string): Project {
-  const { completedAt: _completedAt, archivedAt: _archivedAt, ...rest } = withActiveUntil(project, null, new Date(timestamp), () => createId('project-period'))
+  const next = status === 'open' ? migrateProjectSelection(project, timestamp) : endProjectSelection(project, timestamp, status)
+  const { completedAt: _completedAt, archivedAt: _archivedAt, ...rest } = next
   return {
     ...rest,
     archived: status === 'archived',
-    ...(status === 'completed' ? { completedAt: timestamp } : {}),
-    ...(status === 'archived' ? { archivedAt: timestamp } : {}),
+    ...(status === 'completed' ? { completedAt: project.completedAt ?? timestamp } : {}),
+    ...(status === 'archived' && project.completedAt ? { completedAt: project.completedAt } : {}),
+    ...(status === 'archived' ? { archivedAt: project.archivedAt ?? timestamp } : {}),
     updatedAt: timestamp,
   }
 }

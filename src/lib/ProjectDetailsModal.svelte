@@ -11,10 +11,9 @@
   import { showCaretOnResize } from './showCaretOnResize'
   import { projectRootTask } from './projectTasks'
   import { buildItemTimeWarnings, type ItemLink } from './planner'
-  import { isProjectActive, PROJECT_ACTIVE_DAY_COUNTS } from './projects'
+  import { formatProjectTimestamp, isProjectActive, projectStartedAt } from './projects'
 
   export let project: Project
-  export let now: number
   export let onClose: () => void
   export let onOpenLink: (link: ItemLink) => void
   export let selection: {
@@ -39,18 +38,9 @@
   export let metrics: Metric[] = []
   export let notes: Note[] = []
   const tasks = plannerStore.projectTasks
-  let pickingDays = false
 
   $: root = projectRootTask(project)
-  $: active = isProjectActive(project, now)
-
-  function shortDate(iso: string) {
-    const date = new Date(iso)
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
-  }
-  function activeEnd(iso: string) {
-    return new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-  }
+  $: active = isProjectActive(project)
 
   function focusAtEnd(field: HTMLElement | null) {
     if (!field) return
@@ -73,8 +63,8 @@
     await tick()
     document.querySelector<HTMLElement>(`.project-tasks [data-plan-text-focus-target-id="${CSS.escape(itemId)}"]`)?.focus()
   }
-  function activate(project: Project, days: number) {
-    plannerStore.setProjectActiveDays(project.id, days)
+  function activate(project: Project, active: boolean) {
+    plannerStore.setProjectActive(project.id, active)
     onClose()
   }
   function setStatus(project: Project, status: 'open' | 'completed' | 'archived') {
@@ -141,30 +131,25 @@
       <button class="add-row" type="button" on:click={() => addTask(project.id)}>+ Add item</button>
     </div>
     {#if project.archived}
-      <p class="project-status">Archived{project.archivedAt ? ` ${shortDate(project.archivedAt)}` : ''}</p>
+      <p class="project-status">Archived{project.archivedAt ? ` ${formatProjectTimestamp(project.archivedAt)}` : ''}</p>
       <div class="project-actions">
         <button type="button" on:click={() => setStatus(project, 'open')}>Restore</button>
         <button class="ghost danger" type="button" on:click={() => deleteForever(project)}>Delete forever</button>
       </div>
     {:else if project.completedAt}
-      <p class="project-status">Completed {shortDate(project.completedAt)}</p>
+      <p class="project-status">Completed {formatProjectTimestamp(project.completedAt)}</p>
       <div class="project-actions">
         <button type="button" on:click={() => setStatus(project, 'open')}>Reopen</button>
         <button type="button" on:click={() => setStatus(project, 'archived')}>Archive</button>
       </div>
     {:else}
-      {#if active}<p class="project-status">Active until {activeEnd(project.activeUntil!)}</p>{/if}
-      {#if pickingDays}
-        <p class="project-status">For how many days?</p>
-        <div class="project-days" role="group" aria-label="Days active">
-          {#each PROJECT_ACTIVE_DAY_COUNTS as days}
-            <button type="button" aria-label={`${days} ${days === 1 ? 'day' : 'days'}`} on:click={() => activate(project, days)}>{days}</button>
-          {/each}
-        </div>
-      {/if}
+      {#if active}<p class="project-status">Started {formatProjectTimestamp(projectStartedAt(project))}</p>{/if}
       <div class="project-actions">
-        {#if !pickingDays}<button class="primary" type="button" on:click={() => pickingDays = true}>{active ? 'Change' : 'Mark active'}</button>{/if}
-        {#if active}<button type="button" on:click={() => activate(project, 0)}>Stop</button>{/if}
+        {#if active}
+          <button type="button" on:click={() => activate(project, false)}>Stop</button>
+        {:else}
+          <button class="primary" type="button" on:click={() => activate(project, true)}>Mark active</button>
+        {/if}
         <button type="button" on:click={() => setStatus(project, 'completed')}>Complete</button>
         <button type="button" on:click={() => setStatus(project, 'archived')}>Archive</button>
       </div>
@@ -180,7 +165,6 @@
      They shrink no further than this, so on short screens the card scrolls instead. */
   .project-details .project-tasks { --tree-sticky-base: 0px; flex-shrink: 1; min-height: 96px; overflow-y: auto; }
   .project-status { margin: 0; color: var(--muted); font-size: 13px; }
-  .project-actions, .project-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .project-actions button { font-size: 14px; padding: 8px 10px; }
-  .project-days button { min-width: 40px; font-size: 15px; padding: 8px 0; font-variant-numeric: tabular-nums; }
 </style>

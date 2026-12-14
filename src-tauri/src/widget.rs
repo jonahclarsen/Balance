@@ -50,15 +50,15 @@ pub(crate) struct WidgetSnapshot {
     pub(crate) active_projects: Vec<WidgetProject>,
 }
 
-/// A project the user marked active. `active_until` stays in the payload so
-/// widgets can hide it on time between snapshot publications.
+/// A project the user marked active. Old timed picks can still carry an expiry.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WidgetProject {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) color: String,
-    pub(crate) active_until: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) active_until: Option<String>,
 }
 
 impl WidgetSnapshot {
@@ -150,7 +150,7 @@ pub(crate) fn snapshot_from_plan(
 }
 
 /// Active projects in stored collection order: not archived, not completed,
-/// and with an `activeUntil` instant still in the future.
+/// with a current selection, or a still-live legacy pick.
 pub(crate) fn active_projects(projects: &Value, now: DateTime<Utc>) -> Vec<WidgetProject> {
     let Some(projects) = projects.as_array() else {
         return Vec::new();
@@ -176,14 +176,17 @@ pub(crate) fn active_projects(projects: &Value, now: DateTime<Utc>) -> Vec<Widge
             {
                 return None;
             }
-            let active_until = project
-                .get("activeUntil")
-                .and_then(Value::as_str)
-                .and_then(|value| DateTime::parse_from_rfc3339(value).ok())?
-                .with_timezone(&Utc);
-            if active_until <= now {
-                return None;
-            }
+            let active_until = if project["activeSelection"].is_object() {
+                None
+            } else {
+                let end = project["activeUntil"].as_str()
+                    .and_then(|value| DateTime::parse_from_rfc3339(value).ok())?
+                    .with_timezone(&Utc);
+                if end <= now {
+                    return None;
+                }
+                Some(end.to_rfc3339_opts(SecondsFormat::Secs, true))
+            };
             let name = project
                 .get("name")
                 .and_then(Value::as_str)
@@ -203,8 +206,7 @@ pub(crate) fn active_projects(projects: &Value, now: DateTime<Utc>) -> Vec<Widge
                 id: id.to_string(),
                 name: name.to_string(),
                 color: color.to_string(),
-                // One fixed format keeps every widget parser simple.
-                active_until: active_until.to_rfc3339_opts(SecondsFormat::Secs, true),
+                active_until,
             })
         })
         .take(MAX_ACTIVE_PROJECTS)
@@ -527,10 +529,10 @@ mod tests {
         assert_eq!(ids, ["project_late", "project_offset"]);
         assert_eq!(active[0].name, "Garden");
         assert_eq!(active[0].color, "#4a9b6f");
-        assert_eq!(active[0].active_until, "2026-10-21T08:30:00Z");
+        assert_eq!(active[0].active_until.as_deref(), Some("2026-10-21T08:30:00Z"));
         assert_eq!(active[1].name, "Untitled project");
         assert_eq!(active[1].color, "");
-        assert_eq!(active[1].active_until, "2026-10-20T13:00:00Z");
+        assert_eq!(active[1].active_until.as_deref(), Some("2026-10-20T13:00:00Z"));
         assert_eq!(
             serde_json::to_value(&active[0]).unwrap(),
             json!({ "id": "project_late", "name": "Garden", "color": "#4a9b6f", "activeUntil": "2026-10-21T08:30:00Z" })
@@ -541,7 +543,7 @@ mod tests {
     fn widget_caps_active_projects_and_tolerates_missing_collections() {
         let now = Utc.with_ymd_and_hms(2026, 10, 20, 12, 0, 0).unwrap();
         let projects = (0..5)
-            .map(|index| json!({ "id": format!("project_{index}"), "name": "P", "activeUntil": "2026-10-21T00:00:00Z" }))
+            .map(|index| json!({ "id": format!("project_{index}"), "name": "P", "activeSelection": { "id": "selection", "start": "2026-10-20T00:00:00Z" } }))
             .collect::<Vec<_>>();
 
         assert_eq!(active_projects(&json!(projects), now).len(), 3);

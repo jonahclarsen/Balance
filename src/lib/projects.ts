@@ -1,25 +1,15 @@
 import { projectTasksText } from './projectTasks'
 import type { DailyTemplate, Id, Project, ProjectActivePeriod, TemplateItem, TemplateItemCondition } from './types'
 
-export const PROJECT_ACTIVE_DAY_COUNTS = [1, 2, 3, 4, 5] as const
+// Historical notes and manually entered ranges use the original project day.
 const ACTIVE_DAY_START_HOUR = 7
-const DAY_MS = 24 * 60 * 60 * 1000
-
-// Active days count from the most recent 7 a.m., so activating at 6 a.m. for
-// one day ends at 7 a.m. the same morning.
-export function projectActiveUntil(days: number, now = new Date()): string {
-  const start = new Date(now)
-  start.setHours(ACTIVE_DAY_START_HOUR, 0, 0, 0)
-  if (start > now) start.setDate(start.getDate() - 1)
-  return new Date(start.getTime() + days * DAY_MS).toISOString()
-}
 
 export function isProjectOpen(project: Project): boolean {
   return !project.archived && !project.completedAt
 }
 
 export function isProjectActive(project: Project, now = Date.now()): boolean {
-  return isProjectOpen(project) && Boolean(project.activeUntil) && Date.parse(project.activeUntil!) > now
+  return isProjectOpen(project) && (Boolean(project.activeSelection) || Date.parse(project.activeUntil ?? '') > now)
 }
 
 // Matches a phrase in a project's name or tasks, ignoring case.
@@ -33,53 +23,77 @@ export function activeProjects(projects: Project[], now = Date.now()): Project[]
   return projects.filter((project) => isProjectActive(project, now))
 }
 
-// The earliest moment an active project lapses, for scheduling a refresh.
-export function nextProjectExpiry(projects: Project[], now = Date.now()): number | null {
-  let next: number | null = null
-  for (const project of activeProjects(projects, now)) {
-    const end = Date.parse(project.activeUntil!)
-    if (next === null || end < next) next = end
-  }
-  return next
+function legacyCurrentPeriod(project: Project): ProjectActivePeriod | undefined {
+  return project.activeUntil ? project.activePeriods?.findLast(({ end }) => end === project.activeUntil) : undefined
 }
 
-// The stretch that ends at activeUntil while the project is active.
-function currentPeriod(project: Project, now: number): ProjectActivePeriod | undefined {
-  if (!isProjectActive(project, now)) return undefined
-  const last = project.activePeriods?.at(-1)
-  return last?.end === project.activeUntil ? last : undefined
+export function projectStartedAt(project: Project): string {
+  return project.activeSelection?.start ?? legacyCurrentPeriod(project)?.start ?? project.updatedAt
 }
 
-// Sets or clears activeUntil and records the change in activePeriods:
-// extending the current stretch, ending it now, or starting a new one. A
-// stretch ended before its start never happened, so it leaves no record.
-export function withActiveUntil(project: Project, activeUntil: string | null, now = new Date(), createId: () => Id, start = now): Project {
-  const { activeUntil: _activeUntil, activePeriods: _activePeriods, ...rest } = project
-  const current = currentPeriod(project, now.getTime())
-  const periods = project.activePeriods ?? []
-  let activePeriods = periods
-  if (current) {
-    const end = activeUntil ?? now.toISOString()
-    activePeriods = Date.parse(end) < Date.parse(current.start)
-      ? periods.filter((period) => period !== current)
-      : periods.map((period) => period === current ? { ...period, end } : period)
-  } else if (activeUntil) {
-    activePeriods = [...periods, { id: createId(), start: start.toISOString(), end: activeUntil }]
+export function needsProjectSelectionMigration(project: Project): boolean {
+  return Boolean(project.activeUntil || (project.activeSelection && !isProjectOpen(project)))
+}
+
+export function migrateProjectSelection(project: Project, timestamp: string): Project {
+  if (!needsProjectSelectionMigration(project)) return project
+  const { activeUntil, ...rest } = project
+  if (!isProjectOpen(project)) {
+    // An older client can close a project without knowing about its selection.
+    if (!project.activeSelection) return rest
+    const outcome = project.archived ? 'archived' : 'completed'
+    const endedAt = (project.archived ? project.archivedAt : project.completedAt) || project.updatedAt || timestamp
+    return { ...recordSelectionEnd(rest, endedAt, outcome), updatedAt: project.updatedAt }
   }
+  if (project.activeSelection || !(Date.parse(activeUntil ?? '') > Date.parse(timestamp))) return rest
+  const period = legacyCurrentPeriod(project)
+  if (!period) return { ...rest, activeSelection: { id: `${project.id}-legacy-selection`, start: project.updatedAt || timestamp } }
+  const { end: _end, ...selection } = period
   return {
     ...rest,
-    ...(activeUntil ? { activeUntil } : {}),
-    ...(activePeriods.length ? { activePeriods } : {}),
+    activeSelection: { ...selection, start: Date.parse(selection.start) > Date.parse(timestamp) ? project.updatedAt || timestamp : selection.start },
+    activePeriods: project.activePeriods!.filter(({ id }) => id !== selection.id),
   }
 }
 
-export type ProjectHistoryEntry = { project: Project; period: ProjectActivePeriod }
+export function startProjectSelection(project: Project, timestamp: string, createId: () => Id): Project {
+  if (!isProjectOpen(project) || project.activeSelection) return project
+  const migrated = migrateProjectSelection(project, timestamp)
+  return { ...migrated, activeSelection: migrated.activeSelection ?? { id: createId(), start: timestamp }, updatedAt: timestamp }
+}
+
+function recordSelectionEnd(project: Project, timestamp: string, outcome: NonNullable<ProjectActivePeriod['outcome']>): Project {
+  const { activeSelection, ...rest } = project
+  if (!activeSelection) return project
+  return {
+    ...rest,
+    activePeriods: [...(project.activePeriods ?? []).filter(({ id }) => id !== activeSelection.id), {
+      ...activeSelection,
+      end: timestamp,
+      outcome,
+    }],
+    updatedAt: timestamp,
+  }
+}
+
+export function endProjectSelection(project: Project, timestamp: string, outcome: NonNullable<ProjectActivePeriod['outcome']>): Project {
+  return recordSelectionEnd(migrateProjectSelection(project, timestamp), timestamp, outcome)
+}
+
+export function formatProjectTimestamp(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+export type ProjectHistoryEntry = { project: Project; period: Omit<ProjectActivePeriod, 'end'> & { end?: string } }
 
 // Every recorded stretch, most recent first.
 export function projectHistory(projects: Project[]): ProjectHistoryEntry[] {
   return projects
-    .flatMap((project) => (project.activePeriods ?? []).map((period) => ({ project, period })))
-    .sort((a, b) => b.period.start.localeCompare(a.period.start) || b.period.end.localeCompare(a.period.end))
+    .flatMap((project) => {
+      const selection = project.activeSelection && isProjectOpen(project) ? [project.activeSelection] : []
+      return [...(project.activePeriods ?? []), ...selection].map((period) => ({ project, period }))
+    })
+    .sort((a, b) => b.period.start.localeCompare(a.period.start))
 }
 
 function localDate(time: number): string {
@@ -107,7 +121,7 @@ export type ProjectHistoryPeriod = { day: string; entries: ProjectHistoryEntry[]
 export function projectHistoryPeriods(projects: Project[], notedDays: string[] = []): ProjectHistoryPeriod[] {
   const byDay = new Map<string, ProjectHistoryEntry[]>()
   for (const entry of projectHistory(projects)) {
-    const { first } = periodDays(entry.period)
+    const first = localDate(Date.parse(entry.period.start) - ACTIVE_DAY_START_HOUR * 60 * 60 * 1000)
     byDay.set(first, [...(byDay.get(first) ?? []), entry])
   }
   for (const day of notedDays) if (!byDay.has(day)) byDay.set(day, [])
@@ -155,31 +169,13 @@ function noonOn(date: string): number {
   return new Date(`${date}T12:00:00`).getTime()
 }
 
-// Whether any project is active at noon on the given day.
+// Current picks also apply when generating a day ahead.
 export function hasActiveProjectOn(projects: Project[], date: string): boolean {
   return projects.some((project) => isProjectActive(project, noonOn(date)))
 }
 
-// Picked while generating a day, active days count from 7 a.m. that day, so
-// picking one day tonight covers all of tomorrow.
-export function projectActiveUntilOn(date: string, days: number): string {
-  return projectActiveUntil(days, new Date(noonOn(date)))
-}
-
-// A stretch picked while generating another day starts at that day's 7 a.m.,
-// so History files it, and the writing about it, under the generated day.
-export function projectStartOn(date: string, now = new Date()): Date {
-  const today = localDate(now.getTime() - ACTIVE_DAY_START_HOUR * 60 * 60 * 1000)
-  return today === date ? now : new Date(periodFromDays(date, date).start)
-}
-
-// Open projects whose active stretch is over by noon on the given day.
-export function endedProjectsOn(projects: Project[], date: string): Project[] {
-  return projects.filter((project) => isProjectOpen(project) && project.activeUntil && Date.parse(project.activeUntil) <= noonOn(date))
-}
-
 // Planning today or a later day with open projects but none active right now
-// asks for new ones, so tomorrow can be planned before today's pick lapses.
+// asks for a pick.
 // Past days never ask.
 export function needsProjectPick(projects: Project[], date: string, today: string, now = Date.now()): boolean {
   return date >= today && projects.some(isProjectOpen) && activeProjects(projects, now).length === 0

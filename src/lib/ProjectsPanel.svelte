@@ -8,11 +8,9 @@
   import ProjectHistory from './ProjectHistory.svelte'
   import RichTextEditor from './RichTextEditor.svelte'
   import type { ItemLink } from './planner'
-  import { filterProjectsByPhrase, isProjectActive, isProjectOpen } from './projects'
+  import { filterProjectsByPhrase, formatProjectTimestamp, isProjectActive, isProjectOpen, projectStartedAt } from './projects'
   export let projects: Project[] = []
   export let linkedProjectId = ''
-  // Refreshed by the app each minute so active projects lapse on time.
-  export let now = Date.now()
   export let onOpenLink: (link: ItemLink) => void = () => {}
   // History is its own page, so the app remembers it like List History.
   export let showingHistory = false
@@ -38,18 +36,11 @@
   $: shown = filterProjectsByPhrase(projects, search)
   // Open projects lead with the most recently edited.
   $: open = shown.filter(isProjectOpen).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  $: active = open.filter((project) => isProjectActive(project, now))
+  $: active = open.filter((project) => isProjectActive(project))
   $: inactive = open.filter((project) => !active.includes(project))
   $: completed = shown.filter((project) => !project.archived && project.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))
   $: archived = shown.filter((project) => project.archived).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''))
 
-  function shortDate(iso: string) {
-    const date = new Date(iso)
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
-  }
-  function weekday(iso: string) {
-    return new Date(iso).toLocaleDateString(undefined, { weekday: 'short' })
-  }
   $: if (linkedProjectId) void reveal(linkedProjectId)
   async function reveal(id: string) {
     // A search could be hiding the linked project.
@@ -136,7 +127,7 @@
   {#if active.length}
     <section class="project-section" aria-labelledby="active-projects-title">
       <h3 id="active-projects-title">Active <span class="count">{active.length}</span></h3>
-      <div class="project-list">{#each active as project (project.id)}<ProjectCard {project} {search} active note={`until ${weekday(project.activeUntil!)}`} highlighted={highlightedId === project.id} onOpen={onOpenProject} />{/each}</div>
+      <div class="project-list">{#each active as project (project.id)}<ProjectCard {project} {search} active note={`Started ${formatProjectTimestamp(projectStartedAt(project))}`} highlighted={highlightedId === project.id} onOpen={onOpenProject} />{/each}</div>
     </section>
   {/if}
   {#if inactive.length || (!active.length && !searching)}
@@ -155,13 +146,13 @@
   {#if completed.length}
     <section class="project-section" aria-labelledby="completed-projects-title">
       <h3 id="completed-projects-title">Completed <span class="count">{completed.length}</span></h3>
-      <div class="project-list">{#each completed as project (project.id)}<ProjectCard {project} {search} note={shortDate(project.completedAt!)} highlighted={highlightedId === project.id} onOpen={onOpenProject} />{/each}</div>
+      <div class="project-list">{#each completed as project (project.id)}<ProjectCard {project} {search} note={formatProjectTimestamp(project.completedAt!)} highlighted={highlightedId === project.id} onOpen={onOpenProject} />{/each}</div>
     </section>
   {/if}
   {#if archived.length}
     <section class="project-section" aria-labelledby="archived-projects-title">
       <h3 id="archived-projects-title">Archived <span class="count">{archived.length}</span></h3>
-      <div class="project-list">{#each archived as project (project.id)}<ProjectCard {project} {search} note={project.archivedAt ? shortDate(project.archivedAt) : ''} highlighted={highlightedId === project.id} onOpen={onOpenProject} />{/each}</div>
+      <div class="project-list">{#each archived as project (project.id)}<ProjectCard {project} {search} note={project.archivedAt ? formatProjectTimestamp(project.archivedAt) : ''} highlighted={highlightedId === project.id} onOpen={onOpenProject} />{/each}</div>
     </section>
   {/if}
   {/if}

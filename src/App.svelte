@@ -334,9 +334,7 @@
 
   applyDefaultZoom()
   let currentDay = todayISO()
-  // Minute-resolution clock for active projects lapsing.
-  let projectClock = Date.now()
-  $: sidebarActiveProjects = activeProjects($plannerStore.projects, projectClock)
+  $: sidebarActiveProjects = activeProjects($plannerStore.projects)
   let mobileNavPreview: View | null = null
   let mobileNavRevision = 0
   $: selectedNavView = mobileNavPreview ?? view
@@ -2516,6 +2514,7 @@ return rows`
       plannerStore.purgeExpiredNotes()
       plannerStore.purgeExpiredIdeas()
       noteTrashCleanupTimer = window.setInterval(() => { plannerStore.purgeExpiredNotes(); plannerStore.purgeExpiredIdeas() }, 60 * 1000)
+      plannerStore.migrateProjectSelections()
       plannerStore.retireProjectCheckIns()
 
       // Android may serialize event-plugin registration with command IPC while
@@ -2712,7 +2711,6 @@ return rows`
 
   function refreshCurrentDay() {
     checkForUpdate()
-    projectClock = Date.now()
     applyIridescentHueShift()
     const nextDay = todayISO()
     if (nextDay !== currentDay) {
@@ -8205,7 +8203,6 @@ return rows`
         projects={$plannerStore.projects}
         {linkedProjectId}
         onOpenProject={(projectId) => openProjectId = projectId}
-        now={projectClock}
         showingHistory={view === 'projectHistory'}
         onSort={() => { sortLinkId = ''; view = 'projectSort' }}
         onShowHistory={openProjectHistory}
@@ -8656,7 +8653,6 @@ return rows`
           {listTemplates}
           {metrics}
           {notes}
-          now={projectClock}
           onClose={closeProjectDetails}
           onOpenLink={openProjectDetailsLink}
         />
@@ -8745,8 +8741,8 @@ return rows`
           onAdd={(name) => plannerStore.addProject(name)}
           onAddToDay={projectPick.canAddToDay ? () => finishProjectPick('add-to-day') : undefined}
           onSort={() => { finishProjectPick('cancelled'); sortLinkId = ''; view = 'projectSort' }}
-          onDone={(endings, activeIds, days) => {
-            if (projectPick) plannerStore.reviewProjects(projectPick.date, endings, activeIds, days)
+          onDone={(activeIds) => {
+            plannerStore.pickProjects(activeIds)
             finishProjectPick('picked')
           }}
           onClose={() => finishProjectPick('cancelled')}

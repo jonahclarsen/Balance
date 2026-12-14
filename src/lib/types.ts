@@ -314,9 +314,10 @@ export type Project = {
   // When it was archived; absent on projects archived before it existed.
   archivedAt?: string
   completedAt?: string
-  // Active until this instant, unless completed or archived first.
+  // Legacy timed pick, converted to a selection when loaded.
   activeUntil?: string
-  // Every active stretch, oldest first; the current one ends at activeUntil.
+  activeSelection?: { id: Id; start: string }
+  // Recorded stretches that have ended.
   activePeriods?: ProjectActivePeriod[]
   createdAt: string
   updatedAt: string
@@ -326,6 +327,7 @@ export type ProjectActivePeriod = {
   id: Id
   start: string
   end: string
+  outcome?: 'stopped' | 'completed' | 'archived'
 }
 
 // Writing on Projects > History: one per stretch start day, plus the backstory.

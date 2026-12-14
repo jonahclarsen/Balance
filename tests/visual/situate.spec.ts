@@ -221,6 +221,24 @@ test('sidebar shows only modes that are on; reminders open their description', a
 
 test.describe('without a sunset location', () => {
   test.use({ timezoneId: 'UTC' })
+  test('Active Projects turns on for an hour and survives a reload', async ({page}) => {
+    await page.clock.setFixedTime(Date.UTC(2026,9,17,22))
+    await page.reload()
+    await openView(page, 'Situate')
+    const mode = page.locator('article', { has: page.getByRole('heading', { name: 'Active Projects', exact: true }) })
+    await expect(mode.locator('.status')).toHaveText('Off')
+    await expect(page.getByRole('heading', {name:'No Active Project',exact:true})).toHaveCount(0)
+    await mode.getByRole('button', {name:'Turn on for 1 hour'}).click()
+    await expect(mode.locator('.status')).toHaveText('On')
+    await page.clock.setFixedTime(Date.UTC(2026,9,17,22,59,59))
+    await page.reload()
+    await openView(page, 'Situate')
+    await expect(mode.locator('.status')).toHaveText('On')
+    await page.clock.setFixedTime(Date.UTC(2026,9,17,23))
+    await page.clock.runFor(1001)
+    await expect(mode.locator('.status')).toHaveText('Off')
+  })
+
   test('sidebar pills count down to a mode turning on or off within the hour', async ({page}, testInfo) => {
     await page.clock.setSystemTime(Date.UTC(2026,9,17,19))
     await page.clock.runFor(1001)
