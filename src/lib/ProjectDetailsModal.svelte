@@ -51,11 +51,6 @@
     return new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
   }
 
-  function openDetailsLink(link: ItemLink) {
-    onClose()
-    onOpenLink(link)
-  }
-
   function focusAtEnd(field: HTMLElement | null) {
     if (!field) return
     field.focus({ preventScroll: true })
@@ -129,7 +124,7 @@
         {listTemplates}
         {metrics}
         {notes}
-        onOpenLink={openDetailsLink}
+        {onOpenLink}
         projectName
         hideTime
         collapsible

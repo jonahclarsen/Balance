@@ -431,6 +431,36 @@ test('a new project joins the top of Open, stays there through a reload, and und
   await expect(names).toHaveText(['Synthetic newer', 'Synthetic older'])
 })
 
+test('Projects restores edited details when returning within five minutes', async ({ page }) => {
+  const start = Date.parse('2026-09-09T19:00:00Z')
+  await page.clock.setFixedTime(start)
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await addProject(page, 'Synthetic garden')
+  const card = page.getByRole('button', { name: 'Synthetic garden', exact: true })
+  const details = page.getByRole('dialog', { name: 'Synthetic garden details', exact: true })
+  await card.click()
+  await addTask(details, 'Plant native flowers')
+
+  await openView(page, 'Notes')
+  await expect(details).toHaveCount(0)
+  await page.clock.setFixedTime(start + 299_000)
+  await openView(page, 'Projects')
+  await expect(details).toBeVisible()
+  await expect(taskInputs(details)).toHaveText(['Plant native flowers'])
+
+  await openView(page, 'Notes')
+  await page.clock.setFixedTime(start + 599_000)
+  await openView(page, 'Projects')
+  await expect(details).toHaveCount(0)
+
+  await page.locator('.project-card', { hasText: 'Synthetic garden' }).click()
+  await details.getByRole('button', { name: 'Close', exact: true }).click()
+  await openView(page, 'Notes')
+  await openView(page, 'Projects')
+  await expect(details).toHaveCount(0)
+})
+
 test('the tap that opens a project cannot also press a control in its details', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')

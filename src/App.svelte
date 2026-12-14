@@ -316,6 +316,9 @@
     : (resumesLastView && storedWorkspaceViewState?.view) || 'today'
   let linkedProjectId = ''
   let openProjectId = ''
+  const PROJECT_DETAILS_RETURN_MS = 5 * 60 * 1000
+  let projectDetailsView = view
+  let projectDetailsReturn: { projectId: Id; until: number } | null = null
 
   function applyDefaultZoom(zoom = APP_DEFAULT_ZOOM) {
     if (!isTauri()) {
@@ -963,8 +966,7 @@ return rows`
   // Before viewMaximized: returning to a recent IMAX page sets maximizedView.
   $: followViewWithImax(view)
   $: viewMaximized = maximizedView === view
-  // Project details can open over any page. Close them when navigating away.
-  $: if (view) closeProjectDetails()
+  $: followViewWithProjectDetails(view)
   $: openProject = $plannerStore.projects.find((project) => project.id === openProjectId)
   $: if (openProjectId && !openProject) closeProjectDetails()
   // The task tree being edited: the open project's, or the displayed day's.
@@ -1126,6 +1128,19 @@ return rows`
 
   function closeProjectDetails() {
     openProjectId = ''
+  }
+
+  function followViewWithProjectDetails(nextView: View) {
+    if (nextView === projectDetailsView) return
+    if (projectDetailsView === 'projects' && openProjectId) {
+      projectDetailsReturn = { projectId: openProjectId, until: Date.now() + PROJECT_DETAILS_RETURN_MS }
+    }
+    projectDetailsView = nextView
+    closeProjectDetails()
+    if (nextView === 'projects' && projectDetailsReturn) {
+      if (Date.now() < projectDetailsReturn.until) openProjectId = projectDetailsReturn.projectId
+      projectDetailsReturn = null
+    }
   }
 
   function openSidebarProject(projectId: Id) {
@@ -1754,6 +1769,12 @@ return rows`
     }
   }
 
+  function openProjectDetailsLink(link: ItemLink) {
+    const fromView = view
+    openLink(link, null)
+    if (view === fromView) closeProjectDetails()
+  }
+
   let navigationMessage = ''
   let navigationMessageTimer: ReturnType<typeof setTimeout>
   function unavailableLink() {
@@ -1887,8 +1908,7 @@ return rows`
       renderItemDisplayHTML(item.html, item.text, linkifyItemText(item.text, listTemplates, metrics, notes)),
       (link) => {
         if (openProject) {
-          openProjectId = ''
-          openLink(link, null)
+          openProjectDetailsLink(link)
         } else {
           openLink(link, { container: 'plan', containerId: activeTasks.id, itemId: item.id })
         }
@@ -8632,7 +8652,7 @@ return rows`
           {notes}
           now={projectClock}
           onClose={closeProjectDetails}
-          onOpenLink={(link) => openLink(link, null)}
+          onOpenLink={openProjectDetailsLink}
         />
       {/key}
     {/if}
