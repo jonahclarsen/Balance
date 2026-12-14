@@ -315,7 +315,7 @@
       /* Touches on the dimmed area belong to the overlay, not the page. */
       touch-action: none;
       /* Cover the safe areas with blur while keeping the card inside them. */
-      padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+      padding: calc(12px + var(--overlay-phone-top-inset, env(safe-area-inset-top))) calc(12px + env(safe-area-inset-right))
         calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
     }
 

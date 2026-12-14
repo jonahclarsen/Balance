@@ -34,6 +34,7 @@
   export let onPasteItem: (projectId: Id, itemId: Id) => void | Promise<void>
   export let onCutItem: (projectId: Id, itemId: Id) => void
   export let mobile = false
+  export let allowPageNavigation = false
   export let listTemplates: ListTemplate[] = []
   export let metrics: Metric[] = []
   export let notes: Note[] = []
@@ -89,7 +90,15 @@
   }
 </script>
 
-<OverlayModal linkURL={`balance://projects/${project.id}`} ariaLabel={`${project.name} details`} z={65} fill headerless {onClose}>
+<OverlayModal
+  linkURL={`balance://projects/${project.id}`}
+  ariaLabel={`${project.name} details`}
+  z={65}
+  fill
+  headerless
+  backdropStyle={allowPageNavigation ? '--overlay-phone-top-inset: var(--mobile-header-height);' : ''}
+  {onClose}
+>
   <div class="project-details" id={'project-details-' + project.id} style:--project-color={project.color}>
     <div class="project-tasks" data-plan-item-scope={project.id} use:focusNameAtEnd use:showCaretOnResize>
       <PlanItemEditor

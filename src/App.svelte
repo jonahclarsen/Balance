@@ -7135,7 +7135,12 @@ return rows`
     </div>
   {/if}
 
-  <header class="mobile-app-header" aria-label="Mobile app header" data-tauri-drag-region={isMac && !isMobile ? '' : undefined}>
+  <header
+    class="mobile-app-header"
+    class:project-details-open={view === 'projects' && Boolean(openProject)}
+    aria-label="Mobile app header"
+    data-tauri-drag-region={isMac && !isMobile ? '' : undefined}
+  >
     <div class="mobile-app-header-row" data-tauri-drag-region={isMac && !isMobile ? '' : undefined}>
       <button
         class="mobile-menu-button"
@@ -8647,6 +8652,7 @@ return rows`
           onPasteItem={pastePlanItemFromMenu}
           onCutItem={cutPlanItemFromMenu}
           mobile={phoneLayout}
+          allowPageNavigation={view === 'projects'}
           {listTemplates}
           {metrics}
           {notes}
