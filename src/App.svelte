@@ -316,9 +316,11 @@
     : (resumesLastView && storedWorkspaceViewState?.view) || 'today'
   let linkedProjectId = ''
   let openProjectId = ''
-  const PROJECT_DETAILS_RETURN_MS = 5 * 60 * 1000
-  let projectDetailsView = view
-  let projectDetailsReturn: { projectId: Id; until: number } | null = null
+  // Coming back to Projects within a minute returns to the sort page, the
+  // open project's details, or a pick started there.
+  const PROJECTS_RETURN_MS = 60 * 1000
+  let projectsTrackedView = view
+  let projectsReturn: { view: View; projectId: Id; until: number } | null = null
 
   function applyDefaultZoom(zoom = APP_DEFAULT_ZOOM) {
     if (!isTauri()) {
@@ -964,7 +966,7 @@ return rows`
   // Before viewMaximized: returning to a recent IMAX page sets maximizedView.
   $: followViewWithImax(view)
   $: viewMaximized = maximizedView === view
-  $: followViewWithProjectDetails(view)
+  $: followViewWithProjects(view)
   $: openProject = $plannerStore.projects.find((project) => project.id === openProjectId)
   $: if (openProjectId && !openProject) closeProjectDetails()
   // The task tree being edited: the open project's, or the displayed day's.
@@ -1128,17 +1130,29 @@ return rows`
     openProjectId = ''
   }
 
-  function followViewWithProjectDetails(nextView: View) {
-    if (nextView === projectDetailsView) return
-    if (projectDetailsView === 'projects' && openProjectId) {
-      projectDetailsReturn = { projectId: openProjectId, until: Date.now() + PROJECT_DETAILS_RETURN_MS }
+  function recentProjectsReturn() {
+    return projectsReturn && Date.now() < projectsReturn.until ? projectsReturn : null
+  }
+
+  function followViewWithProjects(nextView: View) {
+    const previousView = projectsTrackedView
+    if (nextView === previousView) return
+    projectsTrackedView = nextView
+    const recent = recentProjectsReturn()
+    if (nextView === 'projects' || nextView === 'projectSort') projectsReturn = null
+    if (previousView === 'projects' || previousView === 'projectSort') {
+      projectsReturn = { view: previousView, projectId: previousView === 'projects' ? openProjectId : '', until: Date.now() + PROJECTS_RETURN_MS }
     }
-    projectDetailsView = nextView
     closeProjectDetails()
-    if (nextView === 'projects' && projectDetailsReturn) {
-      if (Date.now() < projectDetailsReturn.until) openProjectId = projectDetailsReturn.projectId
-      projectDetailsReturn = null
-    }
+    if (nextView !== 'projects') return
+    if (recent?.view === 'projects' && recent.projectId) openProjectId = recent.projectId
+    if (projectPick?.view === 'projects' && recent?.view !== 'projects') finishProjectPick('cancelled')
+  }
+
+  // The Projects nav item reopens a sort page left under a minute ago.
+  function projectsNavigationView(): View {
+    if (view === 'projects' || view === 'projectSort' || view === 'projectHistory') return 'projects'
+    return recentProjectsReturn()?.view === 'projectSort' ? 'projectSort' : 'projects'
   }
 
   function openSidebarProject(projectId: Id) {
@@ -4053,7 +4067,7 @@ return rows`
         projectHistoryNavigationVisible = false
       }
       if (sidebarView === 'settings' && view === 'today') captureRenderedPlanSnapshot()
-      switchViewFromShortcut(sidebarView)
+      switchViewFromShortcut(sidebarView === 'projects' ? projectsNavigationView() : sidebarView)
       return true
     }
 
@@ -7344,7 +7358,7 @@ return rows`
       {/if}
       <button data-nav-view="notes" aria-current={view === 'notes' ? 'page' : undefined} class:active={selectedNavView === 'notes'} type="button" title="Notes (Alt+N)" aria-keyshortcuts="Alt+N" on:click={() => selectMobileDrawerView('notes')}><span class="nav-label"><NavIcon name="notes" />Notes</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('N')}</kbd></button>
       <button data-nav-view="metrics" aria-current={view === 'metrics' ? 'page' : undefined} class:active={selectedNavView === 'metrics'} type="button" title="Quizzes (Alt+V)" aria-keyshortcuts="Alt+V" on:click={() => selectMobileDrawerView('metrics')}><span class="nav-label"><NavIcon name="metrics" />Quizzes</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('V')}</kbd></button>
-      <button data-nav-view="projects" aria-current={view === 'projects' || view === 'projectSort' ? 'page' : undefined} class:active={selectedNavView === 'projects' || selectedNavView === 'projectSort'} type="button" title="Projects (Alt+P)" aria-keyshortcuts="Alt+P" on:click={() => { linkedProjectId = ''; selectMobileDrawerView('projects') }}><span class="nav-label"><NavIcon name="projects" />Projects</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('P')}</kbd></button>
+      <button data-nav-view="projects" aria-current={view === 'projects' || view === 'projectSort' ? 'page' : undefined} class:active={selectedNavView === 'projects' || selectedNavView === 'projectSort'} type="button" title="Projects (Alt+P)" aria-keyshortcuts="Alt+P" on:click={() => { linkedProjectId = ''; selectMobileDrawerView(projectsNavigationView()) }}><span class="nav-label"><NavIcon name="projects" />Projects</span><kbd class="nav-shortcut" aria-hidden="true">{altShortcutLabel('P')}</kbd></button>
       {#if projectHistoryNavigationVisible}
         <button class="nav-child" data-nav-view="projectHistory" aria-current={view === 'projectHistory' ? 'page' : undefined} class:active={selectedNavView === 'projectHistory'} type="button" title="Project History" on:click={() => selectMobileDrawerView('projectHistory')}><span class="nav-label"><NavIcon name="lists" />Project History</span></button>
       {/if}

@@ -427,7 +427,7 @@ test('a new project joins the top of Open, stays there through a reload, and und
   await expect(names).toHaveText(['Synthetic newer', 'Synthetic older'])
 })
 
-test('Projects restores edited details when returning within five minutes', async ({ page }) => {
+test('Projects restores edited details when returning within a minute', async ({ page }) => {
   const start = Date.parse('2026-09-09T19:00:00Z')
   await page.clock.setFixedTime(start)
   await page.goto('/')
@@ -440,13 +440,13 @@ test('Projects restores edited details when returning within five minutes', asyn
 
   await openView(page, 'Notes')
   await expect(details).toHaveCount(0)
-  await page.clock.setFixedTime(start + 299_000)
+  await page.clock.setFixedTime(start + 59_000)
   await openView(page, 'Projects')
   await expect(details).toBeVisible()
   await expect(taskInputs(details)).toHaveText(['Plant native flowers'])
 
   await openView(page, 'Notes')
-  await page.clock.setFixedTime(start + 599_000)
+  await page.clock.setFixedTime(start + 119_000)
   await openView(page, 'Projects')
   await expect(details).toHaveCount(0)
 
@@ -967,6 +967,41 @@ test('the project pick opens Project sort', async ({ page }) => {
   await pick.getByRole('button', { name: 'Sort', exact: true }).click()
   await expect(pick).toBeHidden()
   await expect(page.getByRole('region', { name: 'Project sort' })).toBeVisible()
+})
+
+test('Projects returns to Project sort or a pick left within a minute', async ({ page }) => {
+  const start = Date.parse('2026-09-09T19:00:00Z')
+  await page.clock.setFixedTime(start)
+  await page.goto('/')
+  await openView(page, 'Projects')
+  const sortPage = page.getByRole('region', { name: 'Project sort' })
+  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  await expect(sortPage).toBeVisible()
+
+  await openView(page, 'Notes')
+  await page.clock.setFixedTime(start + 59_000)
+  await openView(page, 'Projects')
+  await expect(sortPage).toBeVisible()
+
+  await openView(page, 'Notes')
+  await page.clock.setFixedTime(start + 119_000)
+  await openView(page, 'Projects')
+  await expect(sortPage).toHaveCount(0)
+
+  const pick = page.getByRole('dialog', { name: 'Pick projects', exact: true })
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await expect(pick).toBeVisible()
+  await page.keyboard.press('Alt+KeyN')
+  await expect(pick).toBeHidden()
+  await page.clock.setFixedTime(start + 178_000)
+  await page.keyboard.press('Alt+KeyP')
+  await expect(pick).toBeVisible()
+
+  await page.keyboard.press('Alt+KeyN')
+  await page.clock.setFixedTime(start + 239_000)
+  await page.keyboard.press('Alt+KeyP')
+  await expect(page.getByRole('button', { name: 'Pick', exact: true })).toBeVisible()
+  await expect(pick).toHaveCount(0)
 })
 
 test('searching projects filters every section by name or task', async ({ page }) => {
