@@ -205,7 +205,8 @@
   .project-details > * { flex-shrink: 0; }
   /* The tasks grow with their text and only scroll once the card hits its max height.
      They shrink no further than this, so on short screens the card scrolls instead. */
-  .project-details .project-tasks { --tree-sticky-base: 0px; flex-shrink: 1; min-height: 96px; overflow-y: auto; }
+  /* Tasks sit under the project name, so indent them from there to match Today. */
+  .project-details .project-tasks { --tree-sticky-base: 0px; --depth-base: 1; flex-shrink: 1; min-height: 96px; overflow-y: auto; }
   .project-status { margin: 0; color: var(--muted); font-size: 13px; }
   .project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .project-actions button { font-size: 14px; padding: 8px 10px; }

@@ -1704,7 +1704,7 @@ nav button.active {
    actually has as nesting depth changes, not just to the viewport width. */
 .item-shell {
   container: task-row / inline-size;
-  margin-left: calc(var(--depth, 0) * 14.4px);
+  margin-left: max(0px, calc((var(--depth, 0) - var(--depth-base, 0)) * 14.4px));
 }
 
 .plan-item-main {
@@ -2164,7 +2164,7 @@ body.mobile-checkbox-dragging {
   /* Once a row is this tight its own children are tighter still, so they indent
      less. The .children rule keeps its left border as the depth cue. */
   .item-shell {
-    margin-left: calc(var(--depth, 0) * 6px);
+    margin-left: max(0px, calc((var(--depth, 0) - var(--depth-base, 0)) * 6px));
   }
 
   .children {
@@ -4223,7 +4223,7 @@ time[data-balance-time]:not(.note-time) {
 
   .item-shell,
   .template-item {
-    margin-left: min(calc(var(--depth, 0) * 4px), 8px);
+    margin-left: clamp(0px, calc((var(--depth, 0) - var(--depth-base, 0)) * 4px), 8px);
   }
 
   .children {
