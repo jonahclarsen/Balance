@@ -22,7 +22,7 @@ starts it. Planner data is never shared with integrations.
   tomorrow and ends at evening; an emergency instead grants 5 minutes. At night, confirm that you just peed and spent
   a minute in bed with the lights off and Herdr muted. Passes last 50 minutes, or
   25 minutes after the late-night boundary; a pass still running at the boundary drops to 25.
-- **Discord:** mobile only, manually enabled.
+- **Discord:** the Discord app and website on Mac and Android, manually enabled.
 - **Active Projects** runs from 7 a.m. until the later of 7:30 p.m. and sunset + 2 hours.
   **Turn on for 1 hour** adds an hour from the moment you press it.
 - **High-Friction Project** runs from the later of 7:30 p.m. and sunset + 2 hours

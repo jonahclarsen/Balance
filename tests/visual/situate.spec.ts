@@ -86,7 +86,6 @@ test('a mode keeps at least one device and leaves devices it no longer covers', 
   await devices.getByRole('button',{name:'Desktop'}).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('heading',{name:'Dolo',exact:true})).toHaveCount(0)
-  await expect(page.getByRole('heading',{name:'Discord',exact:true})).toHaveCount(0)
 })
 
 test('schedule values step by five or fifteen minutes and save', async ({page}) => {

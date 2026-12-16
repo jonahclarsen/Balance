@@ -57,7 +57,7 @@ export const CATEGORIES: { id: Category; label: string; color: string }[] = [
   { id: 'custom', label: 'Other', color: '#5f7d8c' },
 ]
 const target = (category: Category, kind: Target['kind'], value: string): Target => ({ id: `${kind}:${value}`, category, kind, value })
-const PRESETS = 16
+const PRESETS = 17
 export const ACTIVE_PROJECTS_MODE = 'active-projects'
 const RETIRED_MODE = 'no-active-project'
 /** Lengths offered for an entertainment pass, chosen after its quiz. */
@@ -68,6 +68,9 @@ const messagingApps = ['com.google.android.apps.messaging', 'com.whatsapp', 'net
   .map(v => target('social', 'app', v))
 // VLC V2.0, a custom Mac build with its own bundle ID.
 const vlcV2 = target('entertainment', 'app', 'org.jonah.vlc-race')
+// Discord's Mac app.
+const discordMac = target('custom', 'app', 'com.hnc.Discord')
+const DISCORD_PHONE_ONLY = 'Discord on your phone.'
 const reminder = (id: string, name: string, description: string, color: string, hours: Reminder): Mode =>
   ({ id, name, description, color, platforms: ['mac', 'android'], scheduled: false, dayQuiz: [], nightQuiz: [], targets: [], reminder: hours })
 export function defaults(now = Date.now()): Document {
@@ -90,7 +93,7 @@ export function defaults(now = Date.now()): Document {
       { id: 'touch-grass', name: 'Touch grass', description: 'AI chats and entertainment.', color: PRESET_COLORS['touch-grass'], platforms: ['mac', 'android'], scheduled: true, eveningOnly: true, headsUp: [15, 5], dayQuiz: [q('planned', 'Have you planned tomorrow?'), emergency], nightQuiz: [q('peed', 'Have you just peed?'), q('bed', 'Have you spent one minute in bed with the lights off and Herdr muted?')], targets: targets.filter(t => t.category !== 'social') },
       reminder(ACTIVE_PROJECTS_MODE, 'Active Projects', 'Time for your active projects.', MODE_COLORS[5], { from: 420, until: 1170, untilSunset: 120 }),
       reminder('high-friction-project', 'High-Friction Project', 'During this time, I can only work on a high-friction project, and no other projects.', MODE_COLORS[4], { from: 1170, until: 1230, fromSunset: 120, untilSunset: 180 }),
-      { id: 'discord', name: 'Discord', description: 'Discord on your phone.', color: PRESET_COLORS.discord, platforms: ['android'], scheduled: false, dayQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], nightQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], targets: [target('custom', 'app', 'com.discord'), target('custom', 'domain', 'discord.com')] },
+      { id: 'discord', name: 'Discord', description: 'The Discord app and website.', color: PRESET_COLORS.discord, platforms: ['mac', 'android'], scheduled: false, dayQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], nightQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], targets: [target('custom', 'app', 'com.discord'), discordMac, target('custom', 'domain', 'discord.com')] },
     ],
   }
   return regenerate(doc, now)
@@ -123,21 +126,26 @@ export function upgradePresets(saved: Document): Document {
   // each mode's entertainment quiz with one shared quiz, keeping Dolo's; v11 asks each
   // entertainment pass for its length instead of a fixed one; v12 shortens untouched night
   // passes from 60 and 30 minutes to 50 and 25; v13 moves untouched Active Projects
-  // hours; v14 adds VLC V2.0; v15 adds High-Friction Project; v16 retires a reminder.
+  // hours; v14 adds VLC V2.0; v15 adds High-Friction Project; v16 retires a reminder; v17 extends
+  // Discord to desktop, adding its Mac app.
   const preset = defaults(doc.generatedAt).modes
   const legacy = doc.modes as (Mode & Legacy)[]
   const accessQuiz = doc.accessQuiz ?? [legacy.find(m => m.id === 'dolo'), ...legacy].find(m => m?.accessQuiz?.length)?.accessQuiz ?? entertainment
   const modes = doc.modes.map((m: Partial<Mode> & Mode & Legacy, i) => {
     const { categories: _categories, accessQuiz: _accessQuiz, ...mode } = m
     const messaging = version < 2 && m.id === 'dolo' ? [...m.targets, ...messagingApps.filter(t => !m.targets.some(x => x.id === t.id))] : m.targets
-    const targets = version < 14 && messaging.some(t => t.category === 'entertainment') && !messaging.some(t => t.id === vlcV2.id) ? [...messaging, vlcV2] : messaging
+    const vlc = version < 14 && messaging.some(t => t.category === 'entertainment') && !messaging.some(t => t.id === vlcV2.id) ? [...messaging, vlcV2] : messaging
+    const desktopDiscord = version < 17 && m.id === 'discord'
+    const targets = desktopDiscord && !vlc.some(t => t.id === discordMac.id) ? [...vlc, discordMac] : vlc
     const fallback = preset.find(p => p.id === m.id)
     const dayQuiz = version < 8 && m.id === 'touch-grass' && m.dayQuiz.some(q => q.id === 'planned') && !m.dayQuiz.some(q => q.id === emergency.id) ? [...m.dayQuiz, emergency] : m.dayQuiz
     const evening = version < 9 && m.id === 'touch-grass' && m.scheduled ? { eveningOnly: true, headsUp: m.headsUp ?? [15, 5] } : {}
     const hours = version < 13 && m.id === ACTIVE_PROJECTS_MODE && m.reminder?.until === 1200
       ? { reminder: { ...m.reminder, until: 1170, untilSunset: 120 } }
       : {}
-    return { ...mode, ...evening, ...hours, dayQuiz, color: m.color ?? PRESET_COLORS[m.id] ?? MODE_COLORS[i % MODE_COLORS.length], description: m.description ?? fallback?.description ?? '', targets }
+    const desktop = desktopDiscord ? { platforms: m.platforms.includes('mac') ? m.platforms : [...m.platforms, 'mac' as const] } : {}
+    const description = desktopDiscord && m.description === DISCORD_PHONE_ONLY ? fallback?.description : m.description
+    return { ...mode, ...evening, ...hours, ...desktop, dayQuiz, color: m.color ?? PRESET_COLORS[m.id] ?? MODE_COLORS[i % MODE_COLORS.length], description: description ?? fallback?.description ?? '', targets }
   })
   const { enabled: _enabled, ...rest } = doc as Document & Legacy
   const { latitude: _latitude, longitude: _longitude, accessMinutes: _accessMinutes, ...kept } = doc.settings as Settings & Legacy

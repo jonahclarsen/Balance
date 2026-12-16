@@ -10,7 +10,7 @@ test('default modes, reset clocks and device scope', () => {
   expect(isActive(d,d.modes[0],'mac',date(0,12))).toBe(true)
   expect(isActive(d,d.modes.find(m=>m.id==='discord')!,'android',date(0,12))).toBe(false)
   expect(isActive(enableMode(d,'discord',date(0,12)),d.modes.find(m=>m.id==='discord')!,'android',date(0,12))).toBe(true)
-  expect(isActive(enableMode(d,'discord',date(0,12)),d.modes.find(m=>m.id==='discord')!,'mac',date(0,12))).toBe(false)
+  expect(isActive(enableMode(d,'discord',date(0,12)),d.modes.find(m=>m.id==='discord')!,'mac',date(0,12))).toBe(true)
 })
 test('dolo requires a yes and cannot bypass missing answers', () => {
   const now=date(0,12);const d=enableMode(fixture(),'touch-grass',now)
@@ -89,6 +89,17 @@ test('VLC V2.0 is blocked with entertainment, by default and after upgrading', (
   expect(blocking(upgradePresets({ ...d, presets:13, modes:d.modes.map(m=>({ ...m, targets:m.targets.filter(t=>t.id!==id) })) }))).toEqual(['dolo','touch-grass'])
   const removed=upgradePresets({ ...d, modes:d.modes.map(m=>({ ...m, targets:m.targets.filter(t=>t.id!==id) })) })
   expect(blocking(removed)).toEqual([])
+})
+test('Discord reaches desktop with its Mac app after upgrading, keeping edits', () => {
+  const d=fixture();const mac='app:com.hnc.Discord'
+  const phoneOnly=(edit:object={})=>({ ...d, presets:16, modes:d.modes.map(m=>m.id==='discord' ? { ...m, platforms:['android' as const], description:'Discord on your phone.', targets:m.targets.filter(t=>t.id!==mac), ...edit } : m) })
+  const discord=(doc:typeof d)=>doc.modes.find(m=>m.id==='discord')!
+  expect(discord(upgradePresets(phoneOnly()))).toMatchObject({ platforms:['android','mac'], description:'The Discord app and website.' })
+  expect(discord(upgradePresets(phoneOnly())).targets.map(t=>t.id)).toContain(mac)
+  expect(discord(upgradePresets(phoneOnly({ description:'Mine' }))).description).toBe('Mine')
+  const removed=upgradePresets({ ...d, modes:d.modes.map(m=>m.id==='discord' ? { ...m, platforms:['android' as const], targets:m.targets.filter(t=>t.id!==mac) } : m) })
+  expect(discord(removed)).toMatchObject({ platforms:['android'] })
+  expect(discord(removed).targets.map(t=>t.id)).not.toContain(mac)
 })
 test('entertainment branches allow work or permitted care only, scoped to one target in every mode', () => {
   const now=date(0,12);const d=enableMode(fixture(),'touch-grass',now);const target='domain:youtube.com'
