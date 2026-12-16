@@ -3,7 +3,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import { ignoreOpeningPress } from './openingPressGuard'
-  import AlarmClockIcon from './AlarmClockIcon.svelte'
+  import ClockIcon from './ClockIcon.svelte'
   import OverlayModal from './OverlayModal.svelte'
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
   import { setTodayTaskCollapsed, todayCollapsedPlanItemIds } from './store'
@@ -936,7 +936,7 @@
           aria-label="Add time range"
           on:click={addTime}
         >
-          <AlarmClockIcon />
+          <ClockIcon />
         </button>
     {/if}
 

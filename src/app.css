@@ -1728,7 +1728,7 @@ nav button.active {
    Kept in step with the sizes below so wrapped content can line up under the text
    instead of under the handles. */
 .plan-row {
-  --row-chrome-width: 104.1px;
+  --row-chrome-width: 84px;
 }
 
 [data-plan-text-focus-target],
@@ -1796,7 +1796,7 @@ nav button.active {
 .drag-handle {
   display: inline-grid;
   place-items: center;
-  width: 35px;
+  width: 24px;
   height: 36px;
   flex: 0 0 auto;
   border: 1px solid transparent;
@@ -1847,7 +1847,7 @@ nav button.active {
 .check-target {
   display: grid;
   place-items: center;
-  width: 35.1px;
+  width: 26px;
   height: 36px;
   flex: 0 0 auto;
   cursor: pointer;
@@ -2129,17 +2129,17 @@ body.mobile-checkbox-dragging {
 
 @container task-row (max-width: 620px) {
   .plan-row {
-    --row-chrome-width: 81.8px;
+    --row-chrome-width: 75px;
     gap: 5px;
   }
 
   .drag-handle {
-    width: 27.4px;
+    width: 24px;
     height: 32px;
   }
 
   .check-target {
-    width: 29.4px;
+    width: 26px;
     height: 32px;
   }
 
@@ -2255,6 +2255,7 @@ body.mobile-checkbox-dragging {
 
 .add-time {
   flex: 0 0 auto;
+  width: 22px;
 }
 
 /* Kept narrow so it costs the task text as little width as possible. */
@@ -4238,7 +4239,7 @@ time[data-balance-time]:not(.note-time) {
   }
 
   .plan-row {
-    --row-chrome-width: 64.8px;
+    --row-chrome-width: 58px;
   }
 
   .select-handle {
@@ -4442,7 +4443,7 @@ time[data-balance-time]:not(.note-time) {
   }
 
   .plan-row > .plan-item-main {
-    flex-basis: calc(100% - 64.8px);
+    flex-basis: calc(100% - 58px);
   }
 
   .plan-row > .row-actions {

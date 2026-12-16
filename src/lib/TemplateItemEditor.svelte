@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import AlarmClockIcon from './AlarmClockIcon.svelte'
+  import ClockIcon from './ClockIcon.svelte'
   import { defaultTemplateItemTimeRange, hasActiveTimeRange, detectedTemplateLists, linkifyItemText, MAX_TIMELINE_MINUTES, type ItemLink, type ItemTimeWarning } from './planner'
   import { revealCaret, scrollMovedItemsIntoView } from './itemScroll'
   import ProbabilitySlider from './ProbabilitySlider.svelte'
@@ -442,7 +442,7 @@
         aria-label="Add time range"
         on:click={addTime}
       >
-        <AlarmClockIcon />
+        <ClockIcon />
       </button>
   {/if}
 
