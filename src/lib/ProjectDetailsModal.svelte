@@ -1,5 +1,11 @@
 <svelte:options immutable />
 
+<script context="module" lang="ts">
+  import type { TreeEditorSelection } from './treeEditorSelection'
+  // Where each project's details were left, so reopening them picks up there.
+  const savedPlaces = new Map<string, { selection: TreeEditorSelection | null; detailsScroll: number; tasksScroll: number }>()
+</script>
+
 <script lang="ts">
   import { isTauri } from '@tauri-apps/api/core'
   import { confirm as confirmDialog } from '@tauri-apps/plugin-dialog'
@@ -9,6 +15,7 @@
   import OverlayModal from './OverlayModal.svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
   import { showCaretOnResize } from './showCaretOnResize'
+  import { captureTreeEditorSelection, restoreTreeEditorSelection } from './treeEditorSelection'
   import { projectRootTask } from './projectTasks'
   import { buildItemTimeWarnings, type ItemLink } from './planner'
   import { formatProjectTimestamp, isProjectActive, projectStartedAt } from './projects'
@@ -55,8 +62,41 @@
   function focusNameAtEnd(node: HTMLElement) {
     void tick().then(() => {
       // Leave focus alone if a click already landed in a task.
-      if (!node.contains(document.activeElement)) focusAtEnd(node.querySelector<HTMLElement>('[contenteditable]'))
+      if (node.contains(document.activeElement)) return
+      const saved = savedPlaces.get(project.id)?.selection
+      restoreTreeEditorSelection(saved ?? null, { sameContent: false })
+      if (!saved || !node.contains(document.activeElement)) focusAtEnd(node.querySelector<HTMLElement>('[contenteditable]'))
     })
+  }
+  // Remember the caret and scroll positions as they change: by the time the
+  // modal closes, focus has usually left it.
+  function rememberPlace(details: HTMLElement) {
+    const tasks = details.querySelector<HTMLElement>('.project-tasks')!
+    const projectId = project.id
+    const saved = savedPlaces.get(projectId)
+    const place = { selection: saved?.selection ?? null, detailsScroll: saved?.detailsScroll ?? 0, tasksScroll: saved?.tasksScroll ?? 0 }
+    // Before the caret is restored, so focusing it can't scroll anything first.
+    void tick().then(() => {
+      details.scrollTop = place.detailsScroll
+      tasks.scrollTop = place.tasksScroll
+      savedPlaces.set(projectId, place)
+    })
+    const recordSelection = () => {
+      const selection = captureTreeEditorSelection(tasks)
+      if (selection) place.selection = selection
+    }
+    const recordScroll = () => {
+      place.detailsScroll = details.scrollTop
+      place.tasksScroll = tasks.scrollTop
+    }
+    document.addEventListener('selectionchange', recordSelection)
+    details.addEventListener('scroll', recordScroll, { capture: true, passive: true })
+    return {
+      destroy() {
+        document.removeEventListener('selectionchange', recordSelection)
+        details.removeEventListener('scroll', recordScroll, { capture: true })
+      },
+    }
   }
   async function addTask(projectId: Id) {
     const itemId = tasks.addRootPlanItem(projectId)
@@ -89,7 +129,7 @@
   backdropStyle={allowPageNavigation ? '--overlay-phone-top-inset: var(--mobile-header-height);' : ''}
   {onClose}
 >
-  <div class="project-details" id={'project-details-' + project.id} style:--project-color={project.color}>
+  <div class="project-details" id={'project-details-' + project.id} style:--project-color={project.color} use:rememberPlace>
     <div class="project-tasks" data-plan-item-scope={project.id} use:focusNameAtEnd use:showCaretOnResize>
       <PlanItemEditor
         item={root}

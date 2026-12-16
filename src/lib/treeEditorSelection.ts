@@ -27,13 +27,14 @@ export function captureTreeEditorSelection(scope?: Element | null): TreeEditorSe
 }
 
 // Call after rendering: a move may have replaced the editor's DOM node.
-export function restoreTreeEditorSelection(saved: TreeEditorSelection | null) {
+// Pass sameContent: false to place the caret even if the text has changed since.
+export function restoreTreeEditorSelection(saved: TreeEditorSelection | null, { sameContent = true } = {}) {
   if (!saved) return
   const editor = document.querySelector<HTMLElement>(
     `[data-item-container-id="${CSS.escape(saved.containerId)}"] [data-rich-text-input-id="${CSS.escape(saved.inputId)}"]`,
   )
   // Offsets belong to this content. Text undo must keep its own selection behavior.
-  if (!editor || editor.innerHTML !== saved.html) return
+  if (!editor || (sameContent && editor.innerHTML !== saved.html)) return
   editor.focus({ preventScroll: true })
   const anchor = noteTextPoint(editor, saved.anchor)
   const focus = noteTextPoint(editor, saved.focus)

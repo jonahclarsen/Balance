@@ -1328,6 +1328,17 @@ return rows`
   }
 
   async function revealHistoryDestinationTarget(destination: HistoryDestination) {
+    // The open project's details already show the change, so stay on this page.
+    if (destination.view === 'projects' && destination.entityId === openProjectId) {
+      clearItemSelection()
+      await tick()
+      const { entityId, itemId } = destination
+      const row = itemId
+        ? document.getElementById(`project-details-${entityId}`)?.querySelector<HTMLElement>(`[data-plan-item-id="${CSS.escape(itemId)}"]`)
+        : null
+      row?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      return
+    }
     searchOpen = false
     documentFindOpen = false
     // Preserve a list parked on another page unless it would cover the destination.

@@ -455,6 +455,47 @@ test('Projects restores edited details when returning within five minutes', asyn
   await expect(details).toHaveCount(0)
 })
 
+test('project details reopen where they were left, and undo there stays on the page', async ({ page }) => {
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await addProject(page, 'Synthetic place')
+  await page.locator('.project-card', { hasText: 'Synthetic place' }).click()
+  const details = page.getByRole('dialog', { name: 'Synthetic place details', exact: true })
+  await details.getByRole('button', { name: 'Mark active', exact: true }).click()
+  await expect(details).toHaveCount(0)
+
+  const workspace = page.locator('.workspace')
+  const preview = page.locator('.sidebar-active-projects button')
+  await openView(page, 'Today')
+  await showPrimaryNavigation(page)
+  await preview.click()
+  for (let index = 1; index <= 30; index += 1) await addTask(details, `Synthetic step ${index}`)
+  const inputs = taskInputs(details)
+  await inputs.nth(11).click()
+  await inputs.nth(11).evaluate((input) => document.getSelection()!.collapse(input.firstChild, 3))
+  const tasks = details.locator('.project-tasks')
+  await tasks.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  const scrollTop = await tasks.evaluate((element) => element.scrollTop)
+  expect(scrollTop).toBeGreaterThan(0)
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await details.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(details).toHaveCount(0)
+
+  await showPrimaryNavigation(page)
+  await preview.click()
+  await expect(inputs.nth(11)).toBeFocused()
+  expect(await page.evaluate(() => document.getSelection()?.focusOffset)).toBe(3)
+  await expect.poll(() => tasks.evaluate((element) => element.scrollTop)).toBeCloseTo(scrollTop, -1)
+
+  // The change is already in view, so undoing it keeps Today behind the details.
+  await page.keyboard.type('X')
+  await expect(inputs.nth(11)).toHaveText('SynXthetic step 12')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(inputs.nth(11)).toHaveText('Synthetic step 12')
+  await expect(details).toBeVisible()
+  await expect(workspace).toHaveAttribute('data-balance-link', 'balance://page/today')
+})
+
 test('the tap that opens a project cannot also press a control in its details', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
