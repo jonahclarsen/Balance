@@ -5,19 +5,19 @@
   import { projectTasksText } from './projectTasks'
   import { escapeHTML, isURL, sanitizeInlineHTML } from './planner'
   import { openExternalURL } from './externalLinks'
-  import { activeFindQuery, findTextIncludes } from './documentFind'
+  import { activeFindQuery, findExcerpt } from './documentFind'
   export let project: Project
   // Right-hand note: when it stops being active, or when it was completed or archived.
   export let note = ''
   export let active = false
   export let highlighted = false
   export let onOpen: (projectId: string) => void
-  // The Projects search; tasks it matches show in full, as with find.
+  // The Projects search; tasks it matches show their first lines and the lines it matches, as with find.
   export let search = ''
   $: tasksText = projectTasksText(project)
   $: nameHtml = withTasksColon(sanitizeInlineHTML(project.nameHtml ?? escapeHTML(project.name)), Boolean(tasksText))
   $: tasksPreview = previewLine(tasksText)
-  $: tasksFound = findTextIncludes(tasksText, search) || findTextIncludes(tasksText, $activeFindQuery)
+  $: tasksExcerpt = findExcerpt(tasksText, search) ?? findExcerpt(tasksText, $activeFindQuery)
   // A trailing colon hints that the project has tasks; only the card shows it.
   function withTasksColon(html: string, hasTasks: boolean) {
     if (!hasTasks) return html
@@ -66,7 +66,7 @@
   <span class="project-dot-slot"><span class="project-dot" aria-hidden="true"></span></span>
   <span class="project-text">
     <span class="project-name">{@html nameHtml}</span>
-    {#if tasksPreview}<span class="project-tasks-preview" class:found={tasksFound}>{tasksFound ? tasksText : tasksPreview}</span>{/if}
+    {#if tasksPreview}<span class="project-tasks-preview" class:found={tasksExcerpt !== undefined}>{tasksExcerpt ?? tasksPreview}</span>{/if}
   </span>
   {#if note}<span class="project-note">{note}</span>{/if}
 </div>

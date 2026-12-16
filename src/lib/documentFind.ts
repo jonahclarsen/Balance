@@ -39,6 +39,41 @@ export function findTextIncludes(text: string, query: string) {
   return Boolean(needle) && normalizeFindText(text).text.includes(needle)
 }
 
+// The lines of a multi-line text to show while a query matches it: the first
+// few, then each line a match touches, with an ellipsis line for each gap.
+export function findExcerpt(text: string, query: string, { leadingLines = 2, matchedLines = 5 } = {}) {
+  const needle = normalizeFindText(query).text.trim()
+  if (!needle) return undefined
+  const { text: haystack, starts, ends } = normalizeFindText(text)
+  const lines = text.split('\n')
+  const lineStarts = [0]
+  for (const line of lines.slice(0, -1)) lineStarts.push(lineStarts.at(-1)! + line.length + 1)
+  const lineAt = (offset: number) => lineStarts.findLastIndex((start) => start <= offset)
+  const shown = new Set<number>()
+  for (let line = 0; line < Math.min(leadingLines, lines.length); line += 1) shown.add(line)
+  let matched = false
+  let extra = 0
+  for (let index = haystack.indexOf(needle); index !== -1 && extra < matchedLines; index = haystack.indexOf(needle, index + 1)) {
+    matched = true
+    const last = lineAt(ends[index + needle.length - 1] - 1)
+    for (let line = lineAt(starts[index]); line <= last && extra < matchedLines; line += 1) {
+      if (shown.has(line)) continue
+      shown.add(line)
+      extra += 1
+    }
+  }
+  if (!matched) return undefined
+  const excerpt: string[] = []
+  let next = 0
+  for (const line of [...shown].sort((a, b) => a - b)) {
+    if (line > next) excerpt.push('…')
+    excerpt.push(lines[line])
+    next = line + 1
+  }
+  if (next < lines.length) excerpt.push('…')
+  return excerpt.join('\n')
+}
+
 // WebKit reports truncated text at its ellipsis, not where it would really sit.
 function untruncatedRect(range: Range, element: HTMLElement) {
   const previous = element.style.textOverflow

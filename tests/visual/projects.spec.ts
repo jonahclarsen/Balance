@@ -586,7 +586,7 @@ test('rapid adding keeps the cursor in place, and a project opens at the end of 
   expect(projects.find((project: any) => project.name.startsWith('Synthetic one')).name).toBe('Synthetic one plan')
 })
 
-test('Mod+F searches projects, showing every task only while the search matches one', async ({ page }) => {
+test('Mod+F searches projects, showing the first and matching tasks only while the search matches one', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   await addProject(page, 'Synthetic find')
@@ -596,6 +596,7 @@ test('Mod+F searches projects, showing every task only while the search matches 
   // Past the ellipsis on one line, and in a task the preview leaves out.
   await addTask(details, `${'filler words '.repeat(100)}orchid`)
   await addTask(details, 'Second line tulip')
+  for (const task of ['Third line', 'Fourth line daisy', 'Fifth line']) await addTask(details, task)
   await page.keyboard.press('Escape')
   const description = card.locator('.project-tasks-preview')
   const preview = `${'filler words '.repeat(100)}orchid…`
@@ -615,6 +616,10 @@ test('Mod+F searches projects, showing every task only while the search matches 
     await page.keyboard.press('ControlOrMeta+f')
     await expect(search).toBeFocused()
   }
+
+  // Tasks between and after the matches are left out.
+  await search.fill('daisy')
+  await expect(description).toHaveText(`${'filler words '.repeat(100)}orchid Second line tulip … Fourth line daisy …`)
 
   // A match on the name leaves the preview alone.
   await search.fill('Synthetic find')
