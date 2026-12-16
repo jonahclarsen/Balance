@@ -6,6 +6,7 @@
   import SituateTargets from './SituateTargets.svelte'
   import SituateIcon from './SituateIcon.svelte'
   import { situate, situateNow, mutateSituate } from './situate/store'
+  import ColorSwatches from './ColorSwatches.svelte'
   import { MODE_COLORS, regenerate, reminderWindow, scheduleToday, timeZoneLocation, validate, type Mode, type Reminder } from './situate/core'
   import SituateDragValue from './SituateDragValue.svelte'
   import { DEVICES, clockTime } from './situate/ui'
@@ -68,7 +69,7 @@
       <div class="basics">
         <label class="field">Name<input bind:value={draft.name} maxlength="100" /></label>
         <label class="field description">Description<textarea bind:value={draft.description} maxlength="450" rows="1" placeholder="Shown when it turns on" use:autoGrow={draft.description}></textarea></label>
-        <div class="field"><span>Color</span><div class="swatches" role="group" aria-label="Color">{#each MODE_COLORS as color}<button type="button" class="swatch" style:--swatch={color} aria-label={color} aria-pressed={draft.color === color} on:click={() => draft.color = color}></button>{/each}</div></div>
+        <div class="field"><span>Color</span><ColorSwatches colors={MODE_COLORS} value={draft.color} onSelect={(color) => draft.color = color} /></div>
         <div class="field"><span>Devices</span><div class="devices" role="group" aria-label="Devices">{#each DEVICES as device}{@const on = draft.platforms.includes(device.id)}<button type="button" aria-pressed={on} disabled={on && draft.platforms.length === 1} title={on && draft.platforms.length === 1 ? 'A mode needs at least one device' : undefined} on:click={() => toggleDevice(device.id)}><SituateIcon name={device.id} />{device.label}</button>{/each}</div></div>
       </div>
     </section>
@@ -130,9 +131,6 @@
   textarea { display:block; width:100%; resize:none; overflow:hidden; font:inherit; font-size:14px; line-height:1.4; color:var(--ink); }
   .field { display:grid; gap:6px; font-size:13px; color:var(--muted); }
   .field input { color:var(--ink); font-size:14px; }
-  .swatches { display:flex; gap:6px; flex-wrap:wrap; }
-  .swatch { width:26px; height:26px; padding:0; border-radius:50%; background:var(--swatch); border:2px solid var(--paper-strong); box-shadow:0 0 0 1px var(--line); }
-  .swatch[aria-pressed='true'] { box-shadow:0 0 0 2px var(--swatch); }
   .devices { display:inline-flex; flex-wrap:wrap; gap:6px; }
   .devices button { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; font-size:14px; border-radius:999px; color:var(--muted); }
   .devices button[aria-pressed='true'] { color:var(--ink); border-color:var(--mode); background:color-mix(in srgb, var(--mode) 12%, transparent); font-weight:600; }

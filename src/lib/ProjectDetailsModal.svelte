@@ -13,6 +13,8 @@
   import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, Project } from './types'
   import { plannerStore } from './store'
   import OverlayModal from './OverlayModal.svelte'
+  import ColorSwatches from './ColorSwatches.svelte'
+  import { MODE_COLORS } from './situate/core'
   import PlanItemEditor from './PlanItemEditor.svelte'
   import { showCaretOnResize } from './showCaretOnResize'
   import { captureTreeEditorSelection, restoreTreeEditorSelection } from './treeEditorSelection'
@@ -172,6 +174,7 @@
       />
       <button class="add-row" type="button" on:click={() => addTask(project.id)}>+ Add item</button>
     </div>
+    <ColorSwatches colors={MODE_COLORS} value={project.color} onSelect={(color) => plannerStore.setProjectColor(project.id, color)} />
     {#if project.archived}
       <p class="project-status">Archived{project.archivedAt ? ` ${formatProjectTimestamp(project.archivedAt)}` : ''}</p>
       <div class="project-actions">

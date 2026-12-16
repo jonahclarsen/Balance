@@ -427,6 +427,32 @@ test('a new project joins the top of Open, stays there through a reload, and und
   await expect(names).toHaveText(['Synthetic newer', 'Synthetic older'])
 })
 
+test('a project\'s color is picked in its details, survives a reload, and undoes', async ({ page }) => {
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await addProject(page, 'Synthetic colored')
+  const card = page.locator('.project-card', { hasText: 'Synthetic colored' })
+  const details = page.getByRole('dialog', { name: 'Synthetic colored details', exact: true })
+  const swatch = (color: string) => details.getByRole('group', { name: 'Color' }).getByRole('button', { name: color })
+  await card.click()
+  await swatch('#3f9d54').click()
+  await expect(swatch('#3f9d54')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => (await readState(page)).projects[0].color).toBe('#3f9d54')
+
+  await page.reload()
+  await openView(page, 'Projects')
+  await card.click()
+  await expect(swatch('#3f9d54')).toHaveAttribute('aria-pressed', 'true')
+  await swatch('#c2418a').click()
+  await expect(swatch('#c2418a')).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(async () => {
+    const path = '/src/lib/store.ts'
+    const { plannerStore } = await import(/* @vite-ignore */ path)
+    await plannerStore.undo()
+  })
+  await expect(swatch('#3f9d54')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('Projects restores edited details when returning within a minute', async ({ page }) => {
   const start = Date.parse('2026-09-09T19:00:00Z')
   await page.clock.setFixedTime(start)

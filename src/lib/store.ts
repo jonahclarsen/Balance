@@ -2188,6 +2188,11 @@ function createPlannerStore() {
       return project.id
     },
 
+    setProjectColor(projectId: Id, color: string) {
+      commitEntities('set_project_color', { projectId, color }, (state) =>
+        updateProjectRecord(state, projectId, (project) => project.color === color ? project : { ...project, color, updatedAt: nowISO() }))
+    },
+
     // Completing or archiving ends an active stretch; reopening clears both.
     setProjectStatus(projectId: Id, status: ProjectStatus) {
       commitEntities('set_project_status', { projectId, status }, (state) =>
