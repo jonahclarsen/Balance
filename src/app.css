@@ -2276,6 +2276,7 @@ body.mobile-checkbox-dragging {
   inset: -5px;
 }
 
+.icon-button.quiet.add-time:hover,
 .icon-button.quiet.children-toggle:hover {
   border-color: var(--line-strong);
 }
