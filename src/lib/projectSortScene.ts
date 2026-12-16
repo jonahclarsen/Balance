@@ -256,9 +256,10 @@ export class SortScene {
     ctx.save()
     ctx.font = this.labelFont()
     ctx.textBaseline = 'middle'
+    ctx.textAlign = 'center'
     ctx.fillStyle = ink
     if (this.drag?.id === l.id) ctx.globalAlpha = 0.75
-    b.lines.forEach((line, i) => ctx.fillText(line, b.x, b.y + LABEL_LINE_HEIGHT / 2 + 1 + i * LABEL_LINE_HEIGHT))
+    b.lines.forEach((line, i) => ctx.fillText(line, b.x + b.w / 2, b.y + LABEL_LINE_HEIGHT / 2 + 1 + i * LABEL_LINE_HEIGHT))
     ctx.restore()
   }
   private ink(ctx: CanvasRenderingContext2D, block: TitleBlock) {

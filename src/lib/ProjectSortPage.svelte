@@ -699,6 +699,7 @@
     font-size: 17px;
     font-weight: 600;
     line-height: 22px;
+    text-align: center;
     white-space: pre;
     overflow: hidden;
     resize: none;
