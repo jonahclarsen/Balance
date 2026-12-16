@@ -8961,7 +8961,7 @@ return rows`
 {/if}
 
 {#if quickAddOpen}
-  <OverlayModal title={quickAddEditing ? 'Edit idea' : 'Add idea'} cover="viewport" z={100} maxWidth={480} backdropStyle={appShellStyle} onClose={dismissQuickAdd} closeDisabled={quickAddSaving} closeOnBackdrop={false}>
+  <OverlayModal title={quickAddEditing ? 'Edit idea' : 'Add idea'} cover="viewport" z={100} maxWidth={720} backdropStyle={appShellStyle} onClose={dismissQuickAdd} closeDisabled={quickAddSaving} closeOnBackdrop={false}>
     <svelte:fragment slot="header-middle">
       {#if quickAddCanEditLast}
         <button

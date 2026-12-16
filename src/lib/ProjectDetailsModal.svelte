@@ -124,6 +124,8 @@
   linkURL={`balance://projects/${project.id}`}
   ariaLabel={`${project.name} details`}
   z={65}
+  maxWidth={1040}
+  height={10000}
   fill
   headerless
   backdropStyle={allowPageNavigation ? '--overlay-phone-top-inset: var(--mobile-header-height);' : ''}

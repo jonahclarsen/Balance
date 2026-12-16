@@ -23,7 +23,7 @@
   export let ariaLabel = ''
   export let role: 'dialog' | 'alertdialog' = 'dialog'
   export let z = 60
-  export let maxWidth = 720
+  export let maxWidth = 860
   export let bodyOverflow: 'auto' | 'hidden' = 'auto'
   // Lays the body out as a column so its content can fill the card and scroll
   // its own regions.
@@ -202,7 +202,7 @@
     display: flex;
     flex-direction: column;
     width: min(var(--overlay-max-width), 100%);
-    max-height: calc(min(82vh, 100%) - var(--overlay-bottom-collapse, 0px));
+    max-height: calc(min(92vh, 100%) - var(--overlay-bottom-collapse, 0px));
     transform: translateY(calc(0px - var(--overlay-bottom-lift, 0px)));
     background: var(--paper-strong);
     border: 1px solid var(--line-strong);
@@ -214,7 +214,7 @@
   .overlay-card.fixed-height {
     height: min(
       var(--overlay-height),
-      calc(min(82vh, 100%) - var(--overlay-bottom-collapse, 0px))
+      calc(min(92vh, 100%) - var(--overlay-bottom-collapse, 0px))
     );
   }
 
