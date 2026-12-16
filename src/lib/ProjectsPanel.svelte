@@ -89,7 +89,7 @@
     <button class="ghost projects-back" type="button" on:click={onHideHistory}><span aria-hidden="true">‹</span>Back</button>
     <h2>History</h2>
   </header>
-  <ProjectHistory {projects} {onOpenLink} />
+  <ProjectHistory {projects} {onOpenLink} {onOpenProject} />
   {:else}
   <header class="page-header projects-header">
     <h2>Projects</h2>

@@ -2395,53 +2395,24 @@ function createPlannerStore() {
       }))
     },
 
-    // Adds or edits a recorded stretch, possibly moving it to another project.
-    saveProjectActivePeriod(periodId: Id | null, projectId: Id, start: string, end: string) {
+    // Backfills a recorded stretch.
+    addProjectActivePeriod(projectId: Id, start: string, end: string) {
       if (!(Date.parse(end) > Date.parse(start))) return
-      const id = periodId ?? createId('project-period')
+      const id = createId('project-period')
       commitEntities('save_project_active_period', { periodId: id, projectId }, (state) => {
         if (!state.projects.some((project) => project.id === projectId)) return state
         const timestamp = nowISO()
         return {
           ...state,
-          projects: state.projects.map((project) => {
-            const periods = project.activePeriods ?? []
-            const existing = periods.find((period) => period.id === id)
-            if (!existing && project.id !== projectId) return project
-            const kept = periods.filter((period) => period.id !== id)
-            const activePeriods = project.id === projectId
-              ? [...kept, { ...existing, id, start, end }].sort((a, b) => a.start.localeCompare(b.start))
-              : kept
-            const { activePeriods: _activePeriods, ...rest } = project
-            return {
-              ...rest,
-              ...(activePeriods.length ? { activePeriods } : {}),
-              updatedAt: timestamp,
-            }
+          projects: state.projects.map((project) => project.id !== projectId ? project : {
+            ...project,
+            activePeriods: [...(project.activePeriods ?? []), { id, start, end }].sort((a, b) => a.start.localeCompare(b.start)),
+            updatedAt: timestamp,
           }),
         }
       })
     },
 
-    deleteProjectActivePeriod(periodId: Id) {
-      commitEntities('delete_project_active_period', { periodId }, (state) => {
-        const owner = state.projects.find((project) => project.activePeriods?.some((period) => period.id === periodId))
-        if (!owner) return state
-        return {
-          ...state,
-          projects: state.projects.map((project) => {
-            if (project !== owner) return project
-            const { activePeriods, ...rest } = project
-            const kept = activePeriods!.filter(({ id }) => id !== periodId)
-            return {
-              ...rest,
-              ...(kept.length ? { activePeriods: kept } : {}),
-              updatedAt: nowISO(),
-            }
-          }),
-        }
-      })
-    },
 
     permanentlyDeleteArchivedProject(projectId: Id) {
       commitEntities('delete_archived_project', { projectId }, (state) => {

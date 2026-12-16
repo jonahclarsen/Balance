@@ -8,13 +8,15 @@
   import ProjectHistoryNoteEditor from './ProjectHistoryNoteEditor.svelte'
   import { mountInContentShell } from './contentShellOverlay'
   import {
-    formatProjectTimestamp, historyDayHeading, isProjectOpen, periodDays, periodFromDays, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay,
-    projectHistoryNoteId, projectHistoryPeriods, type ProjectHistoryEntry,
+    formatProjectTimestamp, historyDayHeading, isProjectOpen, periodFromDays, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay,
+    projectHistoryNoteId, projectHistoryPeriods,
   } from './projects'
   export let projects: Project[] = []
   export let onOpenLink: (link: ItemLink) => void = () => {}
+  export let onOpenProject: (projectId: Id) => void = () => {}
 
-  type Draft = { periodId: Id | null; projectId: Id; first: string; last: string; original?: { first: string; last: string; start: string; end: string } }
+  // Recorded stretches are fixed; Add only backfills new ones.
+  type Draft = { projectId: Id; first: string; last: string }
   let draft: Draft | null = null
 
   $: notedDays = $plannerStore.projectHistoryNotes.flatMap((note) => {
@@ -34,25 +36,12 @@
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   }
   function addEntry() {
-    draft = { periodId: null, projectId: pickable[0]?.id ?? '', first: today(), last: today() }
-  }
-  function editEntry({ project, period }: ProjectHistoryEntry) {
-    if (!period.end) return
-    const { first, last } = periodDays({ ...period, end: period.end })
-    draft = { periodId: period.id, projectId: project.id, first, last, original: { first, last, start: period.start, end: period.end } }
+    draft = { projectId: pickable[0]?.id ?? '', first: today(), last: today() }
   }
   function save() {
     if (!draft || !draftValid) return
-    // Unchanged days keep their exact times, such as an evening start.
-    const { original } = draft
-    const span = periodFromDays(draft.first, draft.last)
-    const start = original && original.first === draft.first ? original.start : span.start
-    const end = original && original.last === draft.last ? original.end : span.end
-    plannerStore.saveProjectActivePeriod(draft.periodId, draft.projectId, start, end)
-    draft = null
-  }
-  function remove() {
-    if (draft?.periodId) plannerStore.deleteProjectActivePeriod(draft.periodId)
+    const { start, end } = periodFromDays(draft.first, draft.last)
+    plannerStore.addProjectActivePeriod(draft.projectId, start, end)
     draft = null
   }
 </script>
@@ -66,22 +55,18 @@
         <ul>
           {#each period.entries as entry (entry.period.id)}
             <li style:--project-color={entry.project.color}>
-              {#if entry.period.end}
-                <button class="history-row" type="button" on:click={() => editEntry(entry)}>
-                  <span class="project-dot" aria-hidden="true"></span>
-                  <span class="history-name">{entry.project.name}</span>
+              <button class="history-row" type="button" on:click={() => onOpenProject(entry.project.id)}>
+                <span class="project-dot" aria-hidden="true"></span>
+                <span class="history-name">{entry.project.name}</span>
+                {#if entry.period.end}
                   <span class="history-time">
                     <span>Started {formatProjectTimestamp(entry.period.start)}</span>
                     <span>{entry.period.outcome === 'completed' ? 'Completed' : entry.period.outcome === 'archived' ? 'Archived' : entry.period.outcome === 'stopped' ? 'Stopped' : 'Ended'} {formatProjectTimestamp(entry.period.end)}</span>
                   </span>
-                </button>
-              {:else}
-                <div class="history-row">
-                  <span class="project-dot" aria-hidden="true"></span>
-                  <span class="history-name">{entry.project.name}</span>
+                {:else}
                   <span class="history-time">Started {formatProjectTimestamp(entry.period.start)} · Active</span>
-                </div>
-              {/if}
+                {/if}
+              </button>
             </li>
           {/each}
         </ul>
@@ -97,7 +82,7 @@
 
 {#if draft}
   <div class="history-overlay" use:mountInContentShell>
-  <OverlayModal title={draft.periodId ? 'Edit' : 'Add'} ariaLabel={draft.periodId ? 'Edit active stretch' : 'Add active stretch'} z={65} maxWidth={420} onClose={() => draft = null}>
+  <OverlayModal title="Add" ariaLabel="Add active stretch" z={65} maxWidth={420} onClose={() => draft = null}>
     <form class="history-editor" on:submit|preventDefault={save}>
       <div class="history-projects" role="group" aria-label="Project">
         {#each pickable as project (project.id)}
@@ -110,10 +95,7 @@
         <label><span>From</span><input type="date" bind:value={draft.first} required /></label>
         <label><span>To</span><input type="date" bind:value={draft.last} min={draft.first} required /></label>
       </div>
-      <div class="history-actions">
-        <button class="primary" type="submit" disabled={!draftValid}>Save</button>
-        {#if draft.periodId}<button class="ghost danger" type="button" on:click={remove}>Delete</button>{/if}
-      </div>
+      <button class="primary history-save" type="submit" disabled={!draftValid}>Save</button>
     </form>
   </OverlayModal>
   </div>
@@ -140,6 +122,5 @@
   .history-range { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .history-range label { display: grid; gap: 6px; font-size: 13px; }
   .history-range input { min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper-strong); color: var(--ink); font: inherit; font-size: 14px; }
-  .history-actions { display: flex; gap: 8px; }
-  .history-actions button { font-size: 14px; padding: 8px 12px; }
+  .history-save { justify-self: start; font-size: 14px; padding: 8px 12px; }
 </style>

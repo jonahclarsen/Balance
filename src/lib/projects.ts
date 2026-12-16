@@ -101,19 +101,6 @@ function localDate(time: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-// Active days run from 7 a.m. A stretch starts on the day containing its
-// start and ends on its last full day, so one ending at 7 a.m. Saturday or
-// partway through Saturday ended Friday. A stretch shorter than a day keeps
-// its first day.
-export function periodDays(period: ProjectActivePeriod): { first: string; last: string } {
-  const offset = ACTIVE_DAY_START_HOUR * 60 * 60 * 1000
-  const first = localDate(Date.parse(period.start) - offset)
-  const endDay = new Date(`${localDate(Date.parse(period.end) - offset)}T12:00:00`)
-  endDay.setDate(endDay.getDate() - 1)
-  const last = localDate(endDay.getTime())
-  return { first, last: last < first ? first : last }
-}
-
 export type ProjectHistoryPeriod = { day: string; entries: ProjectHistoryEntry[] }
 
 // Stretches grouped by the day they started, most recent first. Days with

@@ -165,7 +165,7 @@ test('completed and archived projects move to dated sections and support undo, r
   expect((await readState(page)).projects.map((project: any) => project.name)).toEqual(['Synthetic shed'])
 })
 
-test('project history records active stretches and supports adding, editing, deleting and undo', async ({ page }) => {
+test('project history records fixed stretches that open their project, and backfills', async ({ page }) => {
   // Noon on Tuesday, Sep 8 in Vancouver.
   await page.clock.setFixedTime(new Date('2026-09-08T19:00:00Z'))
   await page.goto('/')
@@ -193,29 +193,24 @@ test('project history records active stretches and supports adding, editing, del
   await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/, /Synthetic shed\s*Started.*Ended/])
   await expect(headings).toHaveText(['tues september 8', 'sat august 1', 'backstory'])
 
-  await rows.filter({ hasText: 'Synthetic shed' }).getByRole('button').click()
-  const edit = page.getByRole('dialog', { name: 'Edit active stretch', exact: true })
-  await edit.getByLabel('To').fill('2026-08-04')
-  await edit.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(rows.nth(1)).toHaveText(/Synthetic shed\s*Started.*Ended/)
-
   const shed = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic shed')
-  expect(shed.activePeriods[0].end).toBe('2026-08-05T14:00:00.000Z')
+  expect(shed.activePeriods[0].end).toBe('2026-08-04T14:00:00.000Z')
 
   await page.reload()
   await openView(page, 'Projects')
   await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/, /Synthetic shed\s*Started.*Ended/])
 
+  // Entries open their project rather than editing the stretch.
   await rows.filter({ hasText: 'Synthetic shed' }).getByRole('button').click()
-  await edit.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(rows).toHaveCount(1)
-  await page.evaluate(async () => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
-    await plannerStore.undo()
-  })
-  await expect(rows).toHaveCount(2)
+  const shedDetails = page.getByRole('dialog', { name: 'Synthetic shed details', exact: true })
+  await expect(shedDetails).toBeVisible()
+  await expect(page.getByRole('dialog', { name: /active stretch/ })).toHaveCount(0)
+  await shedDetails.getByRole('button', { name: 'Close' }).click()
+  await expect(shedDetails).toHaveCount(0)
+  await rows.filter({ hasText: 'Synthetic garden' }).getByRole('button').click()
+  await expect(details).toBeVisible()
+  await details.getByRole('button', { name: 'Close' }).click()
 
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.locator('.project-card.active')).toHaveText(/Synthetic garden\s*Started/)
@@ -304,8 +299,15 @@ test('project history keeps writing for each period and a backstory', async ({ p
   expect(notes).toHaveLength(0)
 
   // Writing outlives its stretches.
-  await period.locator('li button').click()
-  await page.getByRole('dialog', { name: 'Edit active stretch', exact: true }).getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.evaluate(() => {
+    const key = 'balance.appState.v1'
+    const state = JSON.parse(localStorage.getItem(key)!)
+    state.projects = []
+    localStorage.setItem(key, JSON.stringify(state))
+  })
+  await page.reload()
+  await openView(page, 'Projects')
+  await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(period.locator('li')).toHaveCount(0)
   await expect(period.locator('.note-editor-host')).toHaveText('Synthetic period notes')
 })

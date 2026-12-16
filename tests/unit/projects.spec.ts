@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { activeProjects, filterProjectsByPhrase, historyDayHeading, needsProjectPick, outgoingHistoryDay, periodDays, periodFromDays, projectHistory, projectHistoryNoteDay, projectHistoryNoteId, projectHistoryPeriods, templateForGeneration, endProjectSelection, migrateProjectSelection, startProjectSelection } from '../../src/lib/projects'
+import { activeProjects, filterProjectsByPhrase, historyDayHeading, needsProjectPick, outgoingHistoryDay, periodFromDays, projectHistory, projectHistoryNoteDay, projectHistoryNoteId, projectHistoryPeriods, templateForGeneration, endProjectSelection, migrateProjectSelection, startProjectSelection } from '../../src/lib/projects'
 import type { DailyTemplate, Project, TemplateItem } from '../../src/lib/types'
 
 const project = (patch: Partial<Project> = {}): Project => ({ id: 'project', name: 'Project', description: '', color: '#336699', archived: false, createdAt: '', updatedAt: '', ...patch })
@@ -67,21 +67,8 @@ test('picks record their exact start and explicit ending without renewing an exi
   expect(projectHistory([again]).map(({ period }) => period.id)).toEqual(['period-2', 'period-1'])
 })
 
-test('active stretches convert to and from the active days they cover', () => {
-  const span = periodFromDays('2026-10-20', '2026-10-22')
-  expect(span).toEqual({ start: new Date(2026, 9, 20, 7).toISOString(), end: new Date(2026, 9, 23, 7).toISOString() })
-  expect(periodDays({ id: 'p', ...span })).toEqual({ first: '2026-10-20', last: '2026-10-22' })
-  // Picked late in the evening, a stretch starts on that evening's day.
-  expect(periodDays({ id: 'p', start: new Date(2026, 9, 19, 22).toISOString(), end: new Date(2026, 9, 21, 7).toISOString() })).toEqual({ first: '2026-10-19', last: '2026-10-20' })
-})
-
-test('a stretch ends on its last full day', () => {
-  const start = new Date(2026, 9, 26, 7).toISOString()
-  // Ending at 7 a.m. or partway through Saturday Oct 31 means it ended Friday.
-  expect(periodDays({ id: 'p', start, end: new Date(2026, 9, 31, 7).toISOString() }).last).toBe('2026-10-30')
-  expect(periodDays({ id: 'p', start, end: new Date(2026, 9, 31, 15).toISOString() }).last).toBe('2026-10-30')
-  // Stopped the same day it started, it still covers that day.
-  expect(periodDays({ id: 'p', start, end: new Date(2026, 9, 26, 15).toISOString() })).toEqual({ first: '2026-10-26', last: '2026-10-26' })
+test('active stretches cover whole active days', () => {
+  expect(periodFromDays('2026-10-20', '2026-10-22')).toEqual({ start: new Date(2026, 9, 20, 7).toISOString(), end: new Date(2026, 9, 23, 7).toISOString() })
 })
 
 test('history groups stretches by start day and keeps written days', () => {
