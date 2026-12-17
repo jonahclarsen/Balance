@@ -436,6 +436,7 @@ test('Back after a note or a group returns the idea to Proposition Party', async
   await page.keyboard.press('p')
   await page.keyboard.press('y')
   await page.keyboard.press('n')
+  await openView(page, 'Ideas')
   await expectIdea(page, 3, 3)
   await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic third')
   expect(await notes()).toBe(initialNotes + 1)
@@ -542,6 +543,10 @@ test('sorting moves ideas into new notes with their formatting and children, and
   await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
   await sorter(page).getByRole('button', { name: 'Yes', exact: true }).click()
   await sorter(page).getByRole('button', { name: 'Add to new note' }).click()
+  // The new note opens, and the sort waits on the Ideas page.
+  await expect(sorter(page)).toBeHidden()
+  await expect(page.locator('.lexical-note-editor .note-text').first()).toHaveText('Synthetic note')
+  await openView(page, 'Ideas')
   await expectIdea(page, 2, 2)
   await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic second note')
   expect(await groups(page)).toMatchObject({ proposition: ['Synthetic second note'] })

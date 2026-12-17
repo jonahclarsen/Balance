@@ -3297,6 +3297,17 @@ return rows`
     void openNavigationLink(navigationURL('task', itemId))
   }
 
+  // The sort waits, as when leaving its page, while the new note is open.
+  function addSortedIdeaToNote(...args: Parameters<typeof plannerStore.moveIdeaToNewNote>) {
+    const noteId = plannerStore.moveIdeaToNewNote(...args)
+    if (noteId) {
+      selectedNoteId = noteId
+      notesTrashOpen = false
+      view = 'notes'
+    }
+    return noteId
+  }
+
   function cutSortedIdea(itemId: Id) {
     const found = findIdea($plannerStore.ideaBuckets, itemId)
     if (!found) return
@@ -8926,7 +8937,7 @@ return rows`
           onTranscribe={(clip) => { if (clip.transcript) plannerStore.applyVoiceTranscript(clip.id, clip.transcript); else void transcribeClips([clip], plannerStore.applyVoiceTranscript) }}
           onToggleDone={(ideaId, itemId, done) => { const found = findIdea($plannerStore.ideaBuckets, ideaId); if (found) plannerStore.patchIdeaItem(found.group.id, itemId, { done }) }}
           onCut={cutSortedIdea}
-          onAddToNote={plannerStore.moveIdeaToNewNote}
+          onAddToNote={addSortedIdeaToNote}
           onAddToDay={ideaSort.addToDay}
           intro={ideaSort.intro}
           readDelayMs={ideaSort.readDelayMs}
