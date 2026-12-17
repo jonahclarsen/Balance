@@ -167,8 +167,9 @@ test('a site pass pill in the sidebar blocks the site again', async ({page}, tes
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('balance-situate-v1')!).grants)).toEqual([])
 })
 test('work use skips the follow-up and asks how long', async ({page}) => {
-  await page.goto('/situate.html?mode=dolo&target=domain%3Ayoutube.com&widget=1')
+  await page.goto('/situate.html?mode=dolo&target=domain%3Ayoutube.com&from=youtube.com&widget=1')
   const quiz=page.getByRole('dialog',{name:'Dolo quiz',exact:true})
+  await expect(quiz.getByText('Opened youtube.com')).toBeVisible()
   await expect(quiz.getByText('Question 1 of 2')).toBeVisible()
   await quiz.getByRole('button',{name:'No',exact:true}).click()
   await expect(quiz.getByRole('heading',{name:'How long?'})).toBeVisible()

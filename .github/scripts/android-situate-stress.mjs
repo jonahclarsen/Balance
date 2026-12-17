@@ -98,6 +98,8 @@ try {
   rules('off'); launchPlanner()
   shell('input', 'keyevent', 'KEYCODE_HOME')
   marker('situate-ci-trace', true)
+  // These cases test the gate itself, not the quiz it opens.
+  marker('situate-ci-gate', true)
   // Same permissions a user can grant. The baseline has no independent detector.
   shell('appops', 'set', pkg, 'GET_USAGE_STATS', 'allow')
   shell('appops', 'set', pkg, 'SCHEDULE_EXACT_ALARM', 'deny')

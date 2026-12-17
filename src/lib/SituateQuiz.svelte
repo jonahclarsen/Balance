@@ -10,7 +10,9 @@
   let previous: unknown
   // The question stays in place while a final answer is saved, so nothing flashes before closing.
   let last: Question | undefined
-  $: if ($quizRequest !== previous) { previous = $quizRequest; answers = {}; error = ''; last = undefined }
+  // A new quiz starts over; the same one reopened from its blocked app keeps its answers.
+  $: requestKey = $quizRequest && `${$quizRequest.mode}|${$quizRequest.target}|${$quizRequest.startedAt}`
+  $: if (requestKey !== previous) { previous = requestKey; answers = {}; error = ''; last = undefined }
   $: mode = $situate.modes.find(m => m.id === $quizRequest?.mode)
   $: quiz = mode && $quizRequest ? getQuiz() : []
   $: progress = quizProgress(quiz, answers)
@@ -59,6 +61,7 @@
 {#if $quizRequest && mode}
   <OverlayModal title={`${mode.name} quiz`} onClose={() => quizRequest.set(null)} maxWidth={520} cover="viewport" z={150}>
     <div class="quiz" style:--mode={mode.color} bind:this={root}>
+      {#if $quizRequest.from}<p class="from">Opened {$quizRequest.from}</p>{/if}
       {#if error}<p role="alert">{error}</p>
       {:else if progress.denied}
         <h2>Keep this boundary for now.</h2><p class="muted">You can come back when you’ve done what you intended.</p>
@@ -80,5 +83,5 @@
   </OverlayModal>
 {/if}
 <style>
-  .quiz { padding: 18px 4px 28px; } h2 { font-size: 1.5rem; line-height: 1.5; font-weight: 550; } .answers { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 30px; } .answers kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 12px; color: var(--muted); } .answers button { flex: 1 1 5em; min-height: 64px; font-size: 1.2rem; border-radius: 18px; } .quiz { border-top: 4px solid var(--mode); margin-top: -4px; } .muted { color: color-mix(in srgb, var(--mode) 65%, var(--muted)); font-weight: 600; } .done { margin-top: 24px; min-width: 120px; min-height: 48px; border-color: var(--mode); background: var(--mode); color: white; font-weight: 600; } .done:hover { border-color: color-mix(in srgb, var(--mode) 85%, black); background: color-mix(in srgb, var(--mode) 85%, black); }
+  .quiz { padding: 18px 4px 28px; } h2 { font-size: 1.5rem; line-height: 1.5; font-weight: 550; } .answers { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 30px; } .answers kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 12px; color: var(--muted); } .answers button { flex: 1 1 5em; min-height: 64px; font-size: 1.2rem; border-radius: 18px; } .quiz { border-top: 4px solid var(--mode); margin-top: -4px; } .from { margin: 0 0 12px; color: var(--muted); } .muted { color: color-mix(in srgb, var(--mode) 65%, var(--muted)); font-weight: 600; } .done { margin-top: 24px; min-width: 120px; min-height: 48px; border-color: var(--mode); background: var(--mode); color: white; font-weight: 600; } .done:hover { border-color: color-mix(in srgb, var(--mode) 85%, black); background: color-mix(in srgb, var(--mode) 85%, black); }
 </style>

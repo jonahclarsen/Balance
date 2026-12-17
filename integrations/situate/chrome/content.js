@@ -27,6 +27,8 @@
       const text=document.createElement('p');text.textContent=result.stale ? 'Open Balance to refresh your Situate rules.' : 'Take the quiz to continue.';section.append(text)
       for(const rule of result.blocked) {
         const link=document.createElement('a');const url=new URL('balance://situate');url.searchParams.set('mode',rule.mode);if(rule.target) url.searchParams.set('target',rule.target)
+        // Only the site's host, so the quiz can say what was opened.
+        url.searchParams.set('from',location.hostname.replace(/^www\./,''))
         link.href=url.href;link.textContent=`Open ${rule.name} quiz`;section.append(link)
       }
       const hide=document.createElement('style');hide.textContent='html[data-situate-blocked] body{visibility:hidden!important}';root.append(hide)
