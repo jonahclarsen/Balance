@@ -37,7 +37,7 @@
   }
 </script>
 
-<OverlayModal title="Pick projects" z={68} maxWidth={480} {active} {onClose}>
+<OverlayModal title="Pick projects" wordArt z={68} maxWidth={480} {active} {onClose}>
   <div class="project-pick">
     {#if onAddToDay || onSort}
       <div class="tools">

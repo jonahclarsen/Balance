@@ -995,10 +995,24 @@ test('the project pick opens Project sort', async ({ page }) => {
   await openView(page, 'Projects')
   await page.getByRole('button', { name: 'Pick', exact: true }).click()
   const pick = page.getByRole('dialog', { name: 'Pick projects', exact: true })
+  await expectWordArt(pick.getByRole('heading', { name: 'Pick projects', exact: true }))
   await pick.getByRole('button', { name: 'Sort', exact: true }).click()
   await expect(pick).toBeHidden()
-  await expect(page.getByRole('region', { name: 'Project sort' })).toBeVisible()
+  const sort = page.getByRole('region', { name: 'Project sort' })
+  await expect(sort).toBeVisible()
+  await expectWordArt(sort.getByRole('heading', { name: 'Project sort', exact: true }))
 })
+
+// Transparent WordArt letters show only through their clipped gradient, so a
+// theme that drops it would leave the title invisible.
+async function expectWordArt(heading: Locator) {
+  const art = heading.locator('.word-art')
+  await expect(art).toBeVisible()
+  expect(await art.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return style.backgroundClip === 'text' && style.backgroundImage.includes('gradient')
+  })).toBe(true)
+}
 
 test('Projects returns to Project sort or a pick left within a minute', async ({ page }) => {
   const start = Date.parse('2026-09-09T19:00:00Z')

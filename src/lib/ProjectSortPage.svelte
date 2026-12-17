@@ -528,7 +528,7 @@
         />
       </svg>Back
     </button>
-    <h2>Project sort</h2>
+    <h2><span class="word-art">Project sort</span></h2>
     <div class="tools">
       <ImaxButton active={maximized} onToggle={onToggleImax} />
       {#if saved.length}<button
