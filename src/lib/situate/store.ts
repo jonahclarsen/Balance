@@ -1,7 +1,7 @@
 import { writable, get } from 'svelte/store'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { defaults, regenerate, upgradePresets, validate, enableMode, grant, activatedAt, type Document, type Answers, type Platform } from './core'
+import { defaults, regenerate, upgradePresets, validate, enableMode, grant, activatedAt, isActive, type Document, type Answers, type Platform } from './core'
 export const situate = writable<Document>(defaults())
 export const situateError = writable('')
 export const situateReady = writable(false)
@@ -73,8 +73,11 @@ export function situateDeepLink(raw: string): boolean {
   try {
     const url = new URL(raw)
     if (url.protocol !== 'balance:' || url.hostname !== 'situate') return false
-    const mode = url.searchParams.get('mode')
-    if (mode && get(situate).modes.some(m => m.id === mode)) requestQuiz(mode, url.searchParams.get('target') ?? '')
+    const doc = get(situate), mode = doc.modes.find(m => m.id === url.searchParams.get('mode'))
+    const target = url.searchParams.get('target') ?? ''
+    // A widget's off mode turns on, as in the sidebar. Mirrors `link_turns_on` in src-tauri/src/situate.rs.
+    if (mode && url.searchParams.get('widget') === '1' && !target && !mode.reminder && !isActive(doc, mode, situatePlatform, Date.now())) void activateMode(mode.id).catch(() => {})
+    else if (mode) requestQuiz(mode.id, target)
     return true
   } catch { return false }
 }

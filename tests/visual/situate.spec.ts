@@ -144,6 +144,14 @@ test('entertainment access passes one site in every mode and leaves the modes on
   expect(doc.grants).toHaveLength(2)
   for(const g of doc.grants) expect(g.until).toBeGreaterThanOrEqual(until)
 })
+test('a widget link turns an off mode on and asks the quiz for an on one', async ({page}) => {
+  await page.goto('/situate.html?mode=touch-grass&widget=1')
+  await expect(page.getByRole('button',{name:/^Touch grass\s*On$/})).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('balance-situate-v1')!).manual['touch-grass'])).toBeGreaterThan(0)
+  await page.goto('/situate.html?mode=dolo&widget=1')
+  await expect(page.getByRole('dialog',{name:'Dolo quiz',exact:true})).toBeVisible()
+})
 test('work use skips the follow-up and asks how long', async ({page}) => {
   await page.goto('/situate.html?mode=dolo&target=domain%3Ayoutube.com&widget=1')
   const quiz=page.getByRole('dialog',{name:'Dolo quiz',exact:true})

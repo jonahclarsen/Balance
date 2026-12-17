@@ -419,6 +419,20 @@ pub(crate) fn open_widget(app: &tauri::AppHandle, raw: &str) -> bool {
         {
             return false;
         }
+        // An off mode turns on through the main window, as in the sidebar; only a quiz needs this one.
+        let platform = if cfg!(target_os = "macos") {
+            "mac"
+        } else {
+            "windows"
+        };
+        let doc = path(app).ok().and_then(|p| {
+            let _guard = LOCK.lock().ok()?;
+            read(&p).ok().flatten()
+        });
+        if doc.is_some_and(|doc| link_turns_on(&doc, platform, crate::current_timestamp_ms(), &url))
+        {
+            return false;
+        }
         if let Some(window) = app.get_webview_window("situate") {
             let _ = window.emit("situate-widget", raw);
             let _ = window.show();
@@ -452,6 +466,28 @@ pub(crate) fn open_widget(app: &tauri::AppHandle, raw: &str) -> bool {
         let _ = (app, raw);
         false
     }
+}
+/// Whether a widget link names a mode that is off, so it turns the mode on instead of asking the quiz.
+/// Mirrors `situateDeepLink` in src/lib/situate/store.ts.
+#[cfg(any(test, not(target_os = "android")))]
+fn link_turns_on(doc: &Value, platform: &str, now: i64, url: &tauri::Url) -> bool {
+    let param = |key: &str| {
+        url.query_pairs()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+    };
+    let Some(id) = param("mode") else {
+        return false;
+    };
+    if param("target").is_some_and(|target| !target.is_empty()) {
+        return false;
+    }
+    evaluate(doc, platform, now)["modes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|mode| mode["id"] == id.as_str())
+        .is_some_and(|mode| mode["active"] == false && mode["reminder"] != true)
 }
 pub(crate) fn start(app: tauri::AppHandle) {
     let _ = APP.set(app.clone());
@@ -737,6 +773,23 @@ mod tests {
             let modes: Vec<Value> = actual["modes"].as_array().unwrap().iter().map(|m| json!({"id":m["id"],"active":m["active"],"soon":m["soon"],"targets":m["targets"].as_array().unwrap().iter().map(|t|t["id"].clone()).collect::<Vec<_>>()})).collect();
             assert_eq!(json!(modes), case["expected"]);
         }
+    }
+    #[test]
+    fn widget_links_turn_on_only_off_modes() {
+        let mut doc = fixture();
+        doc["modes"].as_array_mut().unwrap().push(json!({"id":"active-projects","name":"Active projects","platforms":["mac"],"reminder":{"from":60,"until":120}}));
+        let turns_on = |doc: &Value, now: i64, link: &str| {
+            link_turns_on(doc, "mac", now, &tauri::Url::parse(link).unwrap())
+        };
+        doc["modes"][0]["scheduled"] = json!(false);
+        assert!(turns_on(&doc, 50, "balance://situate?mode=touch-grass&widget=1"));
+        doc["manual"] = json!({"touch-grass": 40});
+        assert!(!turns_on(&doc, 50, "balance://situate?mode=touch-grass&widget=1"));
+        doc["manual"] = json!({});
+        assert!(!turns_on(&doc, 50, "balance://situate?mode=touch-grass&target=yt&widget=1"));
+        assert!(!turns_on(&doc, 50, "balance://situate?mode=active-projects&widget=1"));
+        assert!(!turns_on(&doc, 50, "balance://situate?mode=missing&widget=1"));
+        assert!(!turns_on(&doc, 50, "balance://situate?widget=1"));
     }
     #[test]
     fn discord_and_signal_codes_are_off_unless_turned_on() {
