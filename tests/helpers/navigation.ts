@@ -68,7 +68,7 @@ export async function generateDay(page: Page) {
   if (skippingCalendarCheck.has(page)) {
     const check = calendarCheck(page)
     if (await check.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
-      await check.getByRole('button', { name: 'Done (Enter)' }).click()
+      await check.getByRole('button', { name: 'Done' }).click()
       await expect(check).toBeHidden()
     }
   }
@@ -82,6 +82,6 @@ export async function skipCalendarCheck(page: Page) {
   skippingCalendarCheck.add(page)
   const check = calendarCheck(page)
   await page.addLocatorHandler(check, async () => {
-    await check.getByRole('button', { name: 'Done (Enter)' }).click()
+    await check.getByRole('button', { name: 'Done' }).click()
   })
 }

@@ -186,7 +186,13 @@ try {
   // Skip only the debug APK's two unrelated scratch benchmarks; do not warm up/reload startup.
   adb(['shell', 'run-as', packageName, 'mkdir', '-p', 'Balance'])
   adb(['shell', 'run-as', packageName, 'touch', 'Balance/large-sync-profile-complete', 'Balance/android-startup-profile-complete'])
-  adb(['shell', 'pm', 'grant', packageName, 'android.permission.POST_NOTIFICATIONS'], {allowFailure:true})
+  // The phone's Add idea button starts a voice recording, which asks for these
+  // together. Grant them as on a phone where voice ideas are allowed, so no
+  // unanswered system prompt covers the app; typing then discards the recording.
+  // Permissions that don't exist on an older Android fail harmlessly.
+  for (const permission of ['RECORD_AUDIO', 'BLUETOOTH_CONNECT', 'POST_NOTIFICATIONS']) {
+    adb(['shell', 'pm', 'grant', packageName, `android.permission.${permission}`], {allowFailure:true})
+  }
   adb(['shell', 'appops', 'set', packageName, 'SCHEDULE_EXACT_ALARM', 'allow'], {allowFailure:true})
   adb(['logcat', '-c'])
   logcat = spawn('adb', ['logcat', '-b', 'all', '-v', 'threadtime'], {stdio:['ignore','pipe','pipe']})

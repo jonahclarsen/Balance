@@ -1447,7 +1447,7 @@ test('notes support a seamless editor, natural formatting, persistence, search, 
   })
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Reading')
   const templateText = page.locator('[data-list-template-text-input]').first()
   await templateText.fill('Open Project Brain')

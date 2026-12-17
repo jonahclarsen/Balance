@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { activeProjects, filterProjectsByPhrase, historyDayHeading, needsProjectPick, outgoingHistoryDay, periodFromDays, projectHistory, projectHistoryNoteDay, projectHistoryNoteId, projectHistoryPeriods, templateForGeneration, endProjectSelection, migrateProjectSelection, startProjectSelection } from '../../src/lib/projects'
+import { activeProjects, filterProjectsByPhrase, historyDayHeading, needsProjectPick, outgoingHistoryDay, projectHistory, projectHistoryNoteDay, projectHistoryNoteId, projectHistoryPeriods, templateForGeneration, endProjectSelection, migrateProjectSelection, startProjectSelection } from '../../src/lib/projects'
 import type { DailyTemplate, Project, TemplateItem } from '../../src/lib/types'
 
 const project = (patch: Partial<Project> = {}): Project => ({ id: 'project', name: 'Project', description: '', color: '#336699', archived: false, createdAt: '', updatedAt: '', ...patch })
@@ -67,9 +67,12 @@ test('picks record their exact start and explicit ending without renewing an exi
   expect(projectHistory([again]).map(({ period }) => period.id)).toEqual(['period-2', 'period-1'])
 })
 
-test('active stretches cover whole active days', () => {
-  expect(periodFromDays('2026-10-20', '2026-10-22')).toEqual({ start: new Date(2026, 9, 20, 7).toISOString(), end: new Date(2026, 9, 23, 7).toISOString() })
-})
+// A stretch of whole active days (which start at 7 a.m.) from `first` through `last`.
+function periodFromDays(first: string, last: string) {
+  const [y1, m1, d1] = first.split('-').map(Number)
+  const [y2, m2, d2] = last.split('-').map(Number)
+  return { start: new Date(y1, m1 - 1, d1, 7).toISOString(), end: new Date(y2, m2 - 1, d2 + 1, 7).toISOString() }
+}
 
 test('history groups stretches by start day and keeps written days', () => {
   const a = project({ id: 'a', activePeriods: [{ id: 'a1', ...periodFromDays('2026-10-20', '2026-10-22') }] })

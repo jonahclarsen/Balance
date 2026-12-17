@@ -2404,25 +2404,6 @@ function createPlannerStore() {
       }))
     },
 
-    // Backfills a recorded stretch.
-    addProjectActivePeriod(projectId: Id, start: string, end: string) {
-      if (!(Date.parse(end) > Date.parse(start))) return
-      const id = createId('project-period')
-      commitEntities('save_project_active_period', { periodId: id, projectId }, (state) => {
-        if (!state.projects.some((project) => project.id === projectId)) return state
-        const timestamp = nowISO()
-        return {
-          ...state,
-          projects: state.projects.map((project) => project.id !== projectId ? project : {
-            ...project,
-            activePeriods: [...(project.activePeriods ?? []), { id, start, end }].sort((a, b) => a.start.localeCompare(b.start)),
-            updatedAt: timestamp,
-          }),
-        }
-      })
-    },
-
-
     permanentlyDeleteArchivedProject(projectId: Id) {
       commitEntities('delete_archived_project', { projectId }, (state) => {
         if (!state.projects.some((project) => project.id === projectId && project.archived)) return state

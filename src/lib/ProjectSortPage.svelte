@@ -193,11 +193,14 @@
       ['pointermove', move, true],
       ['pointerup', up, true],
       ['pointercancel', dropDrag, true],
+      ['touchstart', holdTouch, true],
+      ['touchmove', holdTouch, true],
       ['click', swallowClick, true],
       ['resize', fitTable, false],
       ['blur', dropDrag, false],
     ]
-    for (const [type, fn, capture] of listeners) window.addEventListener(type, fn as EventListener, capture)
+    for (const [type, fn, capture] of listeners)
+      window.addEventListener(type, fn as EventListener, { capture, passive: false })
     return () => {
       disposed = true
       observer.disconnect()
@@ -270,6 +273,12 @@
       write({ ...record, labels: next }, record)
     }
     t.render()
+  }
+  // The canvas lets the pointer through, so its touch-action never applies:
+  // a finger on a slip would scroll the page, and the browser would cancel
+  // the drag. Pointer events come first, so a grabbed slip claims the touch.
+  function holdTouch(event: TouchEvent) {
+    if (contact !== null && event.cancelable) event.preventDefault()
   }
   let swallowNextClick = false
   function swallowClick(event: MouseEvent) {
@@ -454,7 +463,8 @@
     write({ ...current, savedAt: new Date().toISOString(), preview: scene.capture(), strokes: [] }, current)
     before = []
     after = []
-    message = 'Saved'
+    plannerStore.copySortToProjectHistory(current.id)
+    message = 'Saved to history'
   }
   async function copy() {
     if (!current?.savedAt) return
@@ -468,12 +478,6 @@
       message = 'Link copied'
     } catch {
       message = 'Couldn’t copy the link'
-    }
-  }
-  function history() {
-    if (current?.savedAt) {
-      plannerStore.copySortToProjectHistory(current.id)
-      message = 'Added to Project History'
     }
   }
   const date = (iso: string) =>
@@ -562,13 +566,7 @@
       </div>
       {#if current?.savedAt}
         <div class="tools">
-          <button type="button" class="ghost" on:click={copy}>Copy link</button><button
-            type="button"
-            class="ghost"
-            on:click={history}
-          >
-            Copy to history
-          </button>
+          <button type="button" class="ghost" on:click={copy}>Copy link</button>
         </div>
       {:else}
         <div class="tools">
@@ -587,7 +585,7 @@
             disabled={!current?.slips.length}
             on:click={save}
           >
-            Save
+            Save to history
           </button>
         </div>
       {/if}

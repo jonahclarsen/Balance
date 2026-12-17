@@ -31,7 +31,7 @@ async function openTaskInput(page: Page, view: string, isMobile: boolean) {
   await page.reload()
   if (view === 'Lists') {
     await openView(page, 'Lists')
-    await page.getByRole('button', { name: '+ New list' }).click()
+    await page.getByRole('button', { name: 'New list' }).click()
   } else {
     if (view === 'Today') await generateDay(page)
     await openView(page, view)

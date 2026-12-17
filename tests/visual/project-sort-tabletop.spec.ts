@@ -7,7 +7,8 @@ async function add(page: Page, title: string) {
 }
 
 async function openSort(page: Page) {
-  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Pick projects', exact: true }).getByRole('button', { name: 'Sort', exact: true }).click()
   await expect(page.getByLabel('Project sort tabletop')).toHaveAttribute('aria-busy', 'false')
 }
 
@@ -40,7 +41,7 @@ test('slips arrive cut, drag one at a time, undo and start over restore the tabl
   await add(page, 'Paper cranes')
   await openSort(page)
   await expect(page.getByRole('list', { name: 'Project slips' }).getByRole('listitem')).toHaveCount(2)
-  const save = page.getByRole('button', { name: 'Save', exact: true })
+  const save = page.getByRole('button', { name: 'Save to history', exact: true })
   await expect(save).toBeEnabled()
   const startOver = page.getByRole('button', { name: 'Start over' })
   await expect(startOver).toBeDisabled()
@@ -63,6 +64,28 @@ test('slips arrive cut, drag one at a time, undo and start over restore the tabl
   await expect(startOver).toBeDisabled()
   await page.getByRole('region', { name: 'Project sort' }).getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(startOver).toBeEnabled()
+})
+
+test('a finger drags a slip on a phone without the page taking the touch', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'Touch drags need the phone project')
+  await page.goto('/')
+  await openView(page, 'Projects')
+  await add(page, 'Synthetic orchard')
+  await openSort(page)
+  const box = (await page.getByLabel('Project sort tabletop').boundingBox())!
+  const from = await findPile(page)
+  const to = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.85 }
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+  for (let i = 1; i <= 10; i++)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 }],
+    })
+  await expect(page.locator('html')).toHaveClass(/sort-slip-held/)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(async () => (await topSlip(page))?.length).toBe(1)
+  expect((await topSlip(page))![0].y).toBeGreaterThan(0.6)
 })
 
 test('IMAX widens the table to the whole window and a slip still drags', async ({ page }, testInfo) => {
@@ -100,9 +123,8 @@ test('a new title joins the table, and history reopens a frozen snapshot', async
   await add(page, 'A long synthetic project title that wraps over several handwritten lines')
   await openSort(page)
   await expect(page.getByRole('list', { name: 'Project slips' }).getByRole('listitem')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Save to history', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Saved tabletop' })).toBeVisible()
-  await page.getByRole('button', { name: 'Copy to history' }).click()
   await page.getByRole('button', { name: 'Back to Projects' }).click()
   await add(page, 'After saving')
   await page.getByRole('button', { name: 'History', exact: true }).click()
@@ -186,7 +208,7 @@ test('Wii Sports leaves room for the complete Projects search shortcut', async (
   })).toBe(true)
 })
 
-test('saved sorts from the original version still open and link to Project History', async ({ page }) => {
+test('saved sorts from the original version still open from Project History', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(async () => {
     const plannerPath = '/src/lib/planner.ts'
@@ -218,8 +240,4 @@ test('saved sorts from the original version still open and link to Project Histo
   await link.click()
   await expect(page.getByRole('heading', { name: 'Saved tabletop' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Project slips' })).toContainText('Synthetic garden')
-  await page.getByRole('button', { name: 'Copy to history' }).click()
-  await page.getByRole('button', { name: 'Back to Projects' }).click()
-  await page.getByRole('button', { name: 'History', exact: true }).click()
-  await expect(page.locator('a.history-sort-link')).toHaveCount(2)
 })

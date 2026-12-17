@@ -544,7 +544,7 @@
     <div class="idea-sort-intro">
       <strong>{queue.length} {queue.length === 1 ? 'idea' : 'ideas'}</strong>
       <span>Every {intro.days} days</span>
-      <button class="primary" type="button" on:click={startSorting}>Start (Enter)</button>
+      <button class="primary shortcut-button" type="button" aria-keyshortcuts="Enter" on:click={startSorting}><span>Start</span><kbd class="nav-shortcut" aria-hidden="true">Enter</kbd></button>
     </div>
   {:else}
   <div class="paste-review">

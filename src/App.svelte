@@ -4768,6 +4768,12 @@ return rows`
       return
     }
 
+    if (key === 'v' && !event.shiftKey && emptyDayPasteTarget()) {
+      event.preventDefault()
+      void pasteSystemClipboard()
+      return
+    }
+
     if (activeItemSurface() && !hasActiveRichTextSelection() && !isFormFieldActive()) {
       if ((key === 'c' || key === 'x') && !event.shiftKey && selectedItemIds.length > 0) {
         event.preventDefault()
@@ -6076,12 +6082,25 @@ return rows`
     if (structured.cut) writeTemplateItemsToSystemClipboard({ ...(source ?? structured), cut: false })
   }
 
+  // An emptied day shows the generator, but its stored plan can still receive a paste.
+  function emptyDayPasteTarget() {
+    if (view !== 'today' || activeTasks || isFormFieldActive() || isRichTextActive()) return
+    return $plannerStore.plans.find(plan => plan.date === displayedPlanDate && !plan.items.length)?.id
+  }
+
   async function pasteSystemClipboard(contents?: ClipboardContents) {
+    const emptyPlanId = emptyDayPasteTarget()
     // Read this before the asynchronous clipboard request: native pasteboard access can
     // briefly disturb the DOM selection even though the user has not moved the caret.
     const pasteBeforeItemId = planItemIdWithCaretAtStart()
     const clipboard = contents ?? await readSystemClipboard()
     const structured = parsePlanItemClipboard(clipboard.structuredPayload) ?? plainPlanItemClipboard(clipboard.plainText)
+    if (emptyPlanId) {
+      if (structured && emptyPlanId === emptyDayPasteTarget()) {
+        pastePlanItemClipboard(structured, null, { planId: emptyPlanId, targetId: null, placement: 'after' })
+      }
+      return
+    }
     if (structured) {
       pastePlanItemClipboard(structured, pasteBeforeItemId)
       return
@@ -6106,14 +6125,14 @@ return rows`
   function pastePlanItemClipboard(
     planItemClipboard: PlanItemClipboard,
     pasteBeforeItemId: Id | null,
-    destination?: { planId: Id; targetId: Id; placement: 'after' },
+    destination?: { planId: Id; targetId: Id | null; placement: 'after' },
   ) {
     const destinationPlan = destination
       ? taskContainer(destination.planId)
       : activeTasks
     if (!destinationPlan) return
 
-    const targetId = destination?.targetId ?? pasteTargetPlanItemId()
+    const targetId = destination ? destination.targetId : pasteTargetPlanItemId()
     const placement = destination?.placement ?? (
       shouldReplaceFocusedPlanItemOnPaste(targetId)
         ? 'replace'
@@ -8337,7 +8356,6 @@ return rows`
         {linkedProjectId}
         onOpenProject={(projectId) => openProjectId = projectId}
         showingHistory={view === 'projectHistory'}
-        onSort={() => { sortLinkId = ''; view = 'projectSort' }}
         onShowHistory={openProjectHistory}
         onHideHistory={openProjects}
         onPick={() => void askProjectPick(todayISO())}
@@ -9068,14 +9086,15 @@ return rows`
       </div>
 
       <div class="paste-review-actions">
-        <button type="button" on:click={() => templateReviewDecide(false)}>Discard (←)</button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="ArrowLeft" on:click={() => templateReviewDecide(false)}><span>Discard</span><kbd class="nav-shortcut" aria-hidden="true">←</kbd></button>
         <button
-          class="primary"
+          class="primary shortcut-button"
           type="button"
+          aria-keyshortcuts="ArrowRight Enter"
           disabled={!templateReviewReady}
           on:click={() => templateReviewDecide(true)}
         >
-          {templateReviewReady ? 'Keep (→ / Enter)' : 'Read it…'}
+          {#if templateReviewReady}<span>Keep</span><kbd class="nav-shortcut" aria-hidden="true">→</kbd>{:else}Read it…{/if}
         </button>
       </div>
 

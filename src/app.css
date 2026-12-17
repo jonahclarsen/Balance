@@ -6475,22 +6475,6 @@ textarea.note-title {
     background: var(--active-nav);
   }
 
-  .mobile-day-buttons {
-    position: relative;
-    isolation: isolate;
-  }
-
-  /* Keep the paired arrows visually compact inside full-sized tap targets. */
-  .mobile-day-buttons::before {
-    position: absolute;
-    z-index: -1;
-    inset: 5px 2px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper-strong);
-    content: '';
-  }
-
   .mobile-header-actions button:active,
   .mobile-drawer-close-button:active {
     background: var(--active-nav);

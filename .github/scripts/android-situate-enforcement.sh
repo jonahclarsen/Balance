@@ -248,6 +248,10 @@ notification_absent situate-ci-blocked
 listener_pid=$(adb shell pidof "$PKG:situate_notifications" | tr -d '\r')
 [[ -n "$listener_pid" ]]
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
+# Android may have reclaimed the planner in the background; monkey returns
+# before a relaunched process takes its name, so wait for it.
+planner_running() { adb shell pidof "$PKG" >/dev/null; }
+wait_for planner_running
 planner_stopped=$(adb shell pidof "$PKG" | tr -d '\r')
 [[ "$planner_stopped" =~ ^[0-9]+$ && "$planner_stopped" != "$listener_pid" ]]
 signal_planner STOP

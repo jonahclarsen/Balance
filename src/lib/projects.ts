@@ -142,16 +142,6 @@ export function historyDayHeading(day: string, now = new Date()): string {
   return `${SHORT_WEEKDAYS[date.getDay()]} ${month} ${date.getDate()}${year}`
 }
 
-// The stretch covering whole active days from `first` through `last`.
-export function periodFromDays(first: string, last: string): Pick<ProjectActivePeriod, 'start' | 'end'> {
-  const start = new Date(`${first}T00:00:00`)
-  start.setHours(ACTIVE_DAY_START_HOUR)
-  const end = new Date(`${last}T00:00:00`)
-  end.setDate(end.getDate() + 1)
-  end.setHours(ACTIVE_DAY_START_HOUR)
-  return { start: start.toISOString(), end: end.toISOString() }
-}
-
 function noonOn(date: string): number {
   return new Date(`${date}T12:00:00`).getTime()
 }
