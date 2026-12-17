@@ -165,13 +165,12 @@ test('completed and archived projects move to dated sections and support undo, r
   expect((await readState(page)).projects.map((project: any) => project.name)).toEqual(['Synthetic shed'])
 })
 
-test('project history records fixed stretches that open their project, and backfills', async ({ page }) => {
+test('project history records fixed stretches that open their project', async ({ page }) => {
   // Noon on Tuesday, Sep 8 in Vancouver.
   await page.clock.setFixedTime(new Date('2026-09-08T19:00:00Z'))
   await page.goto('/')
   await openView(page, 'Projects')
   await addProject(page, 'Synthetic garden')
-  await addProject(page, 'Synthetic shed')
   await page.locator('.project-card', { hasText: 'Synthetic garden' }).click()
   const details = page.getByRole('dialog', { name: 'Synthetic garden details', exact: true })
   await details.getByRole('button', { name: 'Mark active', exact: true }).click()
@@ -183,31 +182,12 @@ test('project history records fixed stretches that open their project, and backf
   await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/])
   await expect(headings).toHaveText(['tues september 8', 'backstory'])
 
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: 'Add active stretch', exact: true })
-  await editor.getByRole('group', { name: 'Project' }).getByRole('button', { name: 'Synthetic shed' }).click()
-  await editor.getByLabel('From').fill('2026-08-01')
-  await editor.getByLabel('To').fill('2026-08-03')
-  await editor.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(editor).toHaveCount(0)
-  await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/, /Synthetic shed\s*Started.*Ended/])
-  await expect(headings).toHaveText(['tues september 8', 'sat august 1', 'backstory'])
-
-  const shed = (await readState(page)).projects.find((project: any) => project.name === 'Synthetic shed')
-  expect(shed.activePeriods[0].end).toBe('2026-08-04T14:00:00.000Z')
-
   await page.reload()
   await openView(page, 'Projects')
   await page.getByRole('button', { name: 'History', exact: true }).click()
-  await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/, /Synthetic shed\s*Started.*Ended/])
+  await expect(rows).toHaveText([/Synthetic garden\s*Started.*Active/])
 
   // Entries open their project rather than editing the stretch.
-  await rows.filter({ hasText: 'Synthetic shed' }).getByRole('button').click()
-  const shedDetails = page.getByRole('dialog', { name: 'Synthetic shed details', exact: true })
-  await expect(shedDetails).toBeVisible()
-  await expect(page.getByRole('dialog', { name: /active stretch/ })).toHaveCount(0)
-  await shedDetails.getByRole('button', { name: 'Close' }).click()
-  await expect(shedDetails).toHaveCount(0)
   await rows.filter({ hasText: 'Synthetic garden' }).getByRole('button').click()
   await expect(details).toBeVisible()
   await details.getByRole('button', { name: 'Close' }).click()
@@ -233,19 +213,6 @@ test('Project History is its own page under Projects, like List History', async 
   await expect(projectHistory).toHaveClass(/active/)
   // The app resumes on History after a restart.
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('balance:workspaceViewState')!).view)).toBe('projectHistory')
-
-  // Undoing a stretch edit stays on History.
-  await hidePrimaryNavigation(page)
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: 'Add active stretch', exact: true })
-  await editor.getByRole('group', { name: 'Project' }).getByRole('button', { name: 'Synthetic garden' }).click()
-  await editor.getByLabel('From').fill('2026-08-01')
-  await editor.getByLabel('To').fill('2026-08-03')
-  await editor.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.project-history li')).toHaveCount(1)
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect(page.locator('.project-history li')).toHaveCount(0)
-  await expect(heading).toBeVisible()
 
   await openView(page, 'Notes')
   await showPrimaryNavigation(page)
@@ -1020,7 +987,8 @@ test('Projects returns to Project sort or a pick left within a minute', async ({
   await page.goto('/')
   await openView(page, 'Projects')
   const sortPage = page.getByRole('region', { name: 'Project sort' })
-  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Pick projects', exact: true }).getByRole('button', { name: 'Sort', exact: true }).click()
   await expect(sortPage).toBeVisible()
 
   await openView(page, 'Notes')

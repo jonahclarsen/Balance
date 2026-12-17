@@ -8362,7 +8362,6 @@ return rows`
         {linkedProjectId}
         onOpenProject={(projectId) => openProjectId = projectId}
         showingHistory={view === 'projectHistory'}
-        onSort={() => { sortLinkId = ''; view = 'projectSort' }}
         onShowHistory={openProjectHistory}
         onHideHistory={openProjects}
         onPick={() => void askProjectPick(todayISO())}
