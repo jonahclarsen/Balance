@@ -4,6 +4,7 @@
   import { readExternalPasteContent } from './externalNotePaste'
   import { parseIdeaImportText, parseSingleIdea } from './ideas'
   import { htmlToPlainText } from './planner'
+  import { parsePlainTaskClipboard } from './taskClipboard'
   import type { PlanItem } from './types'
 
   // Asked before a day is planned. A pasted idea or event joins Proposition
@@ -29,9 +30,10 @@
     const data = event.clipboardData
     if (!data) return
     event.preventDefault()
-    // A paste is one idea at most, however many lines it has.
+    // A paste is one idea at most, however many lines it has, unless it's
+    // copied Balance tasks, which keep their rows.
     void readExternalPasteContent(data).then(({ html, text }) => {
-      importItems(parseSingleIdea(text.trim() ? text : htmlToPlainText(html)), true)
+      importItems(parsePlainTaskClipboard(text) ?? parseSingleIdea(text.trim() ? text : htmlToPlainText(html)), true)
     })
   }
 

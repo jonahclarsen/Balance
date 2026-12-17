@@ -79,3 +79,18 @@ test('the calendar check sorts pasted ideas and adds its task at most every othe
   await expect(check(page)).toBeHidden()
   expect(await topTexts(page)).not.toContain('Empty out your calendar')
 })
+
+test('the calendar check sorts copied Balance tasks as their own ideas', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))
+  await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
+
+  await generateDay(page)
+  await expect(check(page)).toBeVisible()
+  const sorter = page.getByRole('dialog', { name: 'Sort new ideas' })
+  await pasteText(page, '<balance>\n- Buy milk\n- Water plants\n  - Fern\n</balance>')
+  await expect(sorter).toBeVisible()
+  await expect(sorter).toContainText(/Water plants\s+Fern/)
+  await expect(sorter).not.toContainText('<balance>')
+  await expect(sorter.getByRole('progressbar', { name: 'Ideas sorted' })).toHaveAttribute('aria-valuemax', '2')
+})

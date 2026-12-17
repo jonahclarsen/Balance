@@ -1,6 +1,6 @@
 import { parseNoteBlocksFromClipboard, type ParsedNoteClipboardItem } from './noteClipboard'
 import { createPlanItem, escapeHTML, htmlToPlainText, linkifyExternalURLs, sanitizeInlineHTML, todayISO, shiftISODate } from './planner'
-import { parseTaskClipboardAsNoteBlocks } from './taskClipboard'
+import { parsePlainTaskClipboard, parseTaskClipboardAsNoteBlocks } from './taskClipboard'
 import type { Id, IdeaGroup, IdeaGroupKind, IdeaItem, PlanItem } from './types'
 
 export type IdeaGroupMeta = { kind: IdeaGroupKind; id: Id; label: string; key: string }
@@ -184,7 +184,10 @@ function ideasFromNoteBlocks(blocks: ParsedNoteClipboardItem[]): PlanItem[] {
 const BULLET_LINE = /^([ \t]*)(?:(?:[-*+•◦▪‣]|\d+[.)]|[☐☑✓✔])[ \t]+)?(.*)$/
 
 // Typed or plain-text lists: markers are stripped and indentation nests.
+// Balance task blocks keep their rows, links and nesting.
 export function parseIdeaImportText(text: string): PlanItem[] {
+  const tasks = parsePlainTaskClipboard(text)
+  if (tasks) return tasks
   const roots: PlanItem[] = []
   const ancestors: { indent: number; item: PlanItem }[] = []
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
