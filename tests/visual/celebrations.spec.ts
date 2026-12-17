@@ -161,8 +161,10 @@ test('previewing leaves preferences, navigation, and plans unchanged, then close
   await expect(page.locator('.app-shell')).not.toHaveAttribute('inert', '')
   if (testInfo.project.name === 'desktop') {
     await expect.poll(() => page.evaluate((expectedScrollTop) => {
-      const restoredScrollTop = document.querySelector<HTMLElement>('.workspace')?.scrollTop ?? 0
-      return Math.abs(restoredScrollTop - expectedScrollTop)
+      // Closing the gallery can put the previous position below the end of Settings.
+      const workspace = document.querySelector<HTMLElement>('.workspace')!
+      const maxScrollTop = workspace.scrollHeight - workspace.clientHeight
+      return Math.abs(workspace.scrollTop - Math.min(maxScrollTop, expectedScrollTop))
     }, settingsScrollTop)).toBeLessThanOrEqual(2)
   }
   await expect.poll(() => page.evaluate(() => {
@@ -176,49 +178,20 @@ test('previewing leaves preferences, navigation, and plans unchanged, then close
   await expect(page.getByRole('group', { name: 'Celebration previews' })).toHaveCount(0)
 })
 
-test('Tiny Janitor renders an articulated sweeping character without a signature pill', async ({ page }) => {
+test('the sweeper paints on the canvas and leaves it clear after dismissal', async ({ page }) => {
   await resetBrowserState(page)
   await openSettings(page)
   await openCelebrationGallery(page)
-
-  const option = page.locator('[data-celebration-option="tiny-janitor"]')
-  await option.scrollIntoViewIfNeeded()
-  await option.click()
-
-  const stage = page.locator('.celebration-stage[data-celebration-id="tiny-janitor"]')
-  await expect(stage).toBeVisible()
-  expect(await stage.evaluate((root) => {
-    const broom = root.querySelector('.janitor-broom')
-    if (!broom) return null
-    const animation = getComputedStyle(broom).animation
-    return {
-      janitorCount: root.querySelectorAll('svg.janitor').length,
-      personCount: root.querySelectorAll('.janitor-person').length,
-      armCount: root.querySelectorAll('.janitor-front-arm, .janitor-rear-arm').length,
-      legCount: root.querySelectorAll('.janitor-front-leg, .janitor-back-leg').length,
-      mirroredLegCount: root.querySelectorAll('.janitor-front-leg-art').length,
-      broomCount: root.querySelectorAll('.janitor-broom').length,
-      gripCount: broom.querySelectorAll('.janitor-hand').length,
-      allClearCount: root.querySelectorAll('.janitor-all-clear').length,
-      signatureCount: document.querySelectorAll('.effect-signature').length,
-      duration: getComputedStyle(broom).animationDuration,
-      iterationCount: getComputedStyle(broom).animationIterationCount,
-      hasPerformanceTimeline: animation.includes('broom-performance'),
-    }
-  })).toEqual({
-    janitorCount: 1,
-    personCount: 1,
-    armCount: 2,
-    legCount: 2,
-    mirroredLegCount: 1,
-    broomCount: 1,
-    gripCount: 2,
-    allClearCount: 1,
-    signatureCount: 0,
-    duration: '5s',
-    iterationCount: '1',
-    hasPerformanceTimeline: true,
+  await page.locator('[data-celebration-option="tiny-janitor"]').click()
+  const canvas = page.locator('.celebration-canvas')
+  const painted = () => canvas.evaluate((element: HTMLCanvasElement) => {
+    const { width, height } = element
+    return element.getContext('2d')!.getImageData(0, 0, width, height).data.some(channel => channel !== 0)
   })
+  await expect.poll(painted).toBe(true)
+  await expect(page.locator('.janitor-all-clear')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect.poll(painted).toBe(false)
 })
 
 test('mindful celebrations render their distinct presence, metta, and enough scenes', async ({ page }) => {

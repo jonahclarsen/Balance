@@ -7,6 +7,8 @@
 </script>
 
 <script lang="ts">
+  import { drawCharacter } from './celebrations/characters'
+  import { scenes, drawScene } from './celebrations/scenes'
   import { onDestroy } from 'svelte'
   import { isTauri } from '@tauri-apps/api/core'
   import { vibrate } from '@tauri-apps/plugin-haptics'
@@ -128,12 +130,6 @@
         style: `--x:${index * 12 - 2}vw;--delay:${index * 0.07}s;--color:${definition.palette[index % 3]}`,
       }))
     }
-    if (recipe === 'tile-garden') {
-      return Array.from({ length: 48 }, (_, index) => ({
-        className: 'garden-tile', text: index % 2 ? '✦' : '✚',
-        style: `--x:${(index % 8) * 12.5 + 1}vw;--y:${Math.floor(index / 8) * 17 + 2}vh;--delay:${Math.abs((index % 8) - 3.5) * 0.06 + Math.abs(Math.floor(index / 8) - 2.5) * 0.06}s;--color:${definition.palette[index % 3]}`,
-      }))
-    }
     if (recipe === 'approved') {
       return ['FORM 100-DONE', 'NO TASKS OUTSTANDING', 'SUSPICIOUSLY COMPLETE'].map((text, index) => ({
         className: 'bureau-seal', text,
@@ -157,15 +153,6 @@
         className: 'mic-burst',
         style: `--angle:${-75 + index * (150 / 7)}deg;--delay:${index % 2 ? 0.03 : 0}s`,
       }))
-    }
-    if (recipe === 'janitor') {
-      return Array.from({ length: 18 }, (_, index) => {
-        const x = 18 + index * 6 + random() * 5
-        return {
-          className: 'dust', text: index % 3 === 0 ? '×' : '·',
-          style: `--x:calc(50vw + ${x}px);--delay:${1.55 + (index % 4) * 0.43 + Math.floor(index / 4) * 0.06}s;--size:${0.7 + random()}`,
-        }
-      })
     }
     if (recipe === 'poltergeist') {
       return Array.from({ length: 14 }, (_, index) => {
@@ -305,7 +292,7 @@
     if (reduced) return
     animateInterface(definition.recipe, random)
     if (definition.recipe === 'applause') void requestApplauseHaptic()
-    launchCanvas(definition, random, token)
+    launchCanvas(definition, token)
   }
 
   async function requestApplauseHaptic() {
@@ -418,7 +405,7 @@
     }
   }
 
-  function launchCanvas(definition: CelebrationDefinition, random: () => number, token: number) {
+  function launchCanvas(definition: CelebrationDefinition, token: number) {
     const context = canvas?.getContext('2d')
     if (!context) return
     const draw = context
@@ -441,22 +428,26 @@
     }
 
     resize()
-    const canvasRecipes = new Set(['feedback-tunnel'])
-    if (!canvasRecipes.has(definition.recipe)) return
-
-    const points = Array.from({ length: width < 600 ? 110 : 220 }, () => ({
-      x: random(), y: random(), size: 1.5 + random() * 5, phase: random() * Math.PI * 2,
-    }))
+    const recipe = definition.recipe
+    const character = recipe === 'goose' || recipe === 'janitor'
+    const scene = scenes.get(recipe)
+    if (!character && !scene && recipe !== 'feedback-tunnel') return
 
     function frame(now: number) {
       if (token !== runToken || controller?.signal.aborted || document.hidden) return
-      const elapsed = now - started
+      const elapsed = Math.max(0, now - started)
       const progress = Math.min(1, elapsed / definition.durationMs)
       draw.setTransform(dpr, 0, 0, dpr, 0, 0)
       draw.clearRect(0, 0, width, height)
       draw.save()
-      draw.globalAlpha = Math.sin(progress * Math.PI) ** 0.55
-      drawRecipe(draw, definition.recipe, definition.palette, width, height, elapsed / 1000, progress, points)
+      if (character) {
+        drawCharacter(draw, recipe, width, height, progress)
+      } else if (scene) {
+        drawScene(draw, scene, definition.palette, width, height, progress)
+      } else {
+        draw.globalAlpha = Math.sin(progress * Math.PI) ** 0.55
+        drawTunnel(draw, definition.palette, width, height, elapsed / 1000)
+      }
       draw.restore()
       if (progress < 1) raf = requestAnimationFrame(frame)
       else clearCanvas()
@@ -481,30 +472,24 @@
     visibilityCleanup = () => document.removeEventListener('visibilitychange', onVisibility)
   }
 
-  function drawRecipe(
+  function drawTunnel(
     draw: CanvasRenderingContext2D,
-    recipe: string,
     palette: readonly [string, string, string],
     width: number,
     height: number,
     time: number,
-    progress: number,
-    points: Array<{ x: number; y: number; size: number; phase: number }>,
   ) {
-    if (recipe === 'feedback-tunnel') {
-      draw.fillStyle = 'rgba(4, 2, 18, .74)'; draw.fillRect(0, 0, width, height)
-      draw.translate(width / 2, height / 2)
-      for (let index = 22; index >= 0; index -= 1) {
-        const phase = (index / 22 + time * .22) % 1
-        const scale = .04 + phase * 1.15
-        draw.save(); draw.rotate(index * .085 + time * .08)
-        draw.strokeStyle = palette[index % 3]; draw.lineWidth = 2 + (1 - phase) * 5
-        draw.strokeRect(-width * .34 * scale, -height * .32 * scale, width * .68 * scale, height * .64 * scale)
-        draw.restore()
-      }
-      draw.fillStyle = '#fff'; draw.font = 'bold 58px system-ui'; draw.textAlign = 'center'; draw.fillText('✓', 0, 20)
-      return
+    draw.fillStyle = 'rgba(4, 2, 18, .74)'; draw.fillRect(0, 0, width, height)
+    draw.translate(width / 2, height / 2)
+    for (let index = 22; index >= 0; index -= 1) {
+      const phase = (index / 22 + time * .22) % 1
+      const scale = .04 + phase * 1.15
+      draw.save(); draw.rotate(index * .085 + time * .08)
+      draw.strokeStyle = palette[index % 3]; draw.lineWidth = 2 + (1 - phase) * 5
+      draw.strokeRect(-width * .34 * scale, -height * .32 * scale, width * .68 * scale, height * .64 * scale)
+      draw.restore()
     }
+    draw.fillStyle = '#fff'; draw.font = 'bold 58px system-ui'; draw.textAlign = 'center'; draw.fillText('✓', 0, 20)
   }
 
   onDestroy(() => cleanup(true))
@@ -705,71 +690,7 @@
       </div>
       <b class="mic-thunk">THUNK.</b>
       <b class="mic-sign">BALANCE OUT.</b>
-    {:else if activeDefinition.recipe === 'goose'}
-      <div class="goose-scene"><span class="goose">🪿</span><span class="deadline-paper">DEADLINE</span><b>HONK!</b></div>
     {:else if activeDefinition.recipe === 'janitor'}
-      <div class="janitor-scene">
-        <svg class="janitor" viewBox="0 0 240 220" role="presentation">
-          <ellipse class="janitor-shadow" cx="118" cy="202" rx="79" ry="9"></ellipse>
-          <g class="janitor-person">
-            <g class="janitor-back-leg">
-              <path class="janitor-trouser" d="M94 139 L94 181 L78 200"></path>
-              <path class="janitor-boot" d="M80 195 Q71 200 68 207 L98 207 Q100 202 93 197 Z"></path>
-            </g>
-            <g class="janitor-front-leg">
-              <g class="janitor-front-leg-art">
-                <path class="janitor-trouser" d="M119 139 L126 178 L145 198"></path>
-                <path class="janitor-boot" d="M140 193 Q151 197 157 204 L154 209 L126 207 Q126 200 133 196 Z"></path>
-              </g>
-            </g>
-
-            <path class="janitor-shirt" d="M77 78 Q91 68 111 72 Q133 76 143 98 L132 143 Q105 153 76 140 L68 101 Q68 87 77 78 Z"></path>
-            <path class="janitor-overalls" d="M86 85 L101 91 L120 83 L132 143 Q105 153 76 140 Z"></path>
-            <path class="janitor-bib" d="M87 80 L118 80 L122 121 Q104 128 85 120 Z"></path>
-            <path class="janitor-strap" d="M84 76 L91 77 L96 102 L89 104 Z"></path>
-            <path class="janitor-strap" d="M115 77 L122 80 L116 103 L109 101 Z"></path>
-            <circle class="janitor-button" cx="93" cy="104" r="3"></circle>
-            <circle class="janitor-button" cx="113" cy="104" r="3"></circle>
-            <path class="janitor-pocket" d="M94 109 Q104 114 114 109 L113 119 Q103 123 95 118 Z"></path>
-
-            <g class="janitor-head">
-              <path class="janitor-neck" d="M91 72 L94 60 L111 61 L114 78 Q103 86 91 72 Z"></path>
-              <circle class="janitor-face" cx="101" cy="43" r="26"></circle>
-              <path class="janitor-ear" d="M79 42 Q70 41 72 50 Q74 58 81 55"></path>
-              <path class="janitor-hair" d="M78 40 Q77 15 102 14 Q122 14 129 35 Q116 31 106 24 Q96 35 78 40 Z"></path>
-              <path class="janitor-nose" d="M124 39 Q131 42 124 45"></path>
-              <circle class="janitor-eye" cx="117" cy="35" r="2.6"></circle>
-              <path class="janitor-smile" d="M116 53 Q121 57 125 52"></path>
-              <path class="janitor-cap" d="M76 30 Q78 7 104 8 Q121 8 129 24 Z"></path>
-              <path class="janitor-cap-brim" d="M96 27 Q121 20 137 28 Q123 34 99 33 Z"></path>
-            </g>
-
-            <g class="janitor-rear-arm">
-              <path class="janitor-sleeve" d="M123 82 Q137 78 147 93 L160 112 L147 122 L130 105 Z"></path>
-              <path class="janitor-skin" d="M153 108 Q159 111 163 119 L158 132 Q151 128 145 119 Z"></path>
-            </g>
-
-            <g class="janitor-front-arm">
-              <path class="janitor-sleeve" d="M75 82 Q64 83 63 97 Q79 113 96 123 L106 110 Q87 99 75 82 Z"></path>
-              <path class="janitor-skin" d="M93 117 Q123 134 161 145 L167 131 Q132 122 103 107 Z"></path>
-            </g>
-
-            <g class="janitor-broom">
-              <path class="broom-handle" d="M154 105 L179 188"></path>
-              <path class="broom-collar" d="M167 181 L187 176 L191 187 L171 192 Z"></path>
-              <path class="broom-bristles" d="M172 190 Q188 185 199 183 L212 204 Q187 214 157 209 Z"></path>
-              <path class="broom-bristle-line" d="M171 193 L167 207 M180 190 L179 210 M189 188 L192 207 M197 187 L204 203"></path>
-              <circle class="janitor-hand" cx="160" cy="125" r="8"></circle>
-              <circle class="janitor-hand" cx="166" cy="145" r="8"></circle>
-            </g>
-          </g>
-          <g class="janitor-dust-puff">
-            <circle cx="215" cy="191" r="4"></circle>
-            <circle cx="225" cy="184" r="3"></circle>
-            <circle cx="232" cy="194" r="2"></circle>
-          </g>
-        </svg>
-      </div>
       <b class="janitor-all-clear"><span>✓</span> ALL CLEAR</b>
     {:else if activeDefinition.recipe === 'approved'}
       <div class="approval-stamp">APPROVED<small>DEPARTMENT OF DONE</small></div>
@@ -886,45 +807,8 @@
 
   .glass-pane { left: var(--x); top: var(--y); width: 19vw; height: 38vh; border: 4px solid #251f31; background: radial-gradient(circle at 70% 20%, #fff8, transparent 22%), var(--color); color: white; font: bold 28px system-ui; transform: rotate(var(--r)); opacity: .7; animation: glass-in 2.8s var(--delay) cubic-bezier(.2,.8,.2,1) both; clip-path: polygon(8% 0, 100% 12%, 88% 100%, 0 84%); }
 
-  .goose-scene { position: absolute; left: -22%; bottom: 9%; display: flex; align-items: end; gap: 6px; animation: goose-march 3.8s linear both; }
-  .goose { font-size: clamp(58px, 10vw, 112px); filter: drop-shadow(0 12px 8px #0003); }
-  .deadline-paper { padding: 10px; border: 2px solid #555; background: #fffdf2; color: #222; font: 900 14px/1 system-ui; transform: rotate(8deg); }
-  .goose-scene b { position: absolute; top: -28px; left: 48%; color: var(--c3); font: 900 22px system-ui; animation: honk .7s 1.4s ease both; }
-  .janitor-scene { position: absolute; left: -210px; bottom: clamp(64px, 9vh, 92px); width: clamp(145px, 17vw, 210px); filter: drop-shadow(0 10px 9px #0002); animation: janitor-route 5s linear both; }
-  .janitor { display: block; width: 100%; overflow: visible; }
-  .janitor-person { transform-box: fill-box; transform-origin: center bottom; animation: janitor-performance 5s ease-in-out both; }
-  .janitor-shadow { fill: #25323b2e; transform-box: fill-box; transform-origin: center; animation: janitor-shadow 5s ease-in-out both; }
-  .janitor-shirt { fill: color-mix(in srgb, var(--c1) 72%, #f4f0df); stroke: #26343c; stroke-width: 4; stroke-linejoin: round; }
-  .janitor-overalls, .janitor-bib { fill: #315a70; stroke: #243b48; stroke-width: 4; stroke-linejoin: round; }
-  .janitor-strap { fill: none; stroke: #243b48; stroke-width: 5; stroke-linecap: round; }
-  .janitor-button { fill: var(--c1); stroke: #243b48; stroke-width: 1.5; }
-  .janitor-pocket { fill: none; stroke: #8db1c0; stroke-width: 2; stroke-linecap: round; }
-  .janitor-face, .janitor-neck, .janitor-skin, .janitor-hand, .janitor-ear { fill: #b96f48; stroke: #3d302b; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
-  .janitor-ear, .janitor-nose, .janitor-smile { fill: none; }
-  .janitor-hair { fill: #49362d; stroke: #3d302b; stroke-width: 3.5; stroke-linejoin: round; }
-  .janitor-eye { fill: #252526; }
-  .janitor-smile { stroke: #633627; stroke-width: 2.5; }
-  .janitor-cap { fill: var(--c1); stroke: #26343c; stroke-width: 4; stroke-linejoin: round; }
-  .janitor-cap-brim { fill: color-mix(in srgb, var(--c1) 76%, #18252c); stroke: #26343c; stroke-width: 3; stroke-linejoin: round; }
-  .janitor-sleeve { fill: color-mix(in srgb, var(--c1) 72%, #f4f0df); stroke: #26343c; stroke-width: 4; stroke-linejoin: round; }
-  .janitor-trouser { fill: none; stroke: #243b48; stroke-width: 19; stroke-linecap: round; stroke-linejoin: round; }
-  .janitor-boot { fill: #273137; stroke: #172027; stroke-width: 3; stroke-linejoin: round; }
-  .janitor-head { transform-box: fill-box; transform-origin: center bottom; animation: janitor-head-performance 5s ease-in-out both; }
-  .janitor-back-leg, .janitor-front-leg { transform-box: fill-box; transform-origin: center top; }
-  .janitor-back-leg { animation: janitor-back-step 5s ease-in-out both; }
-  .janitor-front-leg { animation: janitor-front-step 5s ease-in-out both; }
-  .janitor-front-leg-art { transform-box: fill-box; transform-origin: center; transform: translateX(-28px) scaleX(-1); }
-  .janitor-rear-arm { transform-box: fill-box; transform-origin: 15% 12%; animation: janitor-rear-arm-performance 5s ease-in-out both; }
-  .janitor-front-arm { transform-box: fill-box; transform-origin: 9% 15%; animation: janitor-front-arm-performance 5s ease-in-out both; }
-  .janitor-broom { transform-box: fill-box; transform-origin: 0 0; animation: broom-performance 5s cubic-bezier(.45,.05,.55,.95) both; }
-  .broom-handle { fill: none; stroke: #8b5a34; stroke-width: 7; stroke-linecap: round; }
-  .broom-collar { fill: #8c9293; stroke: #343c3d; stroke-width: 3; stroke-linejoin: round; }
-  .broom-bristles { fill: #d9aa4d; stroke: #57442c; stroke-width: 3; stroke-linejoin: round; }
-  .broom-bristle-line { fill: none; stroke: #9b7134; stroke-width: 2; stroke-linecap: round; }
-  .janitor-dust-puff { fill: #9b846d; transform-box: fill-box; transform-origin: left bottom; animation: janitor-puffs 5s ease-out both; }
   .janitor-all-clear { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: clamp(9px, 1.2vw, 15px); padding: clamp(13px, 1.7vw, 20px) clamp(20px, 2.8vw, 34px); border: 3px solid #26343c; border-radius: 8px; background: var(--c1); box-shadow: 6px 7px 0 #26343c, 0 18px 32px #0003; color: #222; font: 950 clamp(18px, 2.2vw, 28px)/1 system-ui; letter-spacing: .1em; white-space: nowrap; animation: janitor-sign 5s cubic-bezier(.2,.85,.25,1) both; }
   .janitor-all-clear span { display: grid; width: clamp(28px, 3.2vw, 40px); height: clamp(28px, 3.2vw, 40px); place-items: center; border-radius: 50%; background: #26343c; color: white; font-size: clamp(17px, 2vw, 25px); }
-  .dust { left: var(--x); bottom: clamp(76px, 11vh, 112px); color: #796b59; font-size: calc(14px * var(--size)); animation: dust-swept 1.05s var(--delay) ease-out both; }
 
   .approval-stamp { position: absolute; left: 50%; top: 48%; display: grid; gap: 4px; padding: 18px 28px; border: 7px double var(--c1); color: var(--c1); font: 1000 clamp(38px, 9vw, 96px)/.9 system-ui; letter-spacing: .06em; text-align: center; transform: translate(-50%, -50%) rotate(-8deg); filter: drop-shadow(0 10px 6px #0003); animation: stamp 2.8s cubic-bezier(.2,.9,.2,1) both; }
   .approval-stamp small { font-size: 11px; letter-spacing: .16em; }
@@ -933,7 +817,6 @@
 
   .papel-string { position: absolute; left: 0; right: 0; top: 10%; border-top: 3px solid #443b2c; transform: rotate(-1deg); }
   .papel-flag { left: var(--x); top: 10%; width: 13vw; height: 20vh; max-height: 130px; background: var(--color); color: white; font: 900 clamp(24px, 5vw, 50px) system-ui; clip-path: polygon(0 0, 100% 0, 93% 86%, 74% 100%, 51% 88%, 28% 100%, 6% 87%); mask-image: radial-gradient(circle at 25% 30%, transparent 0 7px, black 8px), radial-gradient(circle at 75% 30%, transparent 0 7px, black 8px); animation: flag-unfurl 4.2s var(--delay) ease both; transform-origin: top; }
-  .garden-tile { left: var(--x); top: var(--y); width: 10vw; height: 14vh; color: var(--color); font: bold clamp(24px, 5vw, 60px) serif; text-shadow: 0 0 1px #fff; animation: garden-grow 4s var(--delay) cubic-bezier(.2,.8,.2,1) both; }
 
   .breath-ring { position: absolute; left: 50%; top: 51%; display: grid; place-items: center; width: min(55vw, 420px); aspect-ratio: 1; border: 10px solid var(--c1); border-radius: 42% 58% 54% 46%; background: color-mix(in srgb, var(--c3) 35%, transparent); color: var(--c2); font: 500 16px system-ui; text-align: center; transform: translate(-50%, -50%); animation: breathe 3.5s ease-in-out both; }
   .breath-ring b { font-size: 28px; }
@@ -1065,54 +948,15 @@
   @keyframes enough-arrive { 0%,100%{opacity:0;transform:translate(-50%,-45%) scale(.96)} 20%,78%{opacity:1;transform:translate(-50%,-50%) scale(1)} }
   @keyframes enough-flame { from{transform:translateX(-50%) rotate(-2deg) scale(.97)} to{transform:translateX(-50%) rotate(3deg) scale(1.05)} }
   @keyframes glass-in { 0%,100%{opacity:0;transform:translateY(90px) rotate(var(--r)) scale(.5)} 25%,72%{opacity:.72;transform:rotate(var(--r)) scale(1)} }
-  @keyframes goose-march { 0%{left:-22%} 38%{left:36%} 55%{left:42%;transform:rotate(-4deg)} 100%{left:115%;transform:rotate(2deg)} }
-  @keyframes honk { 0%{opacity:0;transform:scale(.2)} 55%{opacity:1;transform:scale(1.3) rotate(-5deg)} 100%{opacity:0} }
-  @keyframes janitor-route {
-    0%{opacity:0;transform:translateX(0);animation-timing-function:cubic-bezier(.2,.7,.25,1)}
-    5%{opacity:1}
-    26%,69%{opacity:1;transform:translateX(calc(50vw + 105px))}
-    70%{transform:translateX(calc(50vw + 105px));animation-timing-function:cubic-bezier(.55,0,.85,.45)}
-    84%{opacity:1}
-    96%{opacity:.08}
-    100%{opacity:0;transform:translateX(calc(100vw + 55px))}
-  }
-  @keyframes janitor-performance {
-    0%,5%,10%,15%,20%,26%,69%,74%,79%,84%,89%,94%,100%{transform:translateY(0) rotate(0)}
-    3%,8%,13%,18%,23%,72%,77%,82%,87%,92%{transform:translateY(3px) rotate(.8deg)}
-    34%,45%,56%,65%{transform:translateY(3px) rotate(2.5deg)}
-    39%,50%,61%{transform:translateY(1px) rotate(-1deg)}
-  }
-  @keyframes janitor-shadow {
-    0%,10%,20%,26%,34%,45%,56%,65%,69%,79%,89%,100%{transform:scaleX(1);opacity:1}
-    5%,15%,23%,39%,50%,61%,74%,84%,94%{transform:scaleX(.9);opacity:.68}
-  }
-  @keyframes janitor-head-performance {
-    0%,26%,69%,100%{transform:rotate(0)}
-    30%,65%{transform:rotate(5deg)}
-    34%,45%,56%{transform:rotate(8deg)}
-    39%,50%,61%{transform:rotate(3deg)}
-  }
-  @keyframes janitor-back-step { 0%,10%,20%,26%,69%,79%,89%,100%{transform:rotate(8deg)} 5%,15%,23%,74%,84%,94%{transform:rotate(-8deg)} 27%,68%{transform:rotate(0)} }
-  @keyframes janitor-front-step { 0%,10%,20%,26%,69%,79%,89%,100%{transform:rotate(-8deg)} 5%,15%,23%,74%,84%,94%{transform:rotate(8deg)} 27%,68%{transform:rotate(0)} }
-  @keyframes janitor-rear-arm-performance { 0%,26%,69%,100%{transform:rotate(0)} 34%,45%,56%,65%{transform:rotate(-5deg)} 39%,50%,61%{transform:rotate(6deg)} }
-  @keyframes janitor-front-arm-performance { 0%,26%,69%,100%{transform:rotate(0)} 34%,45%,56%,65%{transform:rotate(-6deg)} 39%,50%,61%{transform:rotate(7deg)} }
-  @keyframes broom-performance { 0%,27%,69%,100%{transform:rotate(0)} 34%,45%,56%,65%{transform:rotate(-14deg)} 39%,50%,61%{transform:rotate(16deg)} }
-  @keyframes janitor-puffs {
-    0%,33%,40%,44%,51%,55%,62%,64%,70%,100%{opacity:0;transform:translate(0,0) scale(.4)}
-    36%,47%,58%,67%{opacity:.85;transform:translate(8px,-5px) scale(.9)}
-    39%,50%,61%,69%{opacity:0;transform:translate(22px,-16px) scale(1.45)}
-  }
   @keyframes janitor-sign {
     0%,76%{opacity:0;transform:translate(-50%,-75%) rotate(-12deg) scale(.72)}
     83%{opacity:1;transform:translate(-50%,-46%) rotate(2deg) scale(1.08)}
     88%,97%{opacity:1;transform:translate(-50%,-50%) rotate(-3deg) scale(1)}
     100%{opacity:0;transform:translate(-50%,-47%) rotate(-3deg) scale(.98)}
   }
-  @keyframes dust-swept { 0%,12%{opacity:1;transform:translate(0,0) rotate(0) scale(1)} 62%{opacity:.8;transform:translate(24px,-9px) rotate(150deg) scale(.75)} 100%{opacity:0;transform:translate(55px,-3px) rotate(260deg) scale(.15)} }
   @keyframes stamp { 0%{opacity:0;transform:translate(-50%,-50%) rotate(-24deg) scale(2.5)} 17%{opacity:1;transform:translate(-50%,-50%) rotate(-8deg) scale(.88)} 26%,78%{opacity:1;transform:translate(-50%,-50%) rotate(-8deg)} 100%{opacity:0;transform:translate(-50%,-50%) rotate(-5deg) scale(.95)} }
   @keyframes seal { from{opacity:0;transform:rotate(var(--r)) scale(2)} to{opacity:1;transform:rotate(var(--r))} }
   @keyframes flag-unfurl { 0%,100%{opacity:0;transform:scaleY(.05) rotate(0)} 18%,78%{opacity:.88;transform:scaleY(1) rotate(1.5deg)} 48%{transform:scaleY(1) rotate(-2deg)} }
-  @keyframes garden-grow { 0%,100%{opacity:0;transform:scale(.1) rotate(-45deg)} 24%,72%{opacity:.8;transform:scale(1) rotate(0)} }
   @keyframes breathe { 0%,100%{opacity:0;transform:translate(-50%,-50%) scale(.72);border-radius:42% 58%} 25%{opacity:.8} 48%{transform:translate(-50%,-50%) scale(1.16);border-radius:55% 45%} 78%{opacity:.7;transform:translate(-50%,-50%) scale(.9)} }
   @keyframes poltergeist-vortex { 0%,100%{opacity:0;transform:translate(-50%,-50%) rotate(0) scale(.1);border-radius:50%} 20%{opacity:.75} 52%{opacity:.9;transform:translate(-50%,-50%) rotate(410deg) scale(1.15);border-radius:28% 72% 62% 38%} 78%{transform:translate(-50%,-50%) rotate(-130deg) scale(.72);border-radius:73% 27% 31% 69%} }
   @keyframes possessed-eye { 0%,100%{opacity:0;transform:translate(-50%,-50%) rotate(-80deg) scale(.2)} 24%{opacity:1;transform:translate(-50%,-50%) rotate(15deg) scale(1.15)} 48%{transform:translate(-50%,-50%) rotate(-18deg) scale(.82)} 70%{transform:translate(-50%,-50%) rotate(190deg) scale(1.4)} }
