@@ -56,6 +56,7 @@
         { keys: ['mod', 'shift', 'G'], label: 'Choose a day template (while Find is closed)' },
         { keys: ['mod', 'shift', 'letter'], label: 'Generate an empty day with the template showing that letter' },
         { keys: ['mod', 'N'], label: 'Create note (while in Notes)' },
+        { keys: ['mod', 'shift', 'F'], label: 'Filter notes (while in Notes)' },
         { keys: ['alt', 'A'], label: 'Add an idea to Proposition Party' },
         { keys: ['alt', 'E'], label: 'Edit the idea saved in the last 5 minutes (in Add idea)' },
         { keys: ['alt', 'I'], label: 'Toggle IMAX mode' },

@@ -4352,6 +4352,20 @@ return rows`
       return
     }
 
+    if (
+      view === 'notes' &&
+      primaryModifier &&
+      event.shiftKey &&
+      !event.altKey &&
+      event.code === 'KeyF'
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      documentFindOpen = false
+      void notesPanel?.focusFilter()
+      return
+    }
+
     if (primaryModifier && !event.altKey && !event.isComposing && event.code === 'KeyG' && event.shiftKey) {
       event.preventDefault()
       if (!event.repeat) void openGenerationPicker()

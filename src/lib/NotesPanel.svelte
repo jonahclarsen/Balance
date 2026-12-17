@@ -24,6 +24,7 @@
     (typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '',
   )
   const newNoteShortcutLabel = `${isMac ? '⌘' : 'Ctrl+'}N`
+  const filterShortcutLabel = `${isMac ? '⌘⇧' : 'Ctrl+Shift+'}F`
   const wordSegmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
 
   export let notes: Note[]
@@ -109,6 +110,15 @@
     event.stopPropagation()
     drawerPinned = false
     drawerToggle?.focus()
+  }
+
+  let filterElement: HTMLInputElement | null = null
+
+  export async function focusFilter() {
+    drawerPinned = true
+    await tick()
+    filterElement?.focus()
+    filterElement?.select()
   }
 
   function startNoteDrag(event: DragEvent, noteId: Id) {
@@ -745,7 +755,18 @@
               <span>New</span><kbd class="note-new-shortcut" aria-hidden="true">{newNoteShortcutLabel}</kbd>
             </button>
           {/if}
-          <input class="notes-filter" type="search" bind:value={filter} placeholder={trashOpen ? 'Filter Bin' : 'Filter notes'} aria-label={trashOpen ? 'Filter Bin' : 'Filter notes'} />
+          <label class="notes-filter-field">
+            <input
+              bind:this={filterElement}
+              class="notes-filter"
+              type="search"
+              bind:value={filter}
+              placeholder={trashOpen ? 'Filter Bin' : 'Filter'}
+              aria-label={trashOpen ? 'Filter Bin' : 'Filter notes'}
+              aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
+            />
+            {#if !filter}<kbd class="note-new-shortcut notes-filter-shortcut" aria-hidden="true">{filterShortcutLabel}</kbd>{/if}
+          </label>
           {#if !trashOpen}
             <button
               type="button"
