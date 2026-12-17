@@ -1368,3 +1368,46 @@ test('ideas select by dragging or Shift+arrows, and move or delete together', as
   await page.keyboard.press('Backspace')
   await expect.poll(() => groups(page)).toMatchObject({ genuine: ['Synthetic third', 'Synthetic fourth'], trash: ['Synthetic first', 'Synthetic second'] })
 })
+
+test('dragging an idea onto a group card moves it, with its selection and unlock delay', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Drag handles are pointer-driven on desktop')
+  await open(page)
+  await storeCall(page, `
+    for (const name of ['alpha', 'beta']) plannerStore.addIdea('Synthetic ' + name, 'proposition')
+    for (const name of ['first', 'second', 'third']) plannerStore.addIdea('Synthetic ' + name, 'genuine')
+  `)
+  await openView(page, 'Ideas')
+  await card(page, 'proposition').click()
+  const row = (kind: string, text: string) => pane(page, kind).locator('[data-plan-item-id]').filter({ has: page.locator('[data-plan-text-input]', { hasText: text }) }).first()
+
+  async function dragTo(kind: string, text: string, target: string, beforeDrop?: () => Promise<void>) {
+    const source = row(kind, text)
+    await source.hover()
+    const handle = (await source.locator('.drag-handle').first().boundingBox())!
+    const destination = (await card(page, target).boundingBox())!
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(destination.x + destination.width / 2, destination.y + destination.height / 2, { steps: 8 })
+    await expect(card(page, target)).toHaveClass(/drop-external/)
+    await beforeDrop?.()
+    await page.mouse.up()
+  }
+
+  // Leaving Proposition Party keeps its unlock delay, counted from the drag's start.
+  await dragTo('proposition', 'Synthetic alpha', 'genuine')
+  await expect.poll(() => groups(page)).toMatchObject({ proposition: expect.arrayContaining(['Synthetic alpha']) })
+  await dragTo('proposition', 'Synthetic alpha', 'genuine', () => page.clock.runFor(3_100))
+  await expect.poll(() => groups(page)).toMatchObject({ genuine: ['Synthetic first', 'Synthetic second', 'Synthetic third', 'Synthetic alpha'] })
+  await dragTo('proposition', 'Synthetic beta', 'trash')
+  await expect.poll(() => groups(page)).toMatchObject({ proposition: [], trash: ['Synthetic beta'] })
+
+  // Dragging a selected idea carries the whole selection, as one undo step.
+  await card(page, 'genuine').click()
+  await row('genuine', 'Synthetic first').locator('.select-handle').click()
+  await row('genuine', 'Synthetic second').locator('.select-handle').click({ modifiers: ['Shift'] })
+  await dragTo('genuine', 'Synthetic second', 'possible')
+  await expect.poll(() => groups(page)).toMatchObject({ genuine: ['Synthetic third', 'Synthetic alpha'], possible: ['Synthetic first', 'Synthetic second'] })
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => groups(page)).toMatchObject({ genuine: ['Synthetic first', 'Synthetic second', 'Synthetic third', 'Synthetic alpha'] })
+  expect((await groups(page)).possible ?? []).toEqual([])
+})
