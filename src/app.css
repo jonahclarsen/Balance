@@ -3668,10 +3668,6 @@ time[data-balance-time]:not(.note-time) {
   border-bottom: 0;
 }
 
-.quick-add-dialog .item-text {
-  min-height: min(30vh, 200px);
-}
-
 .quick-add-voice {
   margin-right: auto;
 }

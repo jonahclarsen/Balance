@@ -24,6 +24,8 @@
   export let role: 'dialog' | 'alertdialog' = 'dialog'
   export let z = 60
   export let maxWidth = 860
+  // Tallest the card may grow, in percent of the window height.
+  export let maxViewportHeight = 92
   export let bodyOverflow: 'auto' | 'hidden' = 'auto'
   // Lays the body out as a column so its content can fill the card and scroll
   // its own regions.
@@ -123,7 +125,7 @@
   hidden={!active}
   inert={!active}
   role="presentation"
-  style={`z-index: ${z}; --overlay-max-width: ${maxWidth}px; --overlay-height: ${height === null ? 'auto' : `${height}px`}; --overlay-body-overflow: ${bodyOverflow}; ${backdropStyle}`}
+  style={`z-index: ${z}; --overlay-max-width: ${maxWidth}px; --overlay-max-vh: ${maxViewportHeight}vh; --overlay-height: ${height === null ? 'auto' : `${height}px`}; --overlay-body-overflow: ${bodyOverflow}; ${backdropStyle}`}
   use:dismissOnBackdropClick={closeOnBackdrop ? dismiss : () => {}}
   use:ignoreOpeningPress={active}
   use:fitPhoneViewport
@@ -202,7 +204,7 @@
     display: flex;
     flex-direction: column;
     width: min(var(--overlay-max-width), 100%);
-    max-height: calc(min(92vh, 100%) - var(--overlay-bottom-collapse, 0px));
+    max-height: calc(min(var(--overlay-max-vh), 100%) - var(--overlay-bottom-collapse, 0px));
     transform: translateY(calc(0px - var(--overlay-bottom-lift, 0px)));
     background: var(--paper-strong);
     border: 1px solid var(--line-strong);
@@ -214,7 +216,7 @@
   .overlay-card.fixed-height {
     height: min(
       var(--overlay-height),
-      calc(min(92vh, 100%) - var(--overlay-bottom-collapse, 0px))
+      calc(min(var(--overlay-max-vh), 100%) - var(--overlay-bottom-collapse, 0px))
     );
   }
 
