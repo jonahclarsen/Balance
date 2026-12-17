@@ -1259,7 +1259,8 @@ function createPlannerStore() {
       store.update((state) => state.activePlanDate === date ? state : { ...state, activePlanDate: date })
     },
 
-    setTodayTaskCollapses(changes: Iterable<readonly [Id, boolean]>) {
+    // Collapsing is normally left out of undo. Option+F's fold is one undo entry.
+    setTodayTaskCollapses(changes: Iterable<readonly [Id, boolean]>, { undoable = false } = {}) {
       const requested = new Map(changes)
       commitEntities('set_today_task_collapses', {}, (state) => {
         const records = new Map(state.todayTaskCollapses.map(record => [record.id, record]))
@@ -1272,7 +1273,7 @@ function createPlannerStore() {
           changed = true
         }
         return changed ? { ...state, todayTaskCollapses: [...records.values()] } : state
-      }, { undoable: false })
+      }, { undoable })
     },
 
     patchPreferences(patch: Partial<ReplicatedPreferences>) {
@@ -3788,7 +3789,7 @@ function createPlannerStore() {
         if (expected && result.operationId === expected.operationId && result.state === null) {
           undoStack.pop()
           redoStack.push(expected)
-          store.update((current) => stateFromNativeHistoryEntry(current, expected.before, result.localSequence))
+          store.update((current) => stateFromNativeHistoryEntry(current, expected.before, expected.after, result.localSequence))
         } else if (result.state) {
           const parsed = parseStoredState(JSON.stringify(result.state))
           if (parsed) {
@@ -3843,7 +3844,7 @@ function createPlannerStore() {
         if (expected && result.operationId === expected.operationId && result.state === null) {
           redoStack.pop()
           undoStack.push(expected)
-          store.update((current) => stateFromNativeHistoryEntry(current, expected.after, result.localSequence))
+          store.update((current) => stateFromNativeHistoryEntry(current, expected.after, expected.before, result.localSequence))
         } else if (result.state) {
           const parsed = parseStoredState(JSON.stringify(result.state))
           if (parsed) {
@@ -3930,7 +3931,7 @@ function parseBackendHistoryResult(raw: string | null): BackendHistoryResult | n
   }
 }
 
-function stateFromNativeHistoryEntry(current: AppState, snapshot: AppState, localSequence: number): AppState {
+function stateFromNativeHistoryEntry(current: AppState, snapshot: AppState, opposite: AppState, localSequence: number): AppState {
   return {
     ...snapshot,
     images: current.images,
@@ -3938,11 +3939,11 @@ function stateFromNativeHistoryEntry(current: AppState, snapshot: AppState, loca
     localSequence,
     // Preferences, day generation progress, task collapse and Situate may
     // have changed after this history entry was recorded.
-    // Native undo never rewinds them.
+    // Native undo never rewinds them, except collapses the entry itself set.
     preferences: current.preferences,
     dayGenerations: current.dayGenerations,
     situateRules: current.situateRules,
-    todayTaskCollapses: current.todayTaskCollapses,
+    todayTaskCollapses: historyTodayTaskCollapses(current, snapshot, opposite),
     activePlanDate: current.activePlanDate,
     operations: [],
     historyRevision: current.historyRevision + 1,
@@ -3962,13 +3963,31 @@ function applyPatch<T extends object>(target: T, patch: Partial<Record<keyof T, 
   return changed ? ({ ...target, ...patch } as T) : target
 }
 
+// Undo keeps later collapse changes and rewinds only the records the entry
+// itself changed (Option+F's fold), as native entity undo does.
+function historyTodayTaskCollapses(current: AppState, target: AppState, opposite: AppState): AppState['todayTaskCollapses'] {
+  if (target.todayTaskCollapses === opposite.todayTaskCollapses) return current.todayTaskCollapses
+  const wanted = new Map(target.todayTaskCollapses.map(record => [record.id, record]))
+  const other = new Map(opposite.todayTaskCollapses.map(record => [record.id, record]))
+  const touched = [...new Set([...wanted.keys(), ...other.keys()])]
+    .filter(id => wanted.get(id)?.collapsed !== other.get(id)?.collapsed || wanted.has(id) !== other.has(id))
+  if (!touched.length) return current.todayTaskCollapses
+  const records = new Map(current.todayTaskCollapses.map(record => [record.id, record]))
+  for (const id of touched) {
+    const record = wanted.get(id)
+    if (record) records.set(id, record)
+    else records.delete(id)
+  }
+  return [...records.values()]
+}
+
 function applyHistorySnapshot(current: AppState, entryState: AppState, type: string, entry: HistoryEntry): AppState {
   const sequence = current.localSequence + 1
   const snapshot = {
     ...entryState,
     dayGenerations: current.dayGenerations,
     situateRules: current.situateRules,
-    todayTaskCollapses: current.todayTaskCollapses,
+    todayTaskCollapses: historyTodayTaskCollapses(current, entryState, entryState === entry.before ? entry.after : entry.before),
   }
 
   return {

@@ -21,6 +21,7 @@
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { confirm as confirmDialog, open as openDialog } from '@tauri-apps/plugin-dialog'
   import { onDestroy, onMount, tick } from 'svelte'
+  import { get } from 'svelte/store'
   import { applyThemeStyles } from './lib/themeStyles'
   import { startListStorageMaintenance } from './lib/listStorageMaintenance'
   import { startFreezeDiagnostics } from './lib/freezeDiagnostics'
@@ -4842,23 +4843,53 @@ return rows`
     }))
   }
 
+  // Option+F's collapses right after a fold, and the ones it replaced. Pressing
+  // it again on the same task before any collapse changes restores them.
+  let todayFocusRestore: { planId: Id; itemId: Id; before: ReadonlySet<Id>; after: ReadonlySet<Id> } | null = null
+
+  function sameIds(left: ReadonlySet<Id>, right: ReadonlySet<Id>) {
+    return left.size === right.size && [...left].every(id => right.has(id))
+  }
+
   async function focusTodayTask(plan: DailyPlan, itemId: Id) {
+    const current = get(todayCollapsedPlanItemIds)
+    const untouched = todayFocusRestore?.planId === plan.id && sameIds(todayFocusRestore.after, current)
+    if (untouched && todayFocusRestore?.itemId === itemId) {
+      const { before } = todayFocusRestore
+      todayFocusRestore = null
+      plannerStore.setTodayTaskCollapses([
+        ...[...before].filter(id => !current.has(id)).map(id => [id, true] as const),
+        ...[...current].filter(id => !before.has(id)).map(id => [id, false] as const),
+      ], { undoable: true })
+      await revealTodayTask(plan, itemId)
+      return
+    }
+
+    // Fold every branch except the task's ancestors, and open its whole subtree.
     const collapsed = new Map<Id, boolean>()
 
-    function visit(items: PlanItem[]): boolean {
+    function visit(items: PlanItem[], insideTarget: boolean): boolean {
       let containsTarget = false
       for (const item of items) {
-        const hasTargetBelow = visit(item.children)
-        if (item.children.length > 0) collapsed.set(item.id, !hasTargetBelow)
+        const isTarget = insideTarget || item.id === itemId
+        const hasTargetBelow = visit(item.children, isTarget)
+        if (item.children.length > 0) collapsed.set(item.id, !(isTarget || hasTargetBelow))
         if (hasTargetBelow || item.id === itemId) containsTarget = true
       }
       return containsTarget
     }
 
-    if (!visit(plan.items)) return
+    if (!visit(plan.items, false)) return
 
     if (selectedItemIds.length > 1) selectSingleItem(itemId)
-    plannerStore.setTodayTaskCollapses(collapsed)
+    // Successive folds restore to the state before the first one.
+    const before = untouched && todayFocusRestore ? todayFocusRestore.before : current
+    plannerStore.setTodayTaskCollapses(collapsed, { undoable: true })
+    todayFocusRestore = { planId: plan.id, itemId, before, after: get(todayCollapsedPlanItemIds) }
+    await revealTodayTask(plan, itemId)
+  }
+
+  async function revealTodayTask(plan: DailyPlan, itemId: Id) {
     await tick()
     if (view !== 'today' || activePlan?.id !== plan.id) return
     const row = workspaceEl?.querySelector<HTMLElement>(
