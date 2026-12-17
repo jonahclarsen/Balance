@@ -2758,10 +2758,31 @@ function createPlannerStore() {
         deleteOrTrashIdea(state, groupId, itemId, true))
     },
 
-    // Transfer callers have already inserted this content at its destination.
-    removeIdeaAfterTransfer(groupId: Id, itemId: Id) {
-      commitEntities('remove_transferred_idea', { groupId, itemId }, (state) =>
-        updateIdeaGroupById(state, groupId, (group) => ({ ...group, items: deletePlanItem(group.items, itemId) })))
+    // The paste and its Ideas patch must undo together. Otherwise a restored
+    // reservation can be pasted again while its first copy is still on the day.
+    moveAssignedIdeasToPlan(planId: Id, ideaIds: Id[], targetId: Id | null, placement: MovePlacement | 'replace'): Id[] {
+      if (ideaIds.length === 0) return []
+      if (deferHistoryAction(() => plannerStore.moveAssignedIdeasToPlan(planId, ideaIds, targetId, placement))) return []
+      const current = get(store)
+      const plan = current.plans.find((candidate) => candidate.id === planId)
+      if (!plan) return []
+      const reserved = ideaIds.flatMap((id) => {
+        const found = findIdea(current.ideaBuckets, id)
+        return found && found.group.kind !== 'trash' && found.item.dayAssignmentDate === plan.date ? [found.item] : []
+      })
+      const pasted = clonePlanItemsForPaste(reserved.map(({ bucketedAt, dayAssignmentDate, ...item }) => item))
+      const items = pastePlanItemsIntoTree(plan.items, pasted, targetId, placement)
+      if (items === plan.items) return []
+
+      const moved = new Set(reserved.map(({ id }) => id))
+      commit('paste_plan_items', { planId, targetId, placement, items: pasted }, (state) => ({
+        ...updatePlan(state, planId, (day) => ({ ...day, items })),
+        ideaBuckets: state.ideaBuckets.map((group) => {
+          const remaining = group.items.filter((item) => !moved.has(item.id))
+          return remaining.length === group.items.length ? group : { ...group, items: remaining }
+        }),
+      }))
+      return pasted.map(({ id }) => id)
     },
 
     backspaceIdeaItemAtStart(groupId: Id, itemId: Id) {
