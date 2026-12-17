@@ -330,7 +330,7 @@ test('navigation immediately after removing the active match does not skip its s
 async function activeMatchText(page: Page) {
   return page.evaluate(() => {
     const range = Array.from(CSS.highlights.get('balance-document-find-match') ?? [])[0]
-    return range instanceof Range ? range.startContainer.parentElement?.closest('[data-plan-item-id], .note-item')?.textContent?.trim() : null
+    return range instanceof Range ? range.startContainer.parentElement?.closest('[data-plan-text-input], .note-text')?.textContent?.trim() : null
   })
 }
 
