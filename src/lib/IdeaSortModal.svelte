@@ -149,6 +149,9 @@
     total += 1
   }
 
+  // About five lines of idea text: taller cards warp without the filter.
+  const WARP_FILTER_MAX_HEIGHT = 160
+
   // A brief trippy warp as the next card arrives: per-channel displacement
   // through animated noise, settling in 300-500 ms. Purely visual; the
   // decision has already saved and the next key works at once.
@@ -163,15 +166,26 @@
     const maps = warpFilter.querySelectorAll('feDisplacementMap')
     const hue = warpFilter.querySelector('feColorMatrix[type="hueRotate"]')!
     noise.setAttribute('seed', String(Math.floor(Math.random() * 1000)))
-    card.style.filter = 'url(#idea-sort-warp)'
+    // The filter costs for every pixel it covers, so a card of more than a
+    // few lines dropped WebKit to a few frames per warp, even when cut to what
+    // the list shows. Taller cards keep the swing alone, which the compositor
+    // draws, pivoting on the part the list shows.
+    const filtered = card.offsetHeight <= WARP_FILTER_MAX_HEIGHT
+    if (filtered) card.style.filter = 'url(#idea-sort-warp)'
+    else {
+      const box = card.getBoundingClientRect()
+      const view = card.parentElement!.getBoundingClientRect()
+      card.style.transformOrigin = `50% ${(Math.max(box.top, view.top) + Math.min(box.bottom, view.bottom)) / 2 - box.top}px`
+    }
     const motion = card.animate([
       { transform: `perspective(700px) rotateY(${turn * 28}deg) skewX(${turn * -16}deg) scale(.82, 1.12)`, opacity: .15 },
       { transform: `perspective(700px) rotateY(${turn * -7}deg) skewX(${turn * 5}deg) scale(1.04, .97)`, opacity: 1, offset: .55 },
       { transform: 'none', opacity: 1 },
     ], { duration, easing: 'cubic-bezier(.2, .7, .3, 1)' })
-    const started = performance.now()
+    let started: number | null = null
     let frame = 0
     const draw = (now: number) => {
+      started ??= now
       const t = Math.min(1, (now - started) / duration)
       const left = (1 - t) ** 2
       const wobble = 1 + .45 * Math.sin(t * Math.PI * 5)
@@ -188,8 +202,10 @@
       cancelAnimationFrame(frame)
       motion.cancel()
       card.style.filter = ''
+      card.style.transformOrigin = ''
     }
-    frame = requestAnimationFrame(draw)
+    if (filtered) frame = requestAnimationFrame(draw)
+    else motion.onfinish = stop
     return { destroy: stop }
   }
 

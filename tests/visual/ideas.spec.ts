@@ -941,6 +941,40 @@ test('sort new ideas leaves a long idea readable with every control in reach', a
   await expect(sorter(page).locator('.paste-review-hint')).toBeInViewport()
 })
 
+test('a huge idea swings in without the costly warp filter; short ones keep it', async ({ page }) => {
+  await open(page)
+  const lines = Array.from({ length: 300 }, (_, index) => `Synthetic line ${index} of a very long pasted idea`)
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic short')
+    plannerStore.addIdea(${JSON.stringify(lines.join('\n'))}, 'proposition', ${JSON.stringify(lines.join('<br>'))})
+    plannerStore.addIdea('Synthetic short two')
+  `)
+  await openView(page, 'Ideas')
+  await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
+  const card = sorter(page).locator('.idea-sort-card')
+  await expect(card).toContainText('Synthetic short')
+  const warp = () => page.evaluate(() => {
+    const card = document.querySelector<HTMLElement>('.idea-sort-card')!
+    return { moving: card.getAnimations().length > 0, filtered: card.style.filter.includes('idea-sort-warp') }
+  })
+
+  // Hold each warp on its first frame. Filtering a huge card dropped WebKit to
+  // a few frames per warp.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  await page.keyboard.press('n')
+  await page.keyboard.press('t')
+  await expect(card).toContainText('Synthetic line 299')
+  expect(await warp()).toEqual({ moving: true, filtered: false })
+
+  await page.clock.resume()
+  await expect.poll(async () => (await warp()).moving).toBe(false)
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  await page.keyboard.press('n')
+  await page.keyboard.press('t')
+  await expect(card).toContainText('Synthetic short two')
+  expect(await warp()).toEqual({ moving: true, filtered: true })
+})
+
 test('sort new ideas opens web links by click and Option-G without advancing', async ({ page }) => {
   await open(page)
   await storeCall(page, `
