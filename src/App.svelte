@@ -3342,14 +3342,19 @@ return rows`
     plannerStore.moveIdeaToGroup(itemId, 'trash')
   }
 
-  function copyIdeaFromMenu(groupId: Id, itemId: Id, cut = false) {
+  function copyIdeas(groupId: Id, itemIds: Id[], cut = false) {
     const group = $plannerStore.ideaBuckets.find((candidate) => candidate.id === groupId)
-    const found = group ? findPlanItem(group.items, itemId) : null
-    if (!found) return
-    const { bucketedAt: _bucketedAt, dayAssignmentDate: _dayAssignmentDate, ...item } = found as import('./lib/types').IdeaItem
-    writePlanItemsToSystemClipboard({ items: [item], cut, sourceDate: todayISO() })
-    // Like the sorter's cut, the idea waits in Trash until it is pasted.
-    if (cut) plannerStore.deleteIdeaItem(groupId, itemId)
+    if (!group) return
+    const items = itemIds.flatMap((itemId) => {
+      const found = findPlanItem(group.items, itemId) as import('./lib/types').IdeaItem | null
+      if (!found) return []
+      const { bucketedAt: _bucketedAt, dayAssignmentDate: _dayAssignmentDate, ...item } = found
+      return [item]
+    })
+    if (items.length === 0) return
+    writePlanItemsToSystemClipboard({ items, cut, sourceDate: todayISO(), portable: items.length > 1 })
+    // Like the sorter's cut, the ideas wait in Trash until they are pasted.
+    if (cut) plannerStore.deleteIdeaItems(groupId, items.map((item) => item.id))
   }
 
   async function pasteIdeaFromMenu(groupId: Id, itemId: Id) {
@@ -8348,8 +8353,9 @@ return rows`
         onImport={() => (ideaImportOpen = true)}
         onReview={() => { void startIdeaReview(activeIdeaGroup === 'possible' ? 'possible' : 'genuine') }}
         onSortPropositions={sortPropositions}
-        onCopyItem={(groupId, itemId) => copyIdeaFromMenu(groupId, itemId)}
-        onCutItem={(groupId, itemId) => copyIdeaFromMenu(groupId, itemId, true)}
+        onCopyItem={(groupId, itemId) => copyIdeas(groupId, [itemId])}
+        onCutItem={(groupId, itemId) => copyIdeas(groupId, [itemId], true)}
+        onCopyItems={copyIdeas}
         onPasteItem={pasteIdeaFromMenu}
       />
     {/if}

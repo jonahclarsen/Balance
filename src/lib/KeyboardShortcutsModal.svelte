@@ -137,6 +137,8 @@
         { keys: ['up'], label: 'Select the previous / next idea', alt: ['down'] },
         { keys: ['shift', 'up'], label: 'Select the idea above / below too (also with mod, or from an idea\'s text)', alt: ['shift', 'down'] },
         { keys: ['del'], label: 'Move the selected ideas to Trash' },
+        { keys: ['X'], label: 'Cut the selected ideas (also with mod)' },
+        { keys: ['mod', 'C'], label: 'Copy the selected ideas' },
         { keys: ['Y / N'], label: 'Sorting: answer the key question' },
         { keys: ['B'], label: 'Sorting: back one idea', alt: ['left'] },
         { keys: ['M'], label: 'Sorting: append this idea to the previous one' },
