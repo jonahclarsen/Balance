@@ -54,7 +54,7 @@
   import ProjectDetailsModal from './lib/ProjectDetailsModal.svelte'
   import { activeProjects, needsProjectPick, templateForGeneration } from './lib/projects'
   import IdeasPanel from './lib/IdeasPanel.svelte'
-  import { finishVoiceRecording, recoverVoiceRecordings, voiceRecording, voiceRecordingError } from './lib/voiceRecorder'
+  import { discardVoiceRecording, finishVoiceRecording, recoverVoiceRecordings, startVoiceRecording, voiceRecording, voiceRecordingError } from './lib/voiceRecorder'
   import VoiceRecordControls from './lib/VoiceRecordControls.svelte'
   import IdeaSortModal from './lib/IdeaSortModal.svelte'
   import { dayTemplateShortcutLetters } from './lib/dayTemplateShortcuts'
@@ -579,6 +579,8 @@ return rows`
   let quickAddEditing = false
   // Set once a recording starts from the dialog.
   let quickAddRecorded = false
+  // The phone's plus button records at once; typing or Cancel throws that away.
+  let quickAddAutoRecording = false
   let quickAddReturnFocus: FocusReturn | null = null
   let quickAddText = ''
   let quickAddHTML = ''
@@ -3138,13 +3140,16 @@ return rows`
   }
 
 
-  async function openQuickAdd() {
+  async function openQuickAdd({ record = false } = {}) {
     if (!quickAddOpen) quickAddReturnFocus = rememberFocusReturn()
     quickAddText = ''
     quickAddHTML = ''
     quickAddPendingId = null
     quickAddEditing = false
     quickAddRecorded = false
+    quickAddAutoRecording = false
+    // Started within the tap, which the microphone's audio context needs.
+    if (record && $voiceRecording.state === 'idle') void autoRecordQuickAdd()
     quickAddCanEditLast = Boolean(
       lastQuickAddedIdea &&
       Date.now() - lastQuickAddedIdea.at < QUICK_ADD_EDIT_WINDOW_MS &&
@@ -3155,9 +3160,29 @@ return rows`
     document.querySelector<HTMLElement>('.quick-add-dialog [data-rich-text-input]')?.focus()
   }
 
+  async function autoRecordQuickAdd() {
+    quickAddRecorded = true
+    quickAddAutoRecording = true
+    await startVoiceRecording()
+    // Without the microphone, the dialog is left for typing.
+    if (quickAddAutoRecording && $voiceRecording.state === 'idle') {
+      quickAddAutoRecording = false
+      quickAddRecorded = false
+      voiceRecordingError.set(null)
+    }
+  }
+
+  function discardQuickAddRecording() {
+    if (!quickAddAutoRecording) return
+    quickAddAutoRecording = false
+    quickAddRecorded = false
+    void discardVoiceRecording()
+  }
+
   // Loads the idea added last into the dialog; Save then patches it in place.
   async function editLastQuickAddedIdea() {
     if (quickAddSaving || !quickAddCanEditLast || !lastQuickAddedIdea) return
+    discardQuickAddRecording()
     quickAddCanEditLast = false
     const found = findIdea($plannerStore.ideaBuckets, lastQuickAddedIdea.id)
     if (!found) return
@@ -3182,6 +3207,7 @@ return rows`
   // Closing hands focus and the caret back to wherever Option+A was pressed.
   function closeQuickAdd() {
     if (quickAddSaving) return
+    discardQuickAddRecording()
     quickAddPendingId = null
     quickAddEditing = false
     quickAddCanEditLast = false
@@ -5949,6 +5975,7 @@ return rows`
       })
       return
     }
+    discardQuickAddRecording()
     plannerStore.importIdeas(items, 'proposition')
     if (!quickAddText.trim() && $voiceRecording.state !== 'recording') {
       await plannerStore.flushPendingOperations().catch(() => {})
@@ -7288,7 +7315,7 @@ return rows`
               type="button"
               title="Add idea"
               aria-label="Add idea"
-              on:click={() => { void openQuickAdd() }}
+              on:click={() => { void openQuickAdd({ record: true }) }}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
             </button>
@@ -9077,6 +9104,7 @@ return rows`
               onChange={(html, text) => {
                 quickAddHTML = html
                 quickAddText = text
+                if (text.trim()) discardQuickAddRecording()
               }}
               onKeyDown={handleQuickAddKeydown}
               onBeforeInput={handleQuickAddBeforeInput}
@@ -9099,7 +9127,7 @@ return rows`
             />
           </div>
         {/if}
-        {#if !(quickAddRecorded && $voiceRecording.state === 'recording')}
+        {#if quickAddAutoRecording || !(quickAddRecorded && $voiceRecording.state === 'recording')}
           <button type="button" on:click={closeQuickAdd} disabled={quickAddSaving}>Cancel</button>
         {/if}
         <button class="primary" type="submit" disabled={quickAddSaving || (!quickAddText.trim() && !quickAddEditing && $voiceRecording.state !== 'recording')}>Save</button>

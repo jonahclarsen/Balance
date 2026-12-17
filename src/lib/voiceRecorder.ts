@@ -205,12 +205,17 @@ type Session = {
 }
 
 let session: Session | null = null
+// Set when a recording still opening its microphone is discarded.
+let discardWhenStarted = false
+// Discarded recordings whose chunks may not be removed yet, kept from recovery.
+const discarded = new Set<string>()
 
 export const voiceMicSwitching = writable(false)
 
 export async function startVoiceRecording() {
   if (session || get(voiceRecording).state !== 'idle') return
   voiceRecordingError.set(null)
+  discardWhenStarted = false
   voiceRecording.set({ state: 'starting' })
   // Created before the microphone opens, while the tap still counts as one.
   const context = new AudioContext()
@@ -220,6 +225,12 @@ export async function startVoiceRecording() {
     // Never awaited: without a user gesture it would wait forever.
     if (context.state === 'suspended') void context.resume()
     input = await openMicrophone(context)
+    if (discardWhenStarted) {
+      input.close()
+      void context.close()
+      voiceRecording.set({ state: 'idle' })
+      return
+    }
     const analyser = context.createAnalyser()
     analyser.fftSize = 1024
     const output = context.createMediaStreamDestination()
@@ -257,6 +268,7 @@ export async function startVoiceRecording() {
     input?.close()
     void context.close()
     voiceRecording.set({ state: 'idle' })
+    if (discardWhenStarted) return
     voiceRecordingError.set(error instanceof DOMException && error.name === 'NotAllowedError' ? 'Microphone access is off' : 'Could not record')
     console.error('Could not start recording', error)
   }
@@ -337,6 +349,34 @@ function release(current: Session) {
   session = null
 }
 
+// Throws the recording away: no clip is saved and its chunks leave disk.
+export async function discardVoiceRecording() {
+  const current = session
+  if (!current) {
+    if (get(voiceRecording).state === 'starting') discardWhenStarted = true
+    return
+  }
+  if (current.stopping) return
+  current.stopping = true
+  discarded.add(current.id)
+  current.recorder.ondataavailable = null
+  try {
+    current.recorder.stop()
+  } catch (error) {
+    console.error('Could not stop the recorder', error)
+  }
+  release(current)
+  voiceRecording.set({ state: 'idle' })
+  androidVoiceInput()?.recordingStopped()
+  try {
+    await current.written
+    await removeVoiceChunks(current.id)
+    discarded.delete(current.id)
+  } catch (error) {
+    console.error('Could not remove a discarded recording', error)
+  }
+}
+
 type Recording = { id: string; startedAt: number; mimeType: string; chunks: Blob[] }
 
 // Null when nothing audible was captured.
@@ -408,6 +448,10 @@ export async function recoverVoiceRecordings() {
   try {
     for (const recording of await unfinishedVoiceRecordings()) {
       if (recording.id === session?.id) continue
+      if (discarded.has(recording.id)) {
+        await removeVoiceChunks(recording.id)
+        continue
+      }
       let clip: Awaited<ReturnType<typeof encodedClip>> = null
       try {
         clip = await encodedClip(recording)

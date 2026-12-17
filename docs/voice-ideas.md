@@ -2,8 +2,11 @@
 
 The record button on the Ideas page and in the Add idea dialog captures an idea
 by voice into Proposition Party; the dialog puts its typed text in the clip's
-idea, and closing it mid-recording saves like Save. Recordings are never
-discarded: Stop always saves. Recording uses the WebView's microphone through an
+idea, and closing it mid-recording saves like Save. Stop always saves. On a
+phone, the header's plus button opens the dialog already recording, with the
+keyboard up; typing (or Cancel) stops that recording and discards it, chunks
+included, and without microphone access the dialog is simply left for typing.
+Recording uses the WebView's microphone through an
 `AudioContext` into `MediaRecorder` (WebM/Opus at 128 kbps), so the microphone
 can change mid-recording. On Android,
 Balance asks for the Nearby devices (Bluetooth) and notification permissions the
