@@ -1446,6 +1446,27 @@ nav button.active {
   opacity: 1;
 }
 
+/* Modal buttons show their key on the right, like the sidebar rows. */
+.shortcut-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shortcut-button .nav-shortcut {
+  flex: none;
+  min-width: 0;
+}
+
+.shortcut-button:hover:not(:disabled, [aria-disabled='true']) .nav-shortcut {
+  opacity: 1;
+}
+
+.primary.shortcut-button .nav-shortcut {
+  color: inherit;
+}
+
 .primary {
   border-color: var(--accent);
   background: var(--accent);

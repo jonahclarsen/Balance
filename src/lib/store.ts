@@ -2825,6 +2825,15 @@ function createPlannerStore() {
       return note.id
     },
 
+    // A standalone copy: its own note, not a version, and never resurfaces.
+    copyNote(sourceNoteId: Id) {
+      const source = get(plannerStore).notes.find((note) => note.id === sourceNoteId)
+      if (!source) return ''
+      const note = { ...createNote(source.title), items: copyNoteItemsWithNewIds(source.items) }
+      commitEntities('copy_note', { noteId: note.id, sourceNoteId }, (state) => ({ ...state, notes: [note, ...state.notes] }))
+      return note.id
+    },
+
     // A version starts as a copy of the version it was made from, placed in
     // the same group so the Notes page shows them as tabs of one note.
     addNoteVersion(sourceNoteId: Id) {

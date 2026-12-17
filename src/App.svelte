@@ -3854,15 +3854,17 @@ return rows`
     shown?.resolve(true)
   }
 
-  // Done and Open both reschedule at the same interval; Open pauses
-  // generation on the note, where the interval can be changed.
-  function finishResurfacedNote(outcome: 'done' | 'open' | undefined) {
+  // Done, Open and Copy all reschedule at the same interval; Open pauses
+  // generation on the note, where the interval can be changed, and Copy
+  // pauses it on a new copy of the note.
+  function finishResurfacedNote(outcome: 'done' | 'open' | 'copy' | undefined) {
     const shown = resurfacing
     resurfacing = null
     if (shown && outcome) plannerStore.resurfaceNote(shown.noteId, shown.date)
     shown?.resolve(outcome === 'done')
-    if (shown && outcome === 'open') {
-      selectedNoteId = shown.noteId
+    const noteId = shown && (outcome === 'copy' ? plannerStore.copyNote(shown.noteId) : outcome === 'open' ? shown.noteId : '')
+    if (noteId) {
+      selectedNoteId = noteId
       notesTrashOpen = false
       view = 'notes'
     }
@@ -8763,6 +8765,7 @@ return rows`
         record={resurfacingRecord}
         onDone={() => finishResurfacedNote('done')}
         onOpen={() => finishResurfacedNote('open')}
+        onCopy={() => finishResurfacedNote('copy')}
         onClose={() => finishResurfacedNote(undefined)}
         onOpenLink={(link) => {
           finishResurfacedNote(undefined)

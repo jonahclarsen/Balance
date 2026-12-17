@@ -166,6 +166,7 @@
         { keys: ['V'], label: 'View the note', alt: ['enter'] },
         { keys: ['D'], label: 'Done' },
         { keys: ['O'], label: 'Open the note' },
+        { keys: ['C'], label: 'Copy the note to a new note' },
       ],
     },
     {

@@ -593,44 +593,46 @@
         {/key}
       {/if}
       {#if editing}
-        <button class="primary" type="button" on:click={saveEdit}>Save (Enter)</button>
-        <button type="button" on:click={() => (editing = false)}>Cancel (Esc)</button>
+        <button class="primary shortcut-button" type="button" aria-keyshortcuts="Enter" on:click={saveEdit}><span>Save</span><kbd class="nav-shortcut" aria-hidden="true">Enter</kbd></button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="Escape" on:click={() => (editing = false)}><span>Cancel</span><kbd class="nav-shortcut" aria-hidden="true">Esc</kbd></button>
       {:else if step === 'audio'}
-        <button type="button" disabled={audioBusy} on:click={() => void answerAudio(false)}>No (N)</button>
-        <button class="primary" type="button" disabled={audioBusy} on:click={() => void answerAudio(true)}>{audioBusy ? 'Compressing…' : 'Yes (Y)'}</button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="N" disabled={audioBusy} on:click={() => void answerAudio(false)}><span>No</span><kbd class="nav-shortcut" aria-hidden="true">N</kbd></button>
+        <button class="primary shortcut-button" type="button" aria-keyshortcuts="Y" disabled={audioBusy} on:click={() => void answerAudio(true)}>{#if audioBusy}Compressing…{:else}<span>Yes</span><kbd class="nav-shortcut" aria-hidden="true">Y</kbd>{/if}</button>
         {#if audioError}<p class="idea-sort-audio-error" role="alert">{audioError}</p>{/if}
       {:else if step === 'question'}
-        <button type="button" on:click={() => answer('no')}>No (N)</button>
-        <button class="primary" type="button" on:click={() => answer('yes')}>Yes (Y)</button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="N" on:click={() => answer('no')}><span>No</span><kbd class="nav-shortcut" aria-hidden="true">N</kbd></button>
+        <button class="primary shortcut-button" type="button" aria-keyshortcuts="Y" on:click={() => answer('yes')}><span>Yes</span><kbd class="nav-shortcut" aria-hidden="true">Y</kbd></button>
       {:else}
         {#each options as kind (kind)}
           {@const meta = ideaGroupMeta(kind)}
           <button
             type="button"
-            class="idea-group-button"
+            class="idea-group-button shortcut-button"
             class:primary={kind === 'afterlife'}
             class:locked={locked(kind, unlockTick, reading)}
             class:shaking={shaking === kind}
             aria-disabled={locked(kind, unlockTick, reading) ? 'true' : undefined}
+            aria-keyshortcuts={meta.key.toUpperCase()}
             on:click={() => choose(kind)}
-          >{meta.label} ({meta.key.toUpperCase()})</button>
+          ><span>{meta.label}</span><kbd class="nav-shortcut" aria-hidden="true">{meta.key.toUpperCase()}</kbd></button>
         {/each}
         {#if step === 'yes' && !untranscribed}
-          {#snippet extra(action: Action, title: string, label: string, run: () => void)}
+          {#snippet extra(action: Action, title: string, label: string, key: string, run: () => void)}
             <button
               type="button"
-              class="idea-group-button"
+              class="idea-group-button shortcut-button"
               class:locked={locked(action, unlockTick, reading)}
               class:shaking={shaking === action}
               aria-disabled={locked(action, unlockTick, reading) ? 'true' : undefined}
               {title}
+              aria-keyshortcuts={key}
               on:click={run}
-            >{label}</button>
+            ><span>{label}</span><kbd class="nav-shortcut" aria-hidden="true">{key}</kbd></button>
           {/snippet}
-          {@render extra('note', 'Move this idea into a new note', 'Add to new note (N)', addToNote)}
-          {@render extra('cut', 'Remove this idea and copy it to paste somewhere else', 'Cut (X)', cut)}
+          {@render extra('note', 'Move this idea into a new note', 'Add to new note', 'N', addToNote)}
+          {@render extra('cut', 'Remove this idea and copy it to paste somewhere else', 'Cut', 'X', cut)}
           {#if onAddToDay}
-            {@render extra('day', 'Add this idea to the day being generated', 'Add to day (D)', addToDay)}
+            {@render extra('day', 'Add this idea to the day being generated', 'Add to day', 'D', addToDay)}
           {/if}
         {/if}
       {/if}
@@ -638,10 +640,10 @@
 
     {#if !editing}
       <div class="paste-review-actions idea-sort-secondary">
-        <button type="button" disabled={history.length === 0 && step === 'question'} on:click={goBack}>Back (B)</button>
-        <button type="button" disabled={index === 0 || untranscribed} title="Join this idea onto the previous one" on:click={appendToPrevious}>Append to previous (M)</button>
-        <button type="button" on:click={() => void startEdit()}>Edit (E)</button>
-        <button type="button" disabled={!current} on:click={() => { if (current) onView(current.id) }}>View (I)</button>
+        <button type="button" disabled={history.length === 0 && step === 'question'} class="shortcut-button" aria-keyshortcuts="B" on:click={goBack}><span>Back</span><kbd class="nav-shortcut" aria-hidden="true">B</kbd></button>
+        <button type="button" disabled={index === 0 || untranscribed} class="shortcut-button" aria-keyshortcuts="M" title="Join this idea onto the previous one" on:click={appendToPrevious}><span>Append to previous</span><kbd class="nav-shortcut" aria-hidden="true">M</kbd></button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="E" on:click={() => void startEdit()}><span>Edit</span><kbd class="nav-shortcut" aria-hidden="true">E</kbd></button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="I" disabled={!current} on:click={() => { if (current) onView(current.id) }}><span>View</span><kbd class="nav-shortcut" aria-hidden="true">I</kbd></button>
       </div>
     {/if}
 

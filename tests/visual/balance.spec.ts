@@ -5012,7 +5012,7 @@ test('pasting four or more items onto a different day sorts them like ideas', as
   // One card per pasted item, children riding along as its checklist.
   const sorter = page.getByRole('dialog', { name: 'Sort pasted items' })
   const card = sorter.locator('.idea-sort-card')
-  const addToDay = sorter.getByRole('button', { name: 'Add to day (D)' })
+  const addToDay = sorter.getByRole('button', { name: 'Add to day' })
   await expect(sorter).toBeVisible()
   await expect(card).toContainText(before[1])
 
@@ -5063,7 +5063,7 @@ test('closing the pasted-item sort keeps the rest in Proposition Party', async (
   const sorter = page.getByRole('dialog', { name: 'Sort pasted items' })
   await expect(sorter).toBeVisible()
   await page.keyboard.press('y')
-  await expect(sorter.getByRole('button', { name: 'Add to day (D)' })).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(sorter.getByRole('button', { name: 'Add to day' })).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('d')
   await expect(sorter.locator('.idea-sort-card')).toContainText(before[2])
   await page.keyboard.press('Escape')

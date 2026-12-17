@@ -86,8 +86,8 @@ test('a recorded idea persists, sorts before transcription and leaves with its i
   await expect(sorter.locator('.voice-clip-chip')).toBeVisible()
   await page.keyboard.press('y')
   await expect(sorter.getByRole('button', { name: /^Possibly/ })).toBeVisible()
-  await expect(sorter.getByRole('button', { name: 'Cut (X)' })).toHaveCount(0)
-  await expect(sorter.getByRole('button', { name: 'Add to new note (N)' })).toHaveCount(0)
+  await expect(sorter.getByRole('button', { name: 'Cut' })).toHaveCount(0)
+  await expect(sorter.getByRole('button', { name: 'Add to new note' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(sorter).toBeHidden()
 
@@ -425,7 +425,7 @@ test('a sorted voice idea shows its clip and opens the voice dialog', async ({ p
   await dialog.getByRole('textbox', { name: 'Idea text' }).press('End')
   await dialog.getByRole('textbox', { name: 'Idea text' }).pressSequentially(' yes')
   await expect.poll(async () => (await state(page)).ideaBuckets[0].items[0].text).toBe('Synthetic spoken idea. yes')
-  await expect(sorter.getByRole('button', { name: 'Yes (Y)' })).toBeVisible()
+  await expect(sorter.getByRole('button', { name: 'Yes', exact: true })).toBeVisible()
 
   // Escape closes only the voice dialog.
   await page.keyboard.press('Escape')
@@ -550,7 +550,7 @@ test('Add to new note asks whether the recording comes along, as 64 kbps Opus', 
   await expect(sorter.getByText('Include the recording?')).toBeVisible()
   // Back returns to the Yes choices.
   await page.keyboard.press('b')
-  await expect(sorter.getByRole('button', { name: 'Add to new note (N)' })).toBeVisible()
+  await expect(sorter.getByRole('button', { name: 'Add to new note' })).toBeVisible()
   await page.keyboard.press('n')
   await page.keyboard.press('y')
   await expect(sorter).toBeHidden()

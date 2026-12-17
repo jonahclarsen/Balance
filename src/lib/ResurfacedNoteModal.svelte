@@ -12,6 +12,7 @@
   // opening the note, so pushing it back isn't one click away.
   export let onDone: () => void
   export let onOpen: () => void
+  export let onCopy: () => void
   export let onClose: () => void
   export let onOpenLink: (link: ItemLink) => void
   // Search, Add idea or the shortcuts list is open on top and owns the keyboard.
@@ -28,6 +29,7 @@
     if (!viewing && (key === 'v' || event.key === 'Enter')) viewing = true
     else if (viewing && key === 'd') onDone()
     else if (viewing && key === 'o') onOpen()
+    else if (viewing && key === 'c') onCopy()
     else return
     event.preventDefault()
     event.stopPropagation()
@@ -41,7 +43,7 @@
     <div class="resurfaced-note">
       <p class="resurfaced-note-reason">{record.reason}</p>
       <div class="resurfaced-note-next">
-        <button class="primary" type="button" on:click={() => (viewing = true)}>View note (V)</button>
+        <button class="primary shortcut-button" type="button" aria-keyshortcuts="V" on:click={() => (viewing = true)}><span>View note</span><kbd class="nav-shortcut" aria-hidden="true">V</kbd></button>
       </div>
     </div>
   {:else}
@@ -53,8 +55,9 @@
         {/each}
       </div>
       <div class="resurfaced-note-next">
-        <button class="primary" type="button" on:click={onDone}>Done (D)</button>
-        <button type="button" on:click={onOpen}>Open note (O)</button>
+        <button class="primary shortcut-button" type="button" aria-keyshortcuts="D" on:click={onDone}><span>Done</span><kbd class="nav-shortcut" aria-hidden="true">D</kbd></button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="O" on:click={onOpen}><span>Open note</span><kbd class="nav-shortcut" aria-hidden="true">O</kbd></button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="C" on:click={onCopy}><span>Copy to new note</span><kbd class="nav-shortcut" aria-hidden="true">C</kbd></button>
       </div>
     </div>
   {/if}

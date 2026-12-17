@@ -449,7 +449,7 @@ test('Back after a note or a group returns the idea to Proposition Party', async
   await expectIdea(page, 1, 3)
   await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic first')
   expect(await groups(page)).toMatchObject({ proposition: ['Synthetic third', 'Synthetic second', 'Synthetic first'], possible: [] })
-  await expect(sorter(page).getByRole('button', { name: 'Back (B)' })).toBeDisabled()
+  await expect(sorter(page).getByRole('button', { name: 'Back' })).toBeDisabled()
 })
 
 test('the Proposition Party Sort button opens the sorter on demand', async ({ page }) => {
@@ -540,8 +540,8 @@ test('sorting moves ideas into new notes with their formatting and children, and
   await page.clock.fastForward('02:00:00')
   await openView(page, 'Ideas')
   await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
-  await sorter(page).getByRole('button', { name: 'Yes (Y)' }).click()
-  await sorter(page).getByRole('button', { name: 'Add to new note (N)' }).click()
+  await sorter(page).getByRole('button', { name: 'Yes', exact: true }).click()
+  await sorter(page).getByRole('button', { name: 'Add to new note' }).click()
   await expectIdea(page, 2, 2)
   await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic second note')
   expect(await groups(page)).toMatchObject({ proposition: ['Synthetic second note'] })
@@ -559,7 +559,7 @@ test('sorting moves ideas into new notes with their formatting and children, and
     text: 'Synthetic note', html: '<strong>Synthetic note</strong>', done: true, kind: 'checklist',
     children: [{ text: 'Synthetic child', html: '<em>Synthetic child</em>', kind: 'checklist' }],
   }] })
-  await sorter(page).getByRole('button', { name: 'Yes (Y)' }).click()
+  await sorter(page).getByRole('button', { name: 'Yes', exact: true }).click()
   await page.keyboard.press('n')
   await expect(sorter(page)).toBeHidden()
   expect(await notes()).toHaveLength(2)
@@ -588,8 +588,8 @@ test('a day generation sort can add ideas to the new day', async ({ page }, test
   await openView(page, 'Ideas')
   await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
   await page.keyboard.press('y')
-  await expect(sorter(page).getByRole('button', { name: 'Cut (X)' })).toBeVisible()
-  await expect(sorter(page).getByRole('button', { name: 'Add to day (D)' })).toHaveCount(0)
+  await expect(sorter(page).getByRole('button', { name: 'Cut' })).toBeVisible()
+  await expect(sorter(page).getByRole('button', { name: 'Add to day' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   await generateDay(page)
@@ -902,7 +902,7 @@ test('sort new ideas leaves a long idea readable with every control in reach', a
   await expect(sorter(page).locator('.idea-sort-card')).toContainText('synthetic0')
   const box = await list.boundingBox()
   expect(box!.height).toBeGreaterThan(180)
-  await expect(sorter(page).getByRole('button', { name: 'Yes (Y)' })).toBeInViewport()
+  await expect(sorter(page).getByRole('button', { name: 'Yes', exact: true })).toBeInViewport()
   await expect(sorter(page).locator('.paste-review-hint')).toBeInViewport()
 })
 
@@ -1210,7 +1210,7 @@ test('Add idea opens over the generation sorter and the idea joins the end of it
   await expect(input).toBeHidden()
   await expectIdea(page, 1, 3)
   await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic first')
-  await expect(sorter(page).getByRole('button', { name: 'Back (B)' })).toBeDisabled()
+  await expect(sorter(page).getByRole('button', { name: 'Back' })).toBeDisabled()
 
   // Back restores an earlier queue without dropping the added idea.
   await page.keyboard.press('n')

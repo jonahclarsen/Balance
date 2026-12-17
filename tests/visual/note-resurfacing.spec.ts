@@ -64,8 +64,8 @@ test('a resurfacing note blocks day generation until it is read', async ({ page 
   await page.keyboard.press('v')
   await expect(dialog).toContainText('Slow down.')
   await expect(dialog.getByRole('button', { name: /≈|Never/ })).toHaveCount(0)
-  const done = dialog.getByRole('button', { name: 'Done (D)' })
-  const openNote = dialog.getByRole('button', { name: 'Open note (O)' })
+  const done = dialog.getByRole('button', { name: 'Done' })
+  const openNote = dialog.getByRole('button', { name: 'Open note' })
   const lastLine = dialog.getByText('Reminder line 100.', { exact: true })
   await expect(lastLine).not.toBeInViewport()
   await expect(done).toBeInViewport({ ratio: 1 })
@@ -91,4 +91,47 @@ test('a resurfacing note blocks day generation until it is read', async ({ page 
   await generateDay(page)
   await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
   await expect(dialog).toBeHidden()
+})
+
+test('C copies a resurfaced note to a new note and opens the copy', async ({ page }) => {
+  await page.clock.install({ time: NOW })
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  await openView(page, 'Notes')
+  await page.getByRole('button', { name: '+ New note' }).click()
+  await page.getByRole('textbox', { name: 'Note title' }).fill('Weekly review')
+  await page.locator('.note-document [contenteditable="true"]').first().click()
+  await page.keyboard.type('What went well?')
+  await expect.poll(async () => (await stored(page)).notes[0]?.items[0]?.text).toBe('What went well?')
+
+  // Due since last week, with no reason, so the note shows straight away.
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('balance.appState.v1')!)
+    state.noteResurfacing = [{ id: state.notes[0].id, days: 7, last: '2026-09-24', next: '2026-10-01' }]
+    localStorage.setItem('balance.appState.v1', JSON.stringify(state))
+  })
+  await page.reload()
+  const original = (await stored(page)).notes[0]
+  await generateDay(page)
+  const dialog = page.getByRole('dialog', { name: 'Weekly review' })
+  await expect(dialog).toContainText('What went well?')
+  await expect(dialog.getByRole('button', { name: 'Copy to new note' })).toHaveAttribute('aria-keyshortcuts', 'C')
+  await page.keyboard.press('c')
+  await expect(dialog).toBeHidden()
+
+  const title = page.getByRole('textbox', { name: 'Note title' })
+  await expect(title).toHaveValue('Weekly review')
+  await title.fill('This week')
+  await expect.poll(async () => (await stored(page)).notes.length).toBe(2)
+  const state = await stored(page)
+  const copy = state.notes.find(({ id }: { id: string }) => id !== original.id)
+  await expect.poll(async () => (await stored(page)).notes.find(({ id }: { id: string }) => id === copy.id).title).toBe('This week')
+  expect(copy.items.map(({ text }: { text: string }) => text)).toEqual(['What went well?'])
+  expect(copy.items[0].id).not.toBe(original.items[0].id)
+  expect(state.notes.find(({ id }: { id: string }) => id === original.id).title).toBe('Weekly review')
+  // Only the original keeps resurfacing, rescheduled as if read.
+  expect(state.noteResurfacing).toHaveLength(1)
+  expect(state.noteResurfacing[0]).toMatchObject({ id: original.id, last: '2026-10-08' })
 })
