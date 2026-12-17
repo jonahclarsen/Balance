@@ -15,9 +15,9 @@ func samples(at path: String) throws -> [Float] {
     return data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
 }
 
-// Prefer whatever is already on disk, so VoiceInk users never download twice.
+// Prefer Parakeet Ultra, then whatever is already on disk, so VoiceInk users never download twice.
 func installedVersion() -> AsrModelVersion? {
-    [AsrModelVersion.v3, .v2].first { version in
+    [AsrModelVersion.ultra, .v3, .v2].first { version in
         AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: version), version: version)
     }
 }
@@ -32,7 +32,7 @@ do {
     if let installed = installedVersion() {
         version = installed
     } else {
-        version = .v3
+        version = .ultra
         emit(["event": "download", "model": modelName(version), "fraction": 0])
         try await AsrModels.download(version: version) { progress in
             emit(["event": "download", "model": modelName(version), "fraction": progress.fractionCompleted])
