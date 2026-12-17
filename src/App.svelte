@@ -3838,14 +3838,10 @@ return rows`
     const plan = $plannerStore.plans.find((candidate) => candidate.date === date)
     if (!plan) return
     // Reserved ideas go above the template's items in their group order.
-    const found = itemIds.flatMap((itemId) => findIdea($plannerStore.ideaBuckets, itemId) ?? [])
-    if (found.length === 0) return
-    const items = found.map(({ item: { bucketedAt: _bucketedAt, dayAssignmentDate: _dayAssignmentDate, ...item } }) => item)
     // Process-unchecked-tasks rows stay on top.
     const next = plan.items.find((item) => !processUncheckedTasksDate(item))
     const last = plan.items.at(-1)
-    plannerStore.pastePlanItems(plan.id, items, next?.id ?? last?.id ?? null, next ? 'before' : 'after')
-    for (const { group, item } of found) plannerStore.removeIdeaAfterTransfer(group.id, item.id)
+    plannerStore.moveAssignedIdeasToPlan(plan.id, itemIds, next?.id ?? last?.id ?? null, next ? 'before' : 'after')
   }
 
   function askCalendarCheck(date: string): Promise<boolean | null> {
@@ -6178,14 +6174,7 @@ return rows`
     const queue = ideaIds.flatMap((id) => findIdea($plannerStore.ideaBuckets, id)?.item ?? [])
     // askIdeaSort works bottom-up; reverse so the cards follow the pasted order.
     await askIdeaSort([...queue].reverse(), 'Sort pasted items', { addToDay: (itemId) => plannerStore.assignIdeaToDay(itemId, plan.date), readDelayMs: PASTE_REVIEW_READ_MS })
-    const reserved = ideaIds.flatMap((id) => {
-      const found = findIdea($plannerStore.ideaBuckets, id)
-      return found && found.group.kind !== 'trash' && found.item.dayAssignmentDate === plan.date ? [found] : []
-    })
-    if (reserved.length === 0) return
-    const kept = reserved.map(({ item: { bucketedAt: _bucketedAt, dayAssignmentDate: _dayAssignmentDate, ...item } }) => item)
-    insertPastedPlanItems(plan.id, kept, targetId, placement, false)
-    for (const { group, item } of reserved) plannerStore.removeIdeaAfterTransfer(group.id, item.id)
+    selectPastedTasks(plannerStore.moveAssignedIdeasToPlan(plan.id, ideaIds, targetId, placement))
   }
 
   // Drives a read-cooldown bar frame by frame and reports progress until the
@@ -6236,17 +6225,22 @@ return rows`
     const pastedRootIds = taskActions(planId).pastePlanItems(plan.id, items, targetId, placement)
     if (pastedRootIds.length === 0) return
 
-    selectedItemIds = pastedRootIds
-    selectedItemContext = activeItemContextKey()
-    selectionAnchorId = pastedRootIds.at(-1) ?? null
-    selectionFocusId = pastedRootIds.at(-1) ?? null
-    releaseTextEditingFocus()
+    selectPastedTasks(pastedRootIds)
     // A cut becomes a copy after its first successful paste. Keeping the structured
     // clipboard alive makes subsequent pastes create more task rows instead of falling
     // through to the browser's plain-text clipboard handling.
     if (cut) {
       writePlanItemsToSystemClipboard({ items, cut: false, sourceDate: plan.date })
     }
+  }
+
+  function selectPastedTasks(pastedRootIds: Id[]) {
+    if (pastedRootIds.length === 0) return
+    selectedItemIds = pastedRootIds
+    selectedItemContext = activeItemContextKey()
+    selectionAnchorId = pastedRootIds.at(-1) ?? null
+    selectionFocusId = pastedRootIds.at(-1) ?? null
+    releaseTextEditingFocus()
   }
 
   function templateReviewNodesForDay(items: TemplateItem[], depth = 0): TemplateReviewNode[] {
