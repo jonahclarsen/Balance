@@ -171,7 +171,7 @@ test('a list question is asked when the list is generated', async ({ page }) => 
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   await page.locator('[data-list-template-text-input]').first().fill('Milk')
   await page.getByRole('button', { name: 'Ask a question when generating the list' }).click()
@@ -201,7 +201,7 @@ test('clearing a list question body keeps the question', async ({ page }) => {
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   const body = page.locator('[data-list-template-text-input]').first()
   await body.fill('Milk')

@@ -31,7 +31,7 @@ test('undo opens the sidebar page that owns the restored change', async ({ page 
   await expect(page.locator('[data-plan-text-input]').first()).toHaveText('Wake up')
 
   await page.getByRole('button', { name: 'Lists', exact: true }).click()
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Undo destination')
   await expect.poll(() => page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')

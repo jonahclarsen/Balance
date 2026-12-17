@@ -6,7 +6,7 @@ test.beforeEach(({ page }) => skipCalendarCheck(page))
 async function archivedListItems(page: import('@playwright/test').Page) {
   return page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1')!)
-    return state.listTemplates[0].archivedItems.map((entry: { item: { text: string } }) => entry.item.text)
+    return state.listTemplates.at(-1).archivedItems.map((entry: { item: { text: string } }) => entry.item.text)
   })
 }
 
@@ -116,7 +116,7 @@ async function openLists(page: import('@playwright/test').Page) {
 test('shuffling from Lists reorders future checklists and supports undo', async ({ page }) => {
   await page.goto('/')
   await openLists(page)
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name', { exact: true }).fill('Packing')
   const rows = page.locator('[data-list-template-text-input]')
   const shuffle = page.getByRole('button', { name: 'Shuffle list' })
@@ -143,7 +143,7 @@ test('list template word cap blocks typing past the max', async ({ page }) => {
   await page.reload()
 
   await openLists(page)
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
 
   // Unlock and set a small cap of 2 expected words.
   await page.getByRole('button', { name: 'Unlock to edit max word count' }).click()
@@ -164,7 +164,7 @@ test('list template max word count automatically locks 10 seconds after unlockin
   await page.reload()
 
   await openLists(page)
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.clock.install()
 
   const maxInput = page.getByRole('spinbutton', { name: 'max' })
@@ -185,7 +185,7 @@ test('clearing a list item archives it on blur, while replacement typing stays a
   await page.reload()
 
   await openLists(page)
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
 
   let item = page.locator('[data-list-template-text-input]').first()
@@ -204,7 +204,7 @@ test('clearing a list item archives it on blur, while replacement typing stays a
   await expect(archivedRow).toBeVisible()
   const archivedDate = await page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-    return state.listTemplates[0].archivedItems[0].archivedDate as string
+    return state.listTemplates.at(-1).archivedItems[0].archivedDate as string
   })
   await expect(archivedRow.locator('time')).toHaveAttribute('datetime', archivedDate)
 
@@ -239,7 +239,7 @@ test('command backspace archives a list item immediately', async ({ page }, test
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   const item = page.locator('[data-list-template-text-input]').first()
   await item.fill('Remove me')
   await item.press('Meta+Backspace')
@@ -260,7 +260,7 @@ test('quiz links in a list template open the quiz editor instead of the quiz', a
   await page.getByLabel('Quiz name').fill('Energy')
 
   await openLists(page)
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name', { exact: true }).fill('Checkin')
   const listItem = page.locator('[data-list-template-text-input]').first()
   await listItem.fill('log Mood now')

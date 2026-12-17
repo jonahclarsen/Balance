@@ -350,7 +350,7 @@ for (const destination of ['page', 'project'] as const) {
     const projectId = await page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!).projects[0].id)
     const url = destination === 'page' ? 'balance://projects' : `balance://projects/${projectId}`
     await openView(page, 'Lists')
-    await page.getByRole('button', { name: '+ New list', exact: true }).click()
+    await page.getByRole('button', { name: 'New list', exact: true }).click()
     const editor = page.locator('[data-list-template-text-input]').first()
     await editor.fill('Review my projects today')
     await editor.evaluate((element, link) => {

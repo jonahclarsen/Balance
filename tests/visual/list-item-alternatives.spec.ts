@@ -6,7 +6,7 @@ type StoredItem = { text: string; probability: number; alternatives?: { text: st
 async function storedItem(page: import('@playwright/test').Page) {
   return page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1')!)
-    const item = state.listTemplates[0].items[0]
+    const item = state.listTemplates.at(-1).items[0]
     return {
       text: item.text,
       probability: item.probability,
@@ -21,7 +21,7 @@ test('a list item alternative takes half its appearances, persists, and undoes',
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.locator('[data-list-template-text-input]').first().fill('Tidy 5 min')
 
   await expect(page.locator('.word-cap-count')).toContainText('3 /')

@@ -146,7 +146,7 @@ test('tasks copied from Today paste as rows in list and day templates', async ({
   ]
 
   await page.getByRole('button', { name: 'Lists', exact: true }).filter({ visible: true }).click()
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.locator('[data-list-template-text-input]').first().fill('')
   await page.evaluate((text) => navigator.clipboard.writeText(text), copied)
   await page.keyboard.press('Meta+V')
@@ -185,7 +185,7 @@ test('selected day and list template trees paste across template types with undo
   await page.keyboard.press('Meta+C')
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Copied day row')
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.locator('[data-list-template-text-input]').first().fill('')
   await page.keyboard.press('Meta+V')
   const listInput = page.locator('[data-list-template-text-input]').first()
@@ -259,7 +259,7 @@ test('a day question row pasted into a list keeps its question and answers', asy
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Swim')
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.locator('[data-list-template-text-input]').first().click()
   await page.keyboard.press('Meta+V')
   await expect(page.getByRole('textbox', { name: 'Question asked when generating the list' })).toHaveValue('Workout?')
