@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { createInitialState, createPlanItem } from '../../src/lib/planner'
+import type { PlanItem } from '../../src/lib/types'
 import { openView } from '../helpers/navigation'
 
 async function seedTemplates(page: Page) {
@@ -323,4 +325,137 @@ test('navigation immediately after removing the active match does not skip its s
     const range = Array.from(CSS.highlights.get('balance-document-find-match') ?? [])[0]
     return range instanceof Range ? range.startContainer.textContent : null
   })).toBe('Orchid second')
+})
+
+async function activeMatchText(page: Page) {
+  return page.evaluate(() => {
+    const range = Array.from(CSS.highlights.get('balance-document-find-match') ?? [])[0]
+    return range instanceof Range ? range.startContainer.parentElement?.closest('[data-plan-item-id], .note-item')?.textContent?.trim() : null
+  })
+}
+
+test('find on Today matches collapsed subtasks, opens them to show a match and folds them again', async ({ page }) => {
+  const date = '2026-10-20'
+  const now = `${date}T17:00:00Z`
+  const task = (id: string, text: string, children: PlanItem[] = []): PlanItem => ({
+    ...createPlanItem(text), id, html: text, children,
+  })
+  const state = createInitialState()
+  state.activePlanDate = date
+  state.plans = [{
+    id: 'find_plan', date, title: 'Synthetic day', dailyReminder: '',
+    generatedFromTemplateId: null, createdAt: now,
+    items: [
+      task('water', 'Water orchid'),
+      task('errands', 'Errands', [task('soil', 'Buy orchid soil'), task('garden', 'Garden', [task('repot', 'Repot orchid')])]),
+      task('other', 'Other', [task('nothing', 'Nothing here')]),
+    ],
+  }]
+  state.todayTaskCollapses = ['errands', 'garden', 'other'].map(id => ({ id, collapsed: true }))
+  await page.clock.setFixedTime(new Date(now))
+  await page.addInitScript(state => {
+    if (!localStorage.getItem('balance.appState.v1')) localStorage.setItem('balance.appState.v1', JSON.stringify(state))
+  }, state)
+  await page.goto('/')
+  await openView(page, 'Today')
+
+  const row = (id: string) => page.locator(`[data-plan-item-id="${id}"]`)
+  const storedCollapses = () => page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!).todayTaskCollapses
+    .filter((record: { collapsed: boolean }) => record.collapsed).map((record: { id: string }) => record.id).sort())
+  await expect(row('water')).toBeVisible()
+  await expect(row('soil')).toHaveCount(0)
+
+  await page.keyboard.press('Meta+f')
+  const input = page.getByLabel('Find text', { exact: true })
+  await input.fill('orchid')
+  await expect(page.locator('.find-status')).toHaveText('1/3')
+  await expect.poll(() => activeMatchText(page)).toBe('Water orchid')
+  await expect(row('soil')).toBeHidden()
+  // Only collapsed subtasks that match are searched.
+  await expect(row('nothing')).toHaveCount(0)
+
+  await input.press('Enter')
+  await expect(page.locator('.find-status')).toHaveText('2/3')
+  await expect(row('soil')).toBeVisible()
+  await expect.poll(() => activeMatchText(page)).toBe('Buy orchid soil')
+  await expect(row('repot')).toBeHidden()
+  await input.press('Enter')
+  await expect(page.locator('.find-status')).toHaveText('3/3')
+  await expect(row('repot')).toBeVisible()
+  await expect.poll(() => activeMatchText(page)).toBe('Repot orchid')
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.document-find')).toHaveCount(0)
+  await expect(row('soil')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Show 3 hidden subtasks', exact: true })).toBeVisible()
+  expect(await storedCollapses()).toEqual(['errands', 'garden', 'other'])
+
+  // Moving into a subtask find opened keeps it open.
+  await page.keyboard.press('Meta+f')
+  await expect(page.locator('.find-status')).toHaveText('1/3')
+  await input.press('Enter')
+  await expect(row('soil')).toBeVisible()
+  await row('soil').locator('[data-plan-text-input]').click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.document-find')).toHaveCount(0)
+  await expect(row('soil')).toBeVisible()
+  await expect(row('repot')).toHaveCount(0)
+  await expect.poll(storedCollapses).toEqual(['garden', 'other'])
+})
+
+test('find in Notes matches collapsed blocks, opens them to show a match and folds them again', async ({ page }) => {
+  const block = (id: string, text: string, children: unknown[] = []) => ({
+    id, kind: 'bullet', html: text, text, done: false, startMinutes: null, endMinutes: null, children,
+  })
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await page.evaluate((items) => {
+    const now = new Date().toISOString()
+    const state = JSON.parse(localStorage.getItem('balance.appState.v1')!)
+    localStorage.setItem('balance.appState.v1', JSON.stringify({
+      ...state, notes: [{ id: 'find-note', title: 'Garden', createdAt: now, updatedAt: now, deletedAt: null, items }],
+    }))
+    localStorage.setItem('balance.collapsedNoteItems', JSON.stringify(['plants', 'fern']))
+  }, [
+    block('water', 'Water orchid'),
+    block('plants', 'Plants', [block('repot', 'Repot orchid'), block('fern', 'Fern', [block('mist', 'Mist orchid')])]),
+  ])
+  await page.reload()
+  await openView(page, 'Notes')
+
+  const text = (value: string) => page.locator('.note-text', { hasText: value })
+  const storedCollapses = () => page.evaluate(() => JSON.parse(localStorage.getItem('balance.collapsedNoteItems')!).sort())
+  await expect(text('Water orchid')).toBeVisible()
+  await expect(text('Repot orchid')).toBeHidden()
+
+  await page.keyboard.press('Meta+f')
+  const input = page.getByLabel('Find text', { exact: true })
+  await input.fill('orchid')
+  await expect(page.locator('.find-status')).toHaveText('1/3')
+  await expect(text('Repot orchid')).toBeHidden()
+  await input.press('Enter')
+  await expect(page.locator('.find-status')).toHaveText('2/3')
+  await expect(text('Repot orchid')).toBeVisible()
+  await expect.poll(() => activeMatchText(page)).toBe('Repot orchid')
+  await expect(text('Mist orchid')).toBeHidden()
+  await input.press('Enter')
+  await expect(text('Mist orchid')).toBeVisible()
+  await expect.poll(() => activeMatchText(page)).toBe('Mist orchid')
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.document-find')).toHaveCount(0)
+  await expect(text('Repot orchid')).toBeHidden()
+  expect(await storedCollapses()).toEqual(['fern', 'plants'])
+
+  // Moving into a block find opened keeps it open.
+  await page.keyboard.press('Meta+f')
+  await expect(page.locator('.find-status')).toHaveText('1/3')
+  await input.press('Enter')
+  await text('Repot orchid').click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.document-find')).toHaveCount(0)
+  await expect(text('Repot orchid')).toBeVisible()
+  await expect(text('Mist orchid')).toBeHidden()
+  await expect.poll(storedCollapses).toEqual(['fern'])
 })

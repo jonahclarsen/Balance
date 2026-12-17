@@ -7,6 +7,7 @@
   import OverlayModal from './OverlayModal.svelte'
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
   import { setTodayTaskCollapsed, todayCollapsedPlanItemIds } from './store'
+  import { activeFindQuery, findRevealedIds, findTextIncludes, forgetFindReveal } from './documentFind'
   import { openExternalURL } from './externalLinks'
   import { defaultPlanItemTimeRange, formatMinutes, hasActiveTimeRange, isURL, itemLinkFromAnchor, linkifyItemText, MAX_TIMELINE_MINUTES, renderItemDisplayHTML, type ItemLink, type ItemTextSegment, type ItemTimeWarning } from './planner'
   import { revealCaret, scrollMovedItemsIntoView } from './itemScroll'
@@ -107,7 +108,11 @@
   $: hasChildren = item.children.length > 0
   $: collapseIds = planDate ? $todayCollapsedPlanItemIds : $collapsedPlanItemIds
   $: setCollapsed = planDate ? setTodayTaskCollapsed : setPlanItemCollapsed
-  $: childrenCollapsed = collapsible && hasChildren && collapseIds.has(item.id)
+  $: savedCollapsed = collapsible && hasChildren && collapseIds.has(item.id)
+  // Cmd+F opens collapsed subtasks to show a match until find closes.
+  $: childrenCollapsed = savedCollapsed && !$findRevealedIds.has(item.id)
+  // Find searches collapsed subtasks it can match, rendered hidden.
+  $: findableChildren = childrenCollapsed && $activeFindQuery !== '' && descendantsMatch(item.children, $activeFindQuery)
   // A task that newly lands under a collapsed parent (indent, split, paste,
   // drop inside) must stay visible so it can take focus, so reveal them.
   let knownChildren: PlanItem[] | undefined
@@ -124,6 +129,15 @@
     }
     knownChildren = item.children
     knownHistoryRevision = historyRevision
+  }
+
+  function descendantsMatch(items: PlanItem[], query: string): boolean {
+    return items.some(child => findTextIncludes(child.text, query) || descendantsMatch(child.children, query))
+  }
+
+  // Moving into subtasks find opened keeps them open after it closes.
+  function keepFindReveal() {
+    if (savedCollapsed && !childrenCollapsed) setCollapsed(item.id, false)
   }
 
   function countDescendants(items: PlanItem[]): number {
@@ -948,7 +962,10 @@
         title={childrenToggleLabel}
         aria-label={childrenToggleLabel}
         aria-expanded={!childrenCollapsed}
-        on:click|stopPropagation={() => setCollapsed(item.id, !childrenCollapsed)}
+        on:click|stopPropagation={() => {
+          forgetFindReveal(item.id)
+          setCollapsed(item.id, !childrenCollapsed)
+        }}
       >
         <svg class="children-toggle-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
           <path d="m4 7 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" />
@@ -1081,8 +1098,13 @@
   {/if}
 
   <svelte:fragment slot="children">
-    {#if hasChildren && !childrenCollapsed}
-      <div class="children">
+    {#if hasChildren && (!childrenCollapsed || findableChildren)}
+      <div
+        class="children"
+        hidden={childrenCollapsed}
+        data-find-collapsed={childrenCollapsed ? item.id : undefined}
+        on:focusin={keepFindReveal}
+      >
         {#each item.children as child (child.id)}
           <svelte:self
             item={child}
@@ -1130,7 +1152,8 @@
           />
         {/each}
       </div>
-    {:else if childrenCollapsed}
+    {/if}
+    {#if childrenCollapsed}
       <div class="children hidden-children-rule" aria-hidden="true">
         <div class="item-shell" style={`--depth: ${depth + 1}`}>
           <div class="hidden-children-bar"></div>
