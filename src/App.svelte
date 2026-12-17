@@ -9074,14 +9074,15 @@ return rows`
       </div>
 
       <div class="paste-review-actions">
-        <button type="button" on:click={() => templateReviewDecide(false)}>Discard (←)</button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="ArrowLeft" on:click={() => templateReviewDecide(false)}><span>Discard</span><kbd class="nav-shortcut" aria-hidden="true">←</kbd></button>
         <button
-          class="primary"
+          class="primary shortcut-button"
           type="button"
+          aria-keyshortcuts="ArrowRight Enter"
           disabled={!templateReviewReady}
           on:click={() => templateReviewDecide(true)}
         >
-          {templateReviewReady ? 'Keep (→ / Enter)' : 'Read it…'}
+          {#if templateReviewReady}<span>Keep</span><kbd class="nav-shortcut" aria-hidden="true">→</kbd>{:else}Read it…{/if}
         </button>
       </div>
 
