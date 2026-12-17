@@ -780,6 +780,7 @@ test('list modal collapses at the keyboard boundary and expands for upward wheel
 })
 
 test('tapping through a long list modal keeps the next row under the same spot', async ({ page }, testInfo) => {
+  await page.clock.install()
   const dialog = await openLongGroceriesOverlay(page)
   const body = dialog.locator('.overlay-body')
   const box = (await body.boundingBox())!
@@ -787,22 +788,17 @@ test('tapping through a long list modal keeps the next row under the same spot',
   const tap = () => testInfo.project.use.hasTouch ? page.touchscreen.tap(point.x, point.y) : page.mouse.click(point.x, point.y)
   const rowIdAtPoint = () => page.evaluate(({ x, y }) =>
     document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-plan-item-id]')?.dataset.planItemId, point)
-  const waitForScrollToSettle = async () => {
-    let previous = -1
-    await expect.poll(async () => {
-      const current = await body.evaluate((element) => element.scrollTop)
-      const settled = current === previous
-      previous = current
-      return settled
-    }, { intervals: [120] }).toBe(true)
-  }
+  // Drive the scroll animation's frames explicitly: on a busy machine frames can
+  // stall long enough for a wall-clock "scrollTop stopped changing" check to pass
+  // mid-animation.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
 
   for (let tapIndex = 0; tapIndex < 4; tapIndex += 1) {
     const tappedId = await rowIdAtPoint()
     expect(tappedId).toBeTruthy()
     await tap()
     await expect(dialog.locator('.plan-row.selected')).toHaveAttribute('data-plan-item-id', tappedId!)
-    await waitForScrollToSettle()
+    await page.clock.runFor(300)
 
     const next = await dialog.locator('.plan-row.selected').evaluate((selected) => {
       const rows = Array.from(selected.closest('.list-panel')!.querySelectorAll<HTMLElement>('[data-plan-item-id]'))
