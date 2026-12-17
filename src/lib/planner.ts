@@ -124,6 +124,8 @@ export function createDefaultTemplate(): DailyTemplate {
     updatedAt: createdAt,
     items: [
       createTemplateItem('Wake up'),
+      // Names the default Daily reading list, so the row opens it.
+      createTemplateItem(DEFAULT_READING_LIST_NAME),
       {
         ...createTemplateItem('Move'),
         options: [
@@ -137,6 +139,21 @@ export function createDefaultTemplate(): DailyTemplate {
       },
     ],
   }
+}
+
+export const DEFAULT_READING_LIST_NAME = 'Daily reading'
+
+export function createDefaultListTemplates(): ListTemplate[] {
+  const entry = (text: string, probability = 100): ListTemplateItem => ({ ...createListTemplateItem(text), probability })
+  return [{
+    ...createListTemplate(DEFAULT_READING_LIST_NAME),
+    items: [
+      entry('Remember to be present today'),
+      entry("Remember to be careful when driving, people can be stupid and you are risking people's lives: always follow your rules", 50),
+      entry('Remember my rule: 1m+ meditation at the start of any motorized vehicular journey'),
+      entry('2m+ read a book'),
+    ],
+  }]
 }
 
 export function createDailyTemplate(name = 'New day'): DailyTemplate {
@@ -170,7 +187,7 @@ export function createInitialState(): AppState {
     templateListExpansions: [],
     taskNotifications: [],
     situateRules: [],
-    listTemplates: [],
+    listTemplates: createDefaultListTemplates(),
     lists: [],
     metrics: [],
     metricEntries: [],

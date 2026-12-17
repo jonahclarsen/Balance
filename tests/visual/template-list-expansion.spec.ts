@@ -47,7 +47,7 @@ test('list expansion checkbox persists, supports undo and generates separate tas
 
 test('new lists open with an empty name and focus ready for typing', async ({ page }) => {
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   const name = page.getByRole('textbox', { name: 'List name', exact: true })
   await expect(name).toHaveValue('')
   await expect(name).toBeFocused()

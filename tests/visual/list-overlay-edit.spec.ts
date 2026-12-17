@@ -11,7 +11,7 @@ async function openGroceriesOverlay(page: import('@playwright/test').Page) {
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await expect(page.getByRole('heading', { name: 'Lists' })).toBeVisible()
   await page.getByLabel('List name').fill('Groceries')
 
@@ -66,7 +66,7 @@ async function openTwoItemGroceriesOverlay(page: import('@playwright/test').Page
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
 
   const listItems = page.locator('[data-list-template-text-input]')
@@ -94,7 +94,7 @@ async function openThreeItemGroceriesOverlay(page: import('@playwright/test').Pa
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
 
   const listItems = page.locator('[data-list-template-text-input]')
@@ -140,7 +140,7 @@ test('Alt+G opens a task linked list from either its caret or item selection', a
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   await page.locator('[data-list-template-text-input]').first().fill('Milk')
 
@@ -249,7 +249,7 @@ test('Alt+G opens only the first URL in the selected list modal task', async ({ 
   await page.evaluate(() => localStorage.clear())
   await page.reload()
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   const listItem = page.locator('[data-list-template-text-input]').first()
   await listItem.fill('First Second')
@@ -294,7 +294,7 @@ test('Alt+G skips an empty leftover link in the selected list modal task', async
   await page.evaluate(() => localStorage.clear())
   await page.reload()
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   const listItem = page.locator('[data-list-template-text-input]').first()
   await listItem.fill('First')
@@ -334,7 +334,7 @@ for (const destination of [
     await page.evaluate(() => localStorage.clear())
     await page.reload()
     await openView(page, 'Lists')
-    await page.getByRole('button', { name: '+ New list' }).click()
+    await page.getByRole('button', { name: 'New list' }).click()
     await page.getByLabel('List name').fill('Navigation')
     const listItem = page.locator('[data-list-template-text-input]').first()
     await listItem.fill(destination.label ?? destination.text)
@@ -368,7 +368,7 @@ test('Alt+G opens the metric linked by the selected list item', async ({ page })
   await page.getByRole('group', { name: 'Question type' }).getByRole('button', { name: 'Yes / no' }).click()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   await page.locator('[data-list-template-text-input]').first().fill('Record Mood')
 
@@ -407,7 +407,7 @@ test('arrowing onto a metric-linked list item opens its metric', async ({ page }
   await page.getByRole('group', { name: 'Question type' }).getByRole('button', { name: 'Yes / no' }).click()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   const listItems = page.locator('[data-list-template-text-input]')
   await listItems.first().fill('Milk')
@@ -502,7 +502,7 @@ test('list overlay opens note and external links from generated items', async ({
   })
 
   await openPrimaryView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Reading')
 
   const listItems = page.locator('[data-list-template-text-input]')
@@ -636,6 +636,7 @@ test('W/O and S/L move the List History selection like the arrow keys', async ({
   await page.keyboard.press('Alt+h')
   await expect(page.getByRole('heading', { name: 'List History', exact: true })).toBeVisible()
   await expect(dialog).toBeHidden()
+  await page.locator('.rail-chip:visible', { hasText: 'Groceries' }).click()
   const panel = page.locator('.list-panel').filter({ visible: true })
   const milkRow = panel.locator('.plan-row', { hasText: 'Milk' })
   const eggsRow = panel.locator('.plan-row', { hasText: 'Eggs' })
@@ -776,6 +777,39 @@ test('list modal collapses at the keyboard boundary and expands for upward wheel
   expect(afterKeyboardResume.cardHeight).toBeLessThan(afterWheel.cardHeight)
   expectWithinVisualPixel(afterKeyboardResume.cardTop, before.cardTop)
   expectWithinVisualPixel(afterKeyboardResume.selectedTop, before.selectedTop)
+})
+
+test('tapping through a long list modal keeps the next row under the same spot', async ({ page }, testInfo) => {
+  await page.clock.install()
+  const dialog = await openLongGroceriesOverlay(page)
+  const body = dialog.locator('.overlay-body')
+  const box = (await body.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height * 0.6 }
+  const tap = () => testInfo.project.use.hasTouch ? page.touchscreen.tap(point.x, point.y) : page.mouse.click(point.x, point.y)
+  const rowIdAtPoint = () => page.evaluate(({ x, y }) =>
+    document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-plan-item-id]')?.dataset.planItemId, point)
+  // Drive the scroll animation's frames explicitly: on a busy machine frames can
+  // stall long enough for a wall-clock "scrollTop stopped changing" check to pass
+  // mid-animation.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
+
+  for (let tapIndex = 0; tapIndex < 4; tapIndex += 1) {
+    const tappedId = await rowIdAtPoint()
+    expect(tappedId).toBeTruthy()
+    await tap()
+    await expect(dialog.locator('.plan-row.selected')).toHaveAttribute('data-plan-item-id', tappedId!)
+    await page.clock.runFor(300)
+
+    const next = await dialog.locator('.plan-row.selected').evaluate((selected) => {
+      const rows = Array.from(selected.closest('.list-panel')!.querySelectorAll<HTMLElement>('[data-plan-item-id]'))
+      const rect = rows[rows.indexOf(selected as HTMLElement) + 1].getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom }
+    })
+    // It stops as near the top as keeps the finger 16px inside the next row
+    // (or centered on a shorter row).
+    if (next.bottom - next.top >= 32) expect(Math.abs(next.bottom - 16 - point.y)).toBeLessThanOrEqual(2)
+    else expect(Math.abs((next.top + next.bottom) / 2 - point.y)).toBeLessThanOrEqual(2)
+  }
 })
 
 function modalGeometry(element: Element) {
@@ -971,7 +1005,7 @@ test('list runs are timed against the ideal time set on the template', async ({ 
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   await page.getByRole('spinbutton', { name: 'Ideal time' }).fill('1')
 
@@ -1006,6 +1040,7 @@ test('list runs are timed against the ideal time set on the template', async ({ 
   await expect(dialog).toHaveCount(0)
   await openView(page, 'Lists')
   await page.getByRole('button', { name: 'View List History' }).click()
+  await page.locator('.rail-chip:visible', { hasText: 'Groceries' }).click()
   await expect(page.getByRole('timer')).toHaveText('200%')
   await advanceRunTime(60_000)
   await expect(page.getByRole('timer')).toHaveText('200%')
@@ -1062,6 +1097,7 @@ test('List History keeps the selected row clear of the mobile header', async ({ 
   await expect(dialog).toHaveCount(0)
   await openView(page, 'Lists')
   await page.getByRole('button', { name: 'View List History' }).click()
+  await page.locator('.rail-chip:visible', { hasText: 'Groceries' }).click()
 
   const header = page.locator('.mobile-app-header')
   for (const text of ['Item 06', 'Item 07', 'Item 08']) {
@@ -1079,7 +1115,7 @@ test('Lists opens today’s list in its modal, generating it first', async ({ pa
   await page.evaluate(() => localStorage.clear())
   await page.reload()
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   await page.locator('[data-list-template-text-input]').first().fill('Milk')
 
@@ -1165,6 +1201,7 @@ test('completion focuses the visible copy of a list retained on another page', a
   await page.keyboard.press('Alt+h')
   await expect(page.getByRole('heading', { name: 'List History', exact: true })).toBeVisible()
   await expect(dialog).toBeHidden()
+  await page.locator('.rail-chip:visible', { hasText: 'Groceries' }).click()
   const firstRow = page.getByRole('listitem', { name: 'Plan item: Milk', exact: true })
   await firstRow.getByRole('checkbox').check()
   await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Eggs')
@@ -1182,7 +1219,7 @@ test('a random-order list keeps the setting and generates its items out of templ
   await page.reload()
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Groceries')
   const listItems = page.locator('[data-list-template-text-input]')
   const names = ['Apples', 'Bread', 'Cheese', 'Dates', 'Eggs', 'Figs']

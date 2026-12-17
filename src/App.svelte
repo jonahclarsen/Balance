@@ -3342,14 +3342,19 @@ return rows`
     plannerStore.moveIdeaToGroup(itemId, 'trash')
   }
 
-  function copyIdeaFromMenu(groupId: Id, itemId: Id, cut = false) {
+  function copyIdeas(groupId: Id, itemIds: Id[], cut = false) {
     const group = $plannerStore.ideaBuckets.find((candidate) => candidate.id === groupId)
-    const found = group ? findPlanItem(group.items, itemId) : null
-    if (!found) return
-    const { bucketedAt: _bucketedAt, dayAssignmentDate: _dayAssignmentDate, ...item } = found as import('./lib/types').IdeaItem
-    writePlanItemsToSystemClipboard({ items: [item], cut, sourceDate: todayISO() })
-    // Like the sorter's cut, the idea waits in Trash until it is pasted.
-    if (cut) plannerStore.deleteIdeaItem(groupId, itemId)
+    if (!group) return
+    const items = itemIds.flatMap((itemId) => {
+      const found = findPlanItem(group.items, itemId) as import('./lib/types').IdeaItem | null
+      if (!found) return []
+      const { bucketedAt: _bucketedAt, dayAssignmentDate: _dayAssignmentDate, ...item } = found
+      return [item]
+    })
+    if (items.length === 0) return
+    writePlanItemsToSystemClipboard({ items, cut, sourceDate: todayISO(), portable: items.length > 1 })
+    // Like the sorter's cut, the ideas wait in Trash until they are pasted.
+    if (cut) plannerStore.deleteIdeaItems(groupId, items.map((item) => item.id))
   }
 
   async function pasteIdeaFromMenu(groupId: Id, itemId: Id) {
@@ -4347,6 +4352,20 @@ return rows`
       return
     }
 
+    if (
+      view === 'notes' &&
+      primaryModifier &&
+      event.shiftKey &&
+      !event.altKey &&
+      event.code === 'KeyF'
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      documentFindOpen = false
+      void notesPanel?.focusFilter()
+      return
+    }
+
     if (primaryModifier && !event.altKey && !event.isComposing && event.code === 'KeyG' && event.shiftKey) {
       event.preventDefault()
       if (!event.repeat) void openGenerationPicker()
@@ -4750,6 +4769,12 @@ return rows`
       // Always claim Cmd+R on Today so it never reloads the window mid-edit.
       event.preventDefault()
       if (!event.repeat) void togglePlanItemChildrenFromKeyboard(activeTasks.items)
+      return
+    }
+
+    if (key === 'v' && !event.shiftKey && emptyDayPasteTarget()) {
+      event.preventDefault()
+      void pasteSystemClipboard()
       return
     }
 
@@ -6061,12 +6086,25 @@ return rows`
     if (structured.cut) writeTemplateItemsToSystemClipboard({ ...(source ?? structured), cut: false })
   }
 
+  // An emptied day shows the generator, but its stored plan can still receive a paste.
+  function emptyDayPasteTarget() {
+    if (view !== 'today' || activeTasks || isFormFieldActive() || isRichTextActive()) return
+    return $plannerStore.plans.find(plan => plan.date === displayedPlanDate && !plan.items.length)?.id
+  }
+
   async function pasteSystemClipboard(contents?: ClipboardContents) {
+    const emptyPlanId = emptyDayPasteTarget()
     // Read this before the asynchronous clipboard request: native pasteboard access can
     // briefly disturb the DOM selection even though the user has not moved the caret.
     const pasteBeforeItemId = planItemIdWithCaretAtStart()
     const clipboard = contents ?? await readSystemClipboard()
     const structured = parsePlanItemClipboard(clipboard.structuredPayload) ?? plainPlanItemClipboard(clipboard.plainText)
+    if (emptyPlanId) {
+      if (structured && emptyPlanId === emptyDayPasteTarget()) {
+        pastePlanItemClipboard(structured, null, { planId: emptyPlanId, targetId: null, placement: 'after' })
+      }
+      return
+    }
     if (structured) {
       pastePlanItemClipboard(structured, pasteBeforeItemId)
       return
@@ -6091,14 +6129,14 @@ return rows`
   function pastePlanItemClipboard(
     planItemClipboard: PlanItemClipboard,
     pasteBeforeItemId: Id | null,
-    destination?: { planId: Id; targetId: Id; placement: 'after' },
+    destination?: { planId: Id; targetId: Id | null; placement: 'after' },
   ) {
     const destinationPlan = destination
       ? taskContainer(destination.planId)
       : activeTasks
     if (!destinationPlan) return
 
-    const targetId = destination?.targetId ?? pasteTargetPlanItemId()
+    const targetId = destination ? destination.targetId : pasteTargetPlanItemId()
     const placement = destination?.placement ?? (
       shouldReplaceFocusedPlanItemOnPaste(targetId)
         ? 'replace'
@@ -8324,7 +8362,6 @@ return rows`
         {linkedProjectId}
         onOpenProject={(projectId) => openProjectId = projectId}
         showingHistory={view === 'projectHistory'}
-        onSort={() => { sortLinkId = ''; view = 'projectSort' }}
         onShowHistory={openProjectHistory}
         onHideHistory={openProjects}
         onPick={() => void askProjectPick(todayISO())}
@@ -8348,8 +8385,9 @@ return rows`
         onImport={() => (ideaImportOpen = true)}
         onReview={() => { void startIdeaReview(activeIdeaGroup === 'possible' ? 'possible' : 'genuine') }}
         onSortPropositions={sortPropositions}
-        onCopyItem={(groupId, itemId) => copyIdeaFromMenu(groupId, itemId)}
-        onCutItem={(groupId, itemId) => copyIdeaFromMenu(groupId, itemId, true)}
+        onCopyItem={(groupId, itemId) => copyIdeas(groupId, [itemId])}
+        onCutItem={(groupId, itemId) => copyIdeas(groupId, [itemId], true)}
+        onCopyItems={copyIdeas}
         onPasteItem={pasteIdeaFromMenu}
       />
     {/if}
@@ -9054,14 +9092,15 @@ return rows`
       </div>
 
       <div class="paste-review-actions">
-        <button type="button" on:click={() => templateReviewDecide(false)}>Discard (←)</button>
+        <button class="shortcut-button" type="button" aria-keyshortcuts="ArrowLeft" on:click={() => templateReviewDecide(false)}><span>Discard</span><kbd class="nav-shortcut" aria-hidden="true">←</kbd></button>
         <button
-          class="primary"
+          class="primary shortcut-button"
           type="button"
+          aria-keyshortcuts="ArrowRight Enter"
           disabled={!templateReviewReady}
           on:click={() => templateReviewDecide(true)}
         >
-          {templateReviewReady ? 'Keep (→ / Enter)' : 'Read it…'}
+          {#if templateReviewReady}<span>Keep</span><kbd class="nav-shortcut" aria-hidden="true">→</kbd>{:else}Read it…{/if}
         </button>
       </div>
 

@@ -83,13 +83,15 @@
       use:autoGrow={draft}
     ></textarea>
     <div class="calendar-check-actions">
-      <button class="primary" type="button" on:click={() => finish(false)}>Done (Enter)</button>
+      <button class="primary shortcut-button" type="button" aria-keyshortcuts="Enter" on:click={() => finish(false)}><span>Done</span><kbd class="nav-shortcut" aria-hidden="true">Enter</kbd></button>
       <button
+        class="shortcut-button"
         type="button"
+        aria-keyshortcuts="D"
         disabled={!canAddToDay}
         title={canAddToDay ? undefined : 'Added yesterday'}
         on:click={() => finish(true)}
-      >Add to day (D)</button>
+      ><span>Add to day</span><kbd class="nav-shortcut" aria-hidden="true">D</kbd></button>
     </div>
   </div>
 </OverlayModal>

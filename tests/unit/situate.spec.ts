@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { choosesLength, defaults, forwardsCodes, regenerate, reminderWindow, epoch, enableMode, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
+import { choosesLength, defaults, forwardsCodes, regenerate, reminderWindow, epoch, enableMode, endPass, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
 import { reconcileRules, sharedRules } from '../../src/lib/situate/sharing'
 const date = (day:number,hour:number,minute=0) => new Date(2026,9,17+day,hour,minute).getTime()
 // Clock times only: sunset would otherwise follow the machine's time zone.
@@ -121,6 +121,10 @@ test('entertainment branches allow work or permitted care only, scoped to one ta
   expect(sitePasses(passed,'mac',now+15*60000)).toEqual([])
   expect(sitePasses(grant(d,'dolo',{visual:false},now,now,target,60),'mac',now,30*60000)).toEqual([])
   expect(sitePasses(passed,'windows',now)).toEqual([])
+  const ended=endPass(passed,target)
+  expect(sitePasses(ended,'mac',now)).toEqual([])
+  expect(isActive(ended,d.modes[0],'mac',now,target)).toBe(true)
+  expect(isActive(ended,d.modes[1],'mac',now,target)).toBe(true)
 })
 test('modes need a color and at least one device', () => {
   const d=fixture()
@@ -244,15 +248,9 @@ test('older rules gain messaging apps and colors once, keeping Dolo\'s entertain
 })
 test('reminders follow their hours and Active Projects can start by hand', () => {
   const d=fixture();const active=d.modes.find(m=>m.id==='active-projects')!
-  const friction=d.modes.find(m=>m.id==='high-friction-project')!
-  expect(d.modes.map(m=>m.id).indexOf('high-friction-project')).toBe(d.modes.map(m=>m.id).indexOf('active-projects')+1)
   expect(isActive(d,active,'mac',date(0,12))).toBe(true)
   expect(isActive(d,active,'mac',date(0,19,29))).toBe(true)
   expect(isActive(d,active,'mac',date(0,19,30))).toBe(false)
-  expect(isActive(d,friction,'mac',date(0,19,29))).toBe(false)
-  expect(isActive(d,friction,'mac',date(0,19,30))).toBe(true)
-  expect(isActive(d,friction,'mac',date(0,20,29))).toBe(true)
-  expect(isActive(d,friction,'mac',date(0,20,30))).toBe(false)
   expect(active.targets).toEqual([])
   const enabled=enableMode(d,'active-projects',date(0,23,30))
   expect(isActive(enabled,active,'mac',date(0,23,30))).toBe(true)
@@ -261,11 +259,11 @@ test('reminders follow their hours and Active Projects can start by hand', () =>
   expect(isActive(enabled,active,'android',date(1,0,30))).toBe(false)
   const overlapping=enableMode(d,'active-projects',date(0,19,15))
   expect(nextChange(overlapping,active,'mac',date(0,19,15))).toBe(date(0,20,15))
-  expect(() => enableMode(d,'high-friction-project')).toThrow('hours')
+  expect(() => enableMode({ ...d, modes:[...d.modes,{ ...active, id:'custom-reminder' }] },'custom-reminder')).toThrow('hours')
   const legacy={ ...d, presets:6, modes:d.modes.filter(m=>!m.reminder) }
   const upgraded=upgradePresets(legacy)
-  expect(upgraded.modes.filter(m=>m.reminder).map(m=>m.id)).toEqual(['active-projects','high-friction-project'])
-  expect(upgradePresets({ ...upgraded, presets:6 }).modes.filter(m=>m.reminder)).toHaveLength(2)
+  expect(upgraded.modes.filter(m=>m.reminder).map(m=>m.id)).toEqual(['active-projects'])
+  expect(upgradePresets({ ...upgraded, presets:6 }).modes.filter(m=>m.reminder)).toHaveLength(1)
 })
 test('reminder times follow sunset when it is later, across midnight', () => {
   const vancouver=timeZoneLocation('America/Vancouver')!
@@ -298,24 +296,31 @@ test('a reminder whose start passes its end has no hours that day', () => {
   // Sunset + 24 hours is past a same-day end in any host time zone.
   expect(windows({ from:1200,until:1260,fromSunset:1440 })).toEqual([])
 })
-test('reminder upgrades keep edited hours and delete the retired mode even when synced from an old device', () => {
+test('reminder upgrades keep edited hours and delete retired modes even when synced from an old device', () => {
   const d=fixture()
-  const retired={ ...d.modes.find(m=>m.id==='active-projects')!, id:'no-active-project' }
-  const old=(until:number)=>({
+  const active=d.modes.find(m=>m.id==='active-projects')!
+  const retired=['no-active-project','high-friction-project'].map(id=>({ ...active, id }))
+  const old=(until:number,presets=12)=>({
     ...d,
-    presets:12,
-    modes:[...d.modes.filter(m=>m.id!=='high-friction-project').map(m=>m.id==='active-projects' ? { ...m, reminder:{from:420,until} } : m),retired],
-    manual:{[retired.id]:date(0,12)},
-    windows:[{mode:retired.id,at:date(0,12),end:date(0,13)}],
-    grants:[{mode:retired.id,target:'',epoch:date(0,12),until:date(0,13)}],
+    presets,
+    modes:[...d.modes.map(m=>m.id==='active-projects' ? { ...m, reminder:{from:420,until} } : m),...retired],
+    manual:Object.fromEntries(retired.map(m=>[m.id,date(0,12)])),
+    windows:[...d.windows,...retired.map(m=>({mode:m.id,at:date(0,12),end:date(0,13)}))],
+    grants:retired.map(m=>({mode:m.id,target:'',epoch:date(0,12),until:date(0,13)})),
   })
   const upgraded=upgradePresets(old(1200))
   expect(upgraded.modes.find(m=>m.id==='active-projects')!.reminder).toEqual({ from:420,until:1170,untilSunset:120 })
   expect(upgradePresets(old(1080)).modes.find(m=>m.id==='active-projects')!.reminder).toEqual({ from:420,until:1080 })
-  expect(upgraded.modes.map(m=>m.id)).toContain('high-friction-project')
-  expect(JSON.stringify(upgraded)).not.toContain(retired.id)
-  const reconciled=reconcileRules(d,sharedRules(old(1200)),'android',date(0,12))!
-  expect(JSON.stringify(reconciled)).not.toContain(retired.id)
+  for(const saved of [old(1200),old(1170,17),old(1170,18)]) {
+    const next=upgradePresets(saved)
+    validate(next)
+    for(const {id} of retired) expect(JSON.stringify(next)).not.toContain(id)
+    expect(next.modes.filter(m=>m.reminder).map(m=>m.id)).toEqual(['active-projects'])
+  }
+  // A synced device still on the old presets re-adding the mode loses it again.
+  const reconciled=reconcileRules(d,sharedRules(old(1200,17)),'android',date(0,12))!
+  for(const {id} of retired) expect(JSON.stringify(reconciled)).not.toContain(id)
+  expect(reconciled.document.modes.map(m=>m.id)).toEqual(d.modes.map(m=>m.id))
   expect(() => validate({ ...d, modes:d.modes.map(m=>({ ...m, description:'x'.repeat(450) })) })).not.toThrow()
   expect(() => validate({ ...d, modes:d.modes.map(m=>({ ...m, description:'x'.repeat(451) })) })).toThrow('450')
   expect(() => validate({ ...d, modes:d.modes.map(m=>m.reminder ? { ...m, reminder:{ ...m.reminder, fromSunset:-1445 } } : m) })).toThrow('Sunset offsets')

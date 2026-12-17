@@ -447,7 +447,7 @@ test('macOS window dragging is limited to the top strip without covering sticky 
   })).toEqual(['macos-titlebar-drag-region', 'macos-titlebar-drag-region'])
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('First list')
   await page.getByRole('button', { name: 'New list', exact: true }).click()
   await page.getByLabel('List name').fill('Second list')
@@ -3006,7 +3006,7 @@ test('plan item text fields support arrow focus and option-arrow sibling moves',
         }
       }),
     )
-    .toEqual({ workIndex: 1, childCount: 2 })
+    .toEqual({ workIndex: 2, childCount: 2 })
 })
 
 test('holding option-arrow rapidly moves a task and option-up pauses once before checked siblings', async ({ page }) => {
@@ -3962,11 +3962,11 @@ test('enter splits plan items and shift-enter inserts a line break', async ({ pa
 
   await expect.poll(async () => topLevelTexts(page).then((texts) => texts.slice(0, 2))).toEqual(['Alpha', 'Beta'])
   await expect.poll(async () => activeInputValue(page)).toBe('Beta')
-  await expect.poll(async () => topLevelTexts(page).then((texts) => texts.length)).toBe(4)
+  await expect.poll(async () => topLevelTexts(page).then((texts) => texts.length)).toBe(5)
 
   await page.keyboard.press('Shift+Enter')
   await expect.poll(async () => storedHTMLForFocusedItem(page)).toContain('<br>')
-  await expect.poll(async () => topLevelTexts(page).then((texts) => texts.length)).toBe(4)
+  await expect.poll(async () => topLevelTexts(page).then((texts) => texts.length)).toBe(5)
 })
 
 test('a trailing soft line break restores its caret after tabbing away', async ({ page }, testInfo) => {
@@ -4782,6 +4782,7 @@ test('pasting plan items into an empty focused item replaces it', async ({ page 
   await generateDay(page)
 
   const before = await topLevelTexts(page)
+  const work = before.indexOf('Work block')
   await focusInputByValue(page, before[0])
   await page.keyboard.press('Shift+ArrowDown')
   await page.keyboard.press('Meta+C')
@@ -4789,11 +4790,11 @@ test('pasting plan items into an empty focused item replaces it', async ({ page 
   await focusInputByValue(page, 'Work block')
   await setCaretOffsetInFocusedEditor(page, 0)
   await page.keyboard.press('Enter')
-  await expect.poll(async () => topLevelTexts(page)).toEqual([...before.slice(0, 2), '', ...before.slice(2)])
+  await expect.poll(async () => topLevelTexts(page)).toEqual([...before.slice(0, work), '', ...before.slice(work)])
 
   await page.keyboard.press('Meta+V')
 
-  await expect.poll(async () => topLevelTexts(page)).toEqual([...before.slice(0, 2), ...before.slice(0, 2), ...before.slice(2)])
+  await expect.poll(async () => topLevelTexts(page)).toEqual([...before.slice(0, work), ...before.slice(0, 2), ...before.slice(work)])
 })
 
 test('pasting a plan item at caret offset zero inserts it above the focused item', async ({ page }) => {
@@ -4839,7 +4840,7 @@ test('clicking a paste target immediately after whole-item copy honors the click
 
   await expect
     .poll(async () => topLevelTexts(page))
-    .toEqual([before[0], before[2], before[1], before[2]])
+    .toEqual([before[0], 'Work block', ...before.slice(1)])
 })
 
 test('Paste and Match Style inserts copied item text into the focused item instead of creating a row', async ({ page, browserName }, testInfo) => {
@@ -4880,6 +4881,7 @@ test('replacing the system clipboard prevents stale structured task paste', asyn
   await generateDay(page)
 
   const before = await topLevelTexts(page)
+  const work = before.indexOf('Work block')
   await focusInputByValue(page, before[0])
   await page.keyboard.press('Shift+ArrowDown')
   await page.keyboard.press('Meta+C')
@@ -4893,7 +4895,7 @@ test('replacing the system clipboard prevents stale structured task paste', asyn
 
   await expect
     .poll(async () => topLevelTexts(page))
-    .toEqual([...before.slice(0, 2), 'Current clipboard value', ...before.slice(2)])
+    .toEqual([...before.slice(0, work), 'Current clipboard value', ...before.slice(work)])
 })
 
 test('pasting a moved group again keeps it as structured task items', async ({ page }) => {
@@ -4907,7 +4909,9 @@ test('pasting a moved group again keeps it as structured task items', async ({ p
   await page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
     const plan = state.plans?.find((candidate: { date: string }) => candidate.date === state.activePlanDate)
-    if (plan) plan.items = plan.items.map((item: object) => ({ ...item, children: [] }))
+    if (plan) plan.items = plan.items
+      .filter((item: { text: string }) => item.text !== 'Daily reading')
+      .map((item: object) => ({ ...item, children: [] }))
     localStorage.setItem('balance.appState.v1', JSON.stringify(state))
   })
   await page.reload()
@@ -4950,7 +4954,7 @@ test('pasting four items on the day they were copied bypasses review', async ({ 
 
   const before = await topLevelTexts(page)
   // Move + Work block (including Work block's two children) is four reviewable items.
-  await focusInputByValue(page, before[1])
+  await focusInputByValue(page, before[2])
   await page.keyboard.press('Shift+ArrowDown')
   await page.keyboard.press('Meta+C')
 
@@ -4960,7 +4964,7 @@ test('pasting four items on the day they were copied bypasses review', async ({ 
   await page.keyboard.press('Meta+V')
 
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect.poll(async () => topLevelTexts(page)).toEqual([...before, ...before.slice(1)])
+  await expect.poll(async () => topLevelTexts(page)).toEqual([...before, ...before.slice(2)])
 })
 
 test('pasting three items onto a different day bypasses review', async ({ page }) => {
@@ -4971,7 +4975,7 @@ test('pasting three items onto a different day bypasses review', async ({ page }
 
   const sourceItems = await topLevelTexts(page)
   // Work block and its two children is exactly three reviewable items.
-  await focusInputByValue(page, sourceItems[2])
+  await focusInputByValue(page, sourceItems[3])
   await page.keyboard.press('Meta+Shift+A')
   await page.keyboard.press('Meta+C')
 
@@ -4984,7 +4988,7 @@ test('pasting three items onto a different day bypasses review', async ({ page }
   await page.keyboard.press('Meta+V')
 
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect.poll(async () => topLevelTexts(page)).toEqual([...targetItems, sourceItems[2]])
+  await expect.poll(async () => topLevelTexts(page)).toEqual([...targetItems, sourceItems[3]])
 })
 
 test('pasting four or more items onto a different day sorts them like ideas', async ({ page }) => {
@@ -4996,7 +5000,7 @@ test('pasting four or more items onto a different day sorts them like ideas', as
   const before = await topLevelTexts(page)
 
   // Move + Work block (including Work block's two children) is four pasted items.
-  await focusInputByValue(page, before[1])
+  await focusInputByValue(page, before[2])
   await page.keyboard.press('Shift+ArrowDown')
   await page.keyboard.press('Meta+C')
 
@@ -5014,31 +5018,31 @@ test('pasting four or more items onto a different day sorts them like ideas', as
   const card = sorter.locator('.idea-sort-card')
   const addToDay = sorter.getByRole('button', { name: 'Add to day' })
   await expect(sorter).toBeVisible()
-  await expect(card).toContainText(before[1])
+  await expect(card).toContainText(before[2])
 
   // Yes answers at once, but every choice after it waits until the card has been read.
   await page.keyboard.press('y')
   await expect(addToDay).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('d')
-  await expect(card).toContainText(before[1])
+  await expect(card).toContainText(before[2])
   await expect(addToDay).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('d')
-  await expect(card).toContainText(before[2])
+  await expect(card).toContainText(before[3])
   await expect(card.locator('.idea-sort-children li')).toHaveCount(2)
 
   // Back undoes the reservation.
   await page.keyboard.press('b')
-  await expect(card).toContainText(before[1])
+  await expect(card).toContainText(before[2])
   await page.keyboard.press('y')
   await expect(addToDay).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('d')
-  await expect(card).toContainText(before[2])
+  await expect(card).toContainText(before[3])
   await page.keyboard.press('n')
   await expect(sorter.getByRole('button', { name: /^Trash/ })).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('t')
 
   await expect(sorter).toBeHidden()
-  await expect.poll(async () => topLevelTexts(page)).toEqual([...targetItems, before[1]])
+  await expect.poll(async () => topLevelTexts(page)).toEqual([...targetItems, before[2]])
 })
 
 test('closing the pasted-item sort keeps the rest in Proposition Party', async ({ page }) => {
@@ -5048,7 +5052,7 @@ test('closing the pasted-item sort keeps the rest in Proposition Party', async (
   await generateDay(page)
 
   const before = await topLevelTexts(page)
-  await focusInputByValue(page, before[1])
+  await focusInputByValue(page, before[2])
   await page.keyboard.press('Shift+ArrowDown')
   await page.keyboard.press('Meta+C')
 
@@ -5065,18 +5069,18 @@ test('closing the pasted-item sort keeps the rest in Proposition Party', async (
   await page.keyboard.press('y')
   await expect(sorter.getByRole('button', { name: 'Add to day' })).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('d')
-  await expect(sorter.locator('.idea-sort-card')).toContainText(before[2])
+  await expect(sorter.locator('.idea-sort-card')).toContainText(before[3])
   await page.keyboard.press('Escape')
 
   await expect(sorter).toBeHidden()
-  await expect.poll(async () => topLevelTexts(page)).toEqual([...targetItems, before[1]])
+  await expect.poll(async () => topLevelTexts(page)).toEqual([...targetItems, before[2]])
   await expect.poll(() => page.evaluate(async () => {
     const path = '/src/lib/store.ts'
     const { plannerStore } = await import(/* @vite-ignore */ path)
     let value: any
     plannerStore.subscribe((state: any) => { value = state })()
     return value.ideaBuckets.find((group: any) => group.kind === 'proposition')?.items.map((item: any) => item.text)
-  })).toEqual([before[2]])
+  })).toEqual([before[3]])
 })
 
 test('plan item rich text preserves paste formatting and supports shortcuts', async ({ page, browserName }) => {
@@ -5312,7 +5316,7 @@ test('template splits preserve probability for text and default empty items to 1
 
   await expect.poll(() => page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-    return state.listTemplates?.[0]?.items?.slice(0, 2).map((item: {
+    return state.listTemplates?.at(-1)?.items?.slice(0, 2).map((item: {
       text: string
       probability: number
     }) => ({ text: item.text, probability: item.probability }))
@@ -5331,7 +5335,7 @@ test('template splits preserve probability for text and default empty items to 1
 
   await expect.poll(() => page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-    return state.listTemplates?.[0]?.items?.slice(0, 4).map((item: {
+    return state.listTemplates?.at(-1)?.items?.slice(0, 4).map((item: {
       text: string
       probability: number
     }) => ({ text: item.text, probability: item.probability }))
@@ -5867,7 +5871,7 @@ test('list template indent and outdent preserve the caret position', async ({ pa
     .poll(async () =>
       page.evaluate(() => {
         const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-        const items = state.listTemplates?.[0]?.items ?? []
+        const items = state.listTemplates?.at(-1)?.items ?? []
         return {
           topLevel: items.map((item: { text: string }) => item.text),
           firstChildren: items[0]?.children?.map((item: { text: string }) => item.text) ?? [],
@@ -5908,7 +5912,7 @@ test('list template items support rich text formatting shortcuts while over the 
       .poll(async () =>
         page.evaluate(() => {
           const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-          return state.listTemplates?.[0]?.items?.[0]?.html ?? ''
+          return state.listTemplates?.at(-1)?.items?.[0]?.html ?? ''
         }),
       )
       .toContain(`<${storedTag}>`)
@@ -6140,7 +6144,7 @@ test('list template rows share multi-select clipboard behavior and hide mouse-on
   await pointerDrag(page, firstRow.getByRole('button', { name: 'Drag to move item' }), secondRow, 'inside')
   await expect.poll(async () => page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-    const items = state.listTemplates?.[0]?.items ?? []
+    const items = state.listTemplates?.at(-1)?.items ?? []
     return {
       roots: items.map((item: { text: string }) => item.text),
       children: items[0]?.children?.map((item: { text: string }) => item.text) ?? [],
@@ -6329,8 +6333,7 @@ test('archiving a list hides it from Lists and it can be unarchived from List Hi
   await page.getByLabel('List name').fill('Errands')
 
   await page.getByRole('button', { name: 'Archive list' }).click()
-  await expect(page.getByRole('heading', { name: 'No lists yet' })).toBeVisible()
-  await expect(page.locator('[data-list-template-tab-id]')).toHaveCount(0)
+  await expect(page.locator('[data-list-template-tab-id]')).toHaveText(['Daily reading'])
 
   await page.getByRole('button', { name: 'View List History', exact: true }).click()
   const historyChip = page.locator('.rail-chip:visible', { hasText: 'Errands' })
@@ -6340,7 +6343,7 @@ test('archiving a list hides it from Lists and it can be unarchived from List Hi
   await expect(historyChip).not.toContainText('Archived')
 
   await page.getByRole('button', { name: '← Back to Lists' }).click()
-  await expect(page.getByLabel('List name')).toHaveValue('Errands')
+  await expect(page.locator('[data-list-template-tab-id]')).toHaveText(['Daily reading', 'Errands'])
 })
 
 async function topLevelPlanItemTexts(page: import('@playwright/test').Page) {
@@ -6858,7 +6861,7 @@ async function topLevelTemplateOptionTexts(page: import('@playwright/test').Page
 async function listTemplateTopLevelTexts(page: import('@playwright/test').Page) {
   return page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
-    return state.listTemplates?.[0]?.items?.map((item: { text: string }) => item.text) ?? []
+    return state.listTemplates?.at(-1)?.items?.map((item: { text: string }) => item.text) ?? []
   })
 }
 

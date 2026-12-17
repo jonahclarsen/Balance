@@ -64,7 +64,7 @@ test('the calendar check sorts pasted ideas and adds its task at most every othe
   // The next day it can only be passed with Done.
   await page.locator('.date-input').fill('2026-09-18')
   await generateDay(page)
-  await expect(check(page).getByRole('button', { name: 'Add to day (D)' })).toBeDisabled()
+  await expect(check(page).getByRole('button', { name: 'Add to day' })).toBeDisabled()
   await page.keyboard.press('d')
   await expect(check(page)).toBeVisible()
   await page.keyboard.press('Enter')

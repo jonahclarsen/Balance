@@ -16,7 +16,6 @@
   export let showingHistory = false
   export let onShowHistory: () => void = () => {}
   export let onHideHistory: () => void = () => {}
-  export let onSort: () => void = () => {}
   export let onPick: () => void = () => {}
   export let searchShortcutLabel = ''
   let name = ''
@@ -96,7 +95,6 @@
     <div class="page-actions projects-header-actions">
       <input class="projects-search" type="search" aria-label="Search projects" placeholder={`Search projects…${searchShortcutLabel ? ` (${searchShortcutLabel})` : ''}`} bind:this={searchInput} bind:value={search} />
       <button class="page-action" type="button" on:click={onPick}>Pick</button>
-      <button class="page-action" type="button" on:click={onSort}>Sort</button>
       <button class="page-action" type="button" on:click={onShowHistory}>History</button>
     </div>
   </header>

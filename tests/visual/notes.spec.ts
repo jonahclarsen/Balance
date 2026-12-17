@@ -365,6 +365,38 @@ test('the Notes new-note command creates and selects a note', async ({ page }) =
   await expect(shortcuts.getByText('Create note (while in Notes)', { exact: true })).toBeVisible()
 })
 
+test('the filter shortcut opens the note list and focuses its filter', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await openNotesView(page)
+  await page.getByRole('button', { name: '+ New note' }).click()
+  await typeNoteText(page.locator('.note-text'), 'Kept')
+
+  const sidebar = page.locator('.notes-sidebar')
+  await expect(sidebar).toBeHidden()
+  await page.keyboard.press('Control+Shift+F')
+
+  const filter = sidebar.getByRole('searchbox', { name: 'Filter notes' })
+  await expect(sidebar).toBeVisible()
+  await expect(filter).toBeFocused()
+  await expect(filter).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+F Meta+Shift+F')
+  const hint = sidebar.locator('.notes-filter-shortcut')
+  await expect(hint).toHaveText(/^(Ctrl\+Shift\+F|⌘⇧F)$/)
+  const [hintBox, filterBox] = await Promise.all([hint.boundingBox(), sidebar.locator('.notes-filter-field').boundingBox()])
+  expect(hintBox!.x).toBeGreaterThan(filterBox!.x)
+  expect(hintBox!.x + hintBox!.width).toBeLessThan(filterBox!.x + filterBox!.width)
+
+  await page.keyboard.type('nothing like this')
+  await expect(hint).toHaveCount(0)
+  await expect(sidebar.getByText('No matching notes.')).toBeVisible()
+
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+/')
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(shortcuts.getByText('Filter notes (while in Notes)', { exact: true })).toBeVisible()
+})
+
 test('leaving a note with nothing written deletes it', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
@@ -1415,7 +1447,7 @@ test('notes support a seamless editor, natural formatting, persistence, search, 
   })
 
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('List name').fill('Reading')
   const templateText = page.locator('[data-list-template-text-input]').first()
   await templateText.fill('Open Project Brain')

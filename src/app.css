@@ -5441,10 +5441,48 @@ a[href^="balance://page/settings"] {
   opacity: 1;
 }
 
+.notes-filter-field {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper-strong);
+}
+
+.notes-filter-field:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .notes-filter {
+  flex: 1 1 auto;
   width: auto;
   min-width: 0;
-  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  padding-left: 9px;
+  text-overflow: ellipsis;
+}
+
+.notes-filter:focus {
+  outline: none;
+}
+
+.notes-filter:placeholder-shown {
+  padding-right: 4px;
+}
+
+.notes-filter:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
+}
+
+.notes-filter-shortcut {
+  flex: 0 0 auto;
+  margin-right: 6px;
+  padding: 1px 3px;
+  color: var(--muted);
 }
 
 .notes-resurface-filter {
@@ -6435,22 +6473,6 @@ textarea.note-title {
   .mobile-task-idea-drop.drop-external {
     border-style: solid;
     background: var(--active-nav);
-  }
-
-  .mobile-day-buttons {
-    position: relative;
-    isolation: isolate;
-  }
-
-  /* Keep the paired arrows visually compact inside full-sized tap targets. */
-  .mobile-day-buttons::before {
-    position: absolute;
-    z-index: -1;
-    inset: 5px 2px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper-strong);
-    content: '';
   }
 
   .mobile-header-actions button:active,

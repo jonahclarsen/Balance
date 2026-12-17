@@ -17,6 +17,8 @@ adb shell input keyevent KEYCODE_HOME
 # A freshly installed app may not have created its files directory yet.
 adb shell run-as "$PKG" mkdir -p files
 adb shell run-as "$PKG" touch files/situate-ci-trace
+# Keep the gate up instead of opening the quiz, until the quiz section at the end.
+adb shell run-as "$PKG" touch files/situate-ci-gate
 old_services=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
 old_enabled=$(adb shell settings get secure accessibility_enabled | tr -d '\r')
 planner_stopped=""
@@ -37,7 +39,7 @@ cleanup() {
   else
     adb shell run-as "$PKG" rm -f no_backup/situate-rules.json || true
   fi
-  adb shell run-as "$PKG" rm -f files/situate-ci-trace || true
+  adb shell run-as "$PKG" rm -f files/situate-ci-trace files/situate-ci-gate || true
   adb logcat -d -s BalanceSituate:I ActivityTaskManager:I AndroidRuntime:E NotificationListeners:V ManagedServices:V ActivityManager:I '*:S' > logcat-situate-enforcement.txt || true
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null || true
 }
@@ -246,6 +248,10 @@ notification_absent situate-ci-blocked
 listener_pid=$(adb shell pidof "$PKG:situate_notifications" | tr -d '\r')
 [[ -n "$listener_pid" ]]
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
+# Android may have reclaimed the planner in the background; monkey returns
+# before a relaunched process takes its name, so wait for it.
+planner_running() { adb shell pidof "$PKG" >/dev/null; }
+wait_for planner_running
 planner_stopped=$(adb shell pidof "$PKG" | tr -d '\r')
 [[ "$planner_stopped" =~ ^[0-9]+$ && "$planner_stopped" != "$listener_pid" ]]
 signal_planner STOP
@@ -351,4 +357,28 @@ adb shell input keyevent KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_CENTER
 wait_for resumed "$PKG/.*MainActivity"
 assert_allowed
 
-echo 'Situate enforcement passed: foreground activation, pass, expiry, overlap, schedule, rapid reopen, Home/Back, lock/unlock, reconnect, removal, notifications on/off, planner stall/death, rule-edit sweep, pass-expiry sweep, conversation updates, reconnect sweep, codes.'
+# Opening a blocked app goes straight to the quiz. The planner may save its own
+# rules while it starts, so restore the test rules before each check.
+adb shell run-as "$PKG" rm -f files/situate-ci-gate
+press_home
+sleep 5
+rules on
+adb shell am start -a android.settings.SETTINGS >/dev/null
+wait_for resumed "$PKG/.*MainActivity"
+assert_allowed
+# Coming back to the same app from the quiz shows the gate instead of reopening it.
+sleep 3
+rules on
+adb shell am start -a android.settings.SETTINGS >/dev/null
+wait_for gate_present
+sleep 1.5
+gate_present
+resumed com.android.settings
+# Leaving through Home ends the visit; the next opening goes to the quiz again.
+press_home
+rules on
+adb shell am start -a android.settings.SETTINGS >/dev/null
+wait_for resumed "$PKG/.*MainActivity"
+assert_allowed
+
+echo 'Situate enforcement passed: foreground activation, pass, expiry, overlap, schedule, rapid reopen, Home/Back, lock/unlock, reconnect, removal, notifications on/off, planner stall/death, rule-edit sweep, pass-expiry sweep, conversation updates, reconnect sweep, codes, straight to quiz.'

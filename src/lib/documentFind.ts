@@ -6,6 +6,45 @@ type TextPiece = { node: Text; start: number; end: number }
 // whole thing while it matches, so the match is really there to highlight.
 export const activeFindQuery = writable('')
 
+// Collapsed children stay searchable: a surface renders them hidden inside an
+// element marked data-find-collapsed="<collapsed item id>", and find shows a
+// match there by adding those ids here. Surfaces treat a revealed id as
+// expanded without saving it, so closing find folds them again, unless the
+// user moved into one (then the surface expands it for real).
+export const findRevealedIds = writable<ReadonlySet<string>>(new Set())
+
+const collapsedAttribute = 'data-find-collapsed'
+
+export function isCollapsedFindRange(range: Range) {
+  return !range.getClientRects().length && Boolean(range.startContainer.parentElement?.closest(`[${collapsedAttribute}]`))
+}
+
+export function revealFindRange(range: Range) {
+  const ids: string[] = []
+  for (
+    let element = range.startContainer.parentElement?.closest<HTMLElement>(`[${collapsedAttribute}]`);
+    element;
+    element = element.parentElement?.closest<HTMLElement>(`[${collapsedAttribute}]`)
+  ) {
+    const id = element.getAttribute(collapsedAttribute)
+    if (id) ids.push(id)
+  }
+  if (!ids.length) return false
+  findRevealedIds.update((revealed) => new Set([...revealed, ...ids]))
+  return true
+}
+
+// Collapsing a revealed item has to undo the reveal, since its saved state is
+// already collapsed.
+export function forgetFindReveal(id: string) {
+  findRevealedIds.update((revealed) => {
+    if (!revealed.has(id)) return revealed
+    const next = new Set(revealed)
+    next.delete(id)
+    return next
+  })
+}
+
 // Every highlighted range slows painting on older WebKit, and nobody steps
 // through more than this many matches.
 export const maxFindMatches = 1000
@@ -114,11 +153,14 @@ export function findTextRanges(root: HTMLElement, query: string): Range[] {
   const ranges: Range[] = []
   let text = ''
   let pieces: TextPiece[] = []
+  // Collapsed text has no boxes to check; it shows once find reveals it.
+  let collapsedRun = false
 
   function flush() {
     if (ranges.length >= maxFindMatches) {
       text = ''
       pieces = []
+      collapsedRun = false
       return
     }
     const normalized = normalizeFindText(text)
@@ -137,28 +179,31 @@ export function findTextRanges(root: HTMLElement, query: string): Range[] {
       const range = document.createRange()
       range.setStart(startPiece.node, start - startPiece.start)
       range.setEnd(endPiece.node, end - endPiece.start)
-      if (range.getClientRects().length && !isClippedAway(range, root)) ranges.push(range)
+      if (collapsedRun || (range.getClientRects().length && !isClippedAway(range, root))) ranges.push(range)
       if (ranges.length >= maxFindMatches) break
       previousEnd = end
     }
     text = ''
     pieces = []
+    collapsedRun = false
   }
 
-  function visit(node: Node) {
+  function visit(node: Node, collapsed: boolean) {
     if (node instanceof Text) {
+      if (collapsed) collapsedRun = true
       const start = text.length
       text += node.data
       pieces.push({ node, start, end: text.length })
       return
     }
     if (!(node instanceof HTMLElement)) return
-    if (node.matches('script, style, noscript, input, textarea, select, [hidden], [aria-hidden="true"], [inert]')) {
+    const folded = node.hasAttribute(collapsedAttribute)
+    if (!folded && node.matches('script, style, noscript, input, textarea, select, [hidden], [aria-hidden="true"], [inert]')) {
       flush()
       return
     }
     const style = getComputedStyle(node)
-    if (style.display === 'none' || style.visibility !== 'visible' || style.contentVisibility === 'hidden') {
+    if (!folded && (style.display === 'none' || style.visibility !== 'visible' || style.contentVisibility === 'hidden')) {
       flush()
       return
     }
@@ -170,19 +215,28 @@ export function findTextRanges(root: HTMLElement, query: string): Range[] {
     // controls and task rows must never be accidentally concatenated.
     const boundary = style.display !== 'inline' && style.display !== 'contents'
     if (boundary) flush()
-    for (const child of node.childNodes) visit(child)
+    for (const child of node.childNodes) visit(child, collapsed || folded)
     if (boundary) flush()
   }
 
-  visit(root)
+  visit(root, false)
   flush()
   return ranges
+}
+
+// A collapsed match has no box of its own; the row folding it stands in.
+function findRangeRect(range: Range) {
+  if (range.getClientRects().length) return range.getBoundingClientRect()
+  for (let element = range.startContainer.parentElement; element; element = element.parentElement) {
+    if (element.getClientRects().length) return element.getBoundingClientRect()
+  }
+  return range.getBoundingClientRect()
 }
 
 // Like browser find, start from what is on screen instead of jumping to the top.
 export function firstVisibleFindIndex(ranges: readonly Range[]) {
   if (!ranges.length) return -1
-  const index = ranges.findIndex((range) => range.getBoundingClientRect().bottom > 0)
+  const index = ranges.findIndex((range) => findRangeRect(range).bottom > 0)
   return index === -1 ? 0 : index
 }
 

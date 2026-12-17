@@ -4,7 +4,7 @@ import { openView } from '../helpers/navigation'
 test('Mac Cmd+V delivers the clipboard image to a list-template editor', async ({ page }) => {
   await notes(page)
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   const editor = page.locator('[data-list-template-text-input]').first()
   await editor.click()
   const delivered = await editor.evaluate(async (node) => {
@@ -34,7 +34,7 @@ test('Mac Cmd+V delivers the clipboard image to a list-template editor', async (
 test('Mac list-template paste keeps whole rows and formatted text working', async ({ page }) => {
   await notes(page)
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   const editors = page.locator('[data-list-template-text-input]')
   await editors.first().fill('Original row')
   await editors.first().press('End')
@@ -397,7 +397,7 @@ test('template generation snapshots image placement and reuses its asset', async
 test('an image-only list template item survives blur and backspace at its start', async ({ page }) => {
   await notes(page)
   await openView(page, 'Lists')
-  await page.getByRole('button', { name: '+ New list' }).click()
+  await page.getByRole('button', { name: 'New list' }).click()
   const editor = page.locator('[data-list-template-text-input]').first()
   await editor.click()
   await pasteImage(page, false, false, '[data-list-template-text-input]')

@@ -37,6 +37,7 @@ async function open(page: Page) {
 const card = (page: Page, kind: string) => page.locator(`.idea-group-card[data-idea-group="${kind}"]`)
 const pane = (page: Page, kind: string) => page.locator(`.idea-group-pane[data-idea-pane="${kind}"]`)
 const rows = (page: Page, kind: string) => pane(page, kind).locator('[data-plan-text-input]')
+const selectedRows = (page: Page, kind: string) => pane(page, kind).locator('[data-plan-item-id].selected')
 const sorter = (page: Page) => page.locator('.idea-sort[role="dialog"]')
 // The sorter shows one card at a time; its progress bar counts the cards behind it.
 async function expectIdea(page: Page, position: number, total: number) {
@@ -66,9 +67,10 @@ test('group cards stay visible and each opens only its own ideas', async ({ page
   // Selection stays within the open group and is dropped on leaving it.
   if (testInfo.project.name !== 'mobile') {
     await pane(page, 'possible').getByRole('button', { name: 'Select item' }).first().click()
-    await expect(page.getByRole('group', { name: 'Move idea to' })).toBeVisible()
+    await expect(selectedRows(page, 'possible')).toHaveCount(1)
     await card(page, 'genuine').click()
-    await expect(page.getByRole('group', { name: 'Move idea to' })).toHaveCount(0)
+    await card(page, 'possible').click()
+    await expect(selectedRows(page, 'possible')).toHaveCount(0)
   }
 
   // The open group survives leaving the page and reloading.
@@ -124,15 +126,13 @@ test('quick-added ideas land in Proposition Party and move with timed unlocks', 
   await expect(rows(page, 'proposition')).toHaveText(['Synthetic idea one', 'Synthetic idea two'])
   await expect(pane(page, 'proposition').locator('.add-time')).toHaveCount(0)
 
-  // A fresh selection shakes Genuinely instead of moving until its delay passes.
+  // A fresh selection ignores G until its delay passes; desktop shows no move buttons.
   await pane(page, 'proposition').getByRole('button', { name: 'Select item' }).first().click()
-  const genuinely = page.getByRole('group', { name: 'Move idea to' }).getByRole('button', { name: /Genuinely/ })
-  await expect(genuinely).toHaveAttribute('aria-disabled', 'true')
+  await expect(selectedRows(page, 'proposition')).toHaveText([/Synthetic idea one/])
+  await expect(page.getByRole('group', { name: 'Move idea to' })).toHaveCount(0)
   await page.keyboard.press('g')
-  await expect(genuinely).toHaveClass(/shaking/)
   expect(await groups(page)).toEqual({ proposition: ['Synthetic idea one', 'Synthetic idea two'] })
   await page.clock.fastForward(3000)
-  await expect(genuinely).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('g')
   await expect(rows(page, 'proposition')).toHaveText(['Synthetic idea two'])
   await card(page, 'genuine').click()
@@ -188,7 +188,6 @@ test('Cmd+Shift+A selects the idea being edited', async ({ page }, testInfo) => 
   await rows(page, 'proposition').nth(1).click()
   await page.keyboard.press('Meta+Shift+A')
   await expect(pane(page, 'proposition').locator('[data-plan-item-id].selected')).toHaveText(/Synthetic second/)
-  await expect(page.getByRole('group', { name: 'Move idea to' })).toBeVisible()
   await expect(rows(page, 'proposition').nth(1)).not.toBeFocused()
 
   await page.keyboard.press('ArrowUp')
@@ -472,6 +471,37 @@ test('the Proposition Party Sort button opens the sorter on demand', async ({ pa
   await page.locator('.overlay-backdrop:has(.idea-sort)').click({ position: { x: 4, y: 4 } })
   await expect(sorter(page)).toBeHidden()
   expect(await groups(page)).toMatchObject({ proposition: ['Synthetic sort two'], trash: ['Synthetic sort one'] })
+})
+
+test('X and mod+X cut selected ideas to Trash and the clipboard; mod+C copies them', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page)
+  await openView(page, 'Ideas')
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic cut three')
+    plannerStore.addIdea('Synthetic cut two')
+    plannerStore.addIdea('Synthetic cut one')
+  `)
+  const select = (text: string) => pane(page, 'proposition')
+    .getByRole('listitem', { name: `Plan item: ${text}`, exact: true })
+    .getByRole('button', { name: 'Select item' }).click()
+
+  await select('Synthetic cut one')
+  await page.keyboard.press('ControlOrMeta+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Synthetic cut one')
+  expect(await groups(page)).toMatchObject({ proposition: ['Synthetic cut one', 'Synthetic cut two', 'Synthetic cut three'] })
+
+  await page.keyboard.press('x')
+  await expect(selectedRows(page, 'proposition')).toHaveCount(0)
+  expect(await groups(page)).toMatchObject({ proposition: ['Synthetic cut two', 'Synthetic cut three'], trash: ['Synthetic cut one'] })
+
+  await select('Synthetic cut two')
+  await page.keyboard.press('Shift+ArrowDown')
+  await page.keyboard.press('ControlOrMeta+x')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Synthetic cut three')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Synthetic cut two')
+  expect((await groups(page)).proposition).toEqual([])
 })
 
 test('the sorter stays with its page and cuts ideas to Trash and the clipboard', async ({ page }, testInfo) => {
@@ -911,6 +941,40 @@ test('sort new ideas leaves a long idea readable with every control in reach', a
   await expect(sorter(page).locator('.paste-review-hint')).toBeInViewport()
 })
 
+test('a huge idea swings in without the costly warp filter; short ones keep it', async ({ page }) => {
+  await open(page)
+  const lines = Array.from({ length: 300 }, (_, index) => `Synthetic line ${index} of a very long pasted idea`)
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic short')
+    plannerStore.addIdea(${JSON.stringify(lines.join('\n'))}, 'proposition', ${JSON.stringify(lines.join('<br>'))})
+    plannerStore.addIdea('Synthetic short two')
+  `)
+  await openView(page, 'Ideas')
+  await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
+  const card = sorter(page).locator('.idea-sort-card')
+  await expect(card).toContainText('Synthetic short')
+  const warp = () => page.evaluate(() => {
+    const card = document.querySelector<HTMLElement>('.idea-sort-card')!
+    return { moving: card.getAnimations().length > 0, filtered: card.style.filter.includes('idea-sort-warp') }
+  })
+
+  // Hold each warp on its first frame. Filtering a huge card dropped WebKit to
+  // a few frames per warp.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  await page.keyboard.press('n')
+  await page.keyboard.press('t')
+  await expect(card).toContainText('Synthetic line 299')
+  expect(await warp()).toEqual({ moving: true, filtered: false })
+
+  await page.clock.resume()
+  await expect.poll(async () => (await warp()).moving).toBe(false)
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  await page.keyboard.press('n')
+  await page.keyboard.press('t')
+  await expect(card).toContainText('Synthetic short two')
+  expect(await warp()).toEqual({ moving: true, filtered: true })
+})
+
 test('sort new ideas opens web links by click and Option-G without advancing', async ({ page }) => {
   await open(page)
   await storeCall(page, `
@@ -1188,7 +1252,7 @@ test('Cmd+R folds focused and selected ideas, and returns focus from a child to 
   await pane(page, 'proposition').getByRole('listitem', { name: 'Plan item: Synthetic folding parent', exact: true }).getByRole('button', { name: 'Select item' }).click()
   await page.keyboard.press('ControlOrMeta+r')
   await expect(child).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Move idea to' })).toBeVisible()
+  await expect(selectedRows(page, 'proposition')).toHaveCount(1)
   // A leaf still claims the shortcut without reloading.
   await rows(page, 'proposition').filter({ hasText: 'Synthetic leaf' }).click()
   await page.keyboard.press('ControlOrMeta+r')

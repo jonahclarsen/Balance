@@ -34,6 +34,7 @@
   export let onCopyItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onCutItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onPasteItem: (groupId: Id, itemId: Id) => void | Promise<void> = () => {}
+  export let onCopyItems: (groupId: Id, itemIds: Id[], cut: boolean) => void = () => {}
 
   const noTimeWarnings: ReadonlyMap<Id, ItemTimeWarning> = new Map()
 
@@ -523,6 +524,17 @@
       void extendSelection(event.key === 'ArrowUp' ? 'up' : 'down')
       return
     }
+    // X or Cmd/Ctrl+X cuts the selected ideas and Cmd/Ctrl+C copies them, as on Today.
+    const key = event.key.toLowerCase()
+    if (selected && !event.altKey && !event.shiftKey && !event.defaultPrevented && !editingText() &&
+        ((event.metaKey || event.ctrlKey) ? key === 'x' || key === 'c' : key === 'x')) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.repeat) return
+      onCopyItems(selected.group.id, selectedIdeas.map(({ item }) => item.id), key === 'x')
+      if (key === 'x') clearSelection()
+      return
+    }
     if (event.ctrlKey || event.altKey || event.repeat || editingText()) return
     // Backspace and Cmd+Backspace both delete selected ideas, to Trash unless already there.
     if (selected && (event.key === 'Backspace' || event.key === 'Delete')) {
@@ -714,7 +726,8 @@
           <button class="add-row" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         {/if}
       </div>
-      {#if selected}
+      <!-- Keys move selected ideas on desktop; phones have no keys, so they get buttons. -->
+      {#if selected && mobile}
         <div class="idea-move-strip" role="group" aria-label={selectedIdeas.length > 1 ? `Move ${selectedIdeas.length} ideas to` : 'Move idea to'}>
           {#each IDEA_GROUPS.filter((target) => target.kind !== activeGroup) as target (target.kind)}
             <button

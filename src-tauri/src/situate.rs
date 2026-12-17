@@ -77,6 +77,8 @@ const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 /// How far ahead `changeAt` looks. Widgets show changes within the hour, so
 /// they also need to know when one enters that hour.
 const CHANGE_HORIZON_MS: i64 = 24 * 60 * 60_000;
+/// Modes that newer Balance versions removed. Older devices can still sync them.
+const RETIRED_MODES: [&str; 2] = ["no-active-project", "high-friction-project"];
 fn active_projects_override(doc: &Value, id: &str) -> Option<(i64, i64)> {
     let start = number(&doc["manual"][id]);
     (id == "active-projects" && start > 0).then(|| (start, start.saturating_add(60 * 60_000)))
@@ -148,7 +150,7 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
             continue;
         }
         let id = mode["id"].as_str().unwrap_or("");
-        if id == "no-active-project" {
+        if RETIRED_MODES.contains(&id) {
             continue;
         }
         // Reminder modes block nothing and can have an extra manual window.
@@ -302,6 +304,35 @@ pub(crate) async fn situate_notifications(action: String, query: Value) -> Resul
     {
         let _ = (action, query);
         Err("Notification history is Android-only".into())
+    }
+}
+/// Installed app names for bundle IDs; IDs without an installed app are left out.
+#[tauri::command(async)]
+pub(crate) fn situate_app_names(ids: Vec<String>) -> std::collections::HashMap<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn balance_situate_app_name(raw: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+            fn balance_situate_free(pointer: *mut std::ffi::c_char);
+        }
+        ids.into_iter()
+            .take(500)
+            .filter_map(|id| {
+                let raw = std::ffi::CString::new(id.as_str()).ok()?;
+                let pointer = unsafe { balance_situate_app_name(raw.as_ptr()) };
+                if pointer.is_null() {
+                    return None;
+                }
+                let name = unsafe { std::ffi::CStr::from_ptr(pointer) }.to_string_lossy().into_owned();
+                unsafe { balance_situate_free(pointer) };
+                Some((id, name))
+            })
+            .collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = ids;
+        Default::default()
     }
 }
 const EXTENSION_ID: &str = "ffookcmhbhdhicpdijnanfjifepgkkon";
@@ -601,7 +632,7 @@ fn shared_rules(doc: &Value) -> Value {
 #[cfg(any(test, target_os = "android"))]
 fn reminders(rules: &Value) -> serde_json::Map<String, Value> {
     rules["modes"].as_array().into_iter().flatten()
-        .filter(|mode| !mode["reminder"].is_null() && mode["id"] != "no-active-project")
+        .filter(|mode| !mode["reminder"].is_null() && !RETIRED_MODES.contains(&mode["id"].as_str().unwrap_or("")))
         .map(|mode| (mode["id"].as_str().unwrap_or("").to_string(), mode["reminder"].clone()))
         .collect()
 }
@@ -847,6 +878,18 @@ mod tests {
         let mut reminder = doc["syncBase"].clone();
         reminder["modes"][0]["reminder"] = json!({"from": 60, "until": 120});
         assert!(adopt_remote_rules(&doc, &reminder, 100).is_none());
+    }
+    #[test]
+    fn retired_modes_from_older_devices_stay_hidden() {
+        let mut d = fixture();
+        d["modes"].as_array_mut().unwrap().push(json!({"id":"high-friction-project","name":"High-Friction Project","platforms":["mac"],"reminder":{"from":0,"until":60},"targets":[]}));
+        d["windows"] = json!([{"mode":"high-friction-project","at":100,"end":1000}]);
+        let ids: Vec<Value> = status(&d, "mac", 200)["modes"].as_array().unwrap().iter().map(|m| m["id"].clone()).collect();
+        assert_eq!(ids, [json!("touch-grass")]);
+        let doc = synced_doc();
+        let mut remote = doc["syncBase"].clone();
+        remote["modes"].as_array_mut().unwrap().push(d["modes"][1].clone());
+        assert!(adopt_remote_rules(&doc, &remote, 100).is_some());
     }
     #[test]
     fn grants_expire_and_never_expose_private_fields() {
