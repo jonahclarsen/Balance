@@ -283,6 +283,7 @@
   const APP_DEFAULT_ZOOM = 1.1
   const isAndroid = /android/i.test(navigator.userAgent)
   const DAY_TEMPLATE_SELECTION_KEY = 'balance:selectedDayTemplateId'
+  const NOTE_SELECTION_KEY = 'balance:selectedNoteId'
   const LIST_TEMPLATES_VIEW_STATE_KEY = 'balance:listTemplatesViewState'
   const WORKSPACE_VIEW_STATE_KEY = 'balance:workspaceViewState'
   const isMobile = /android|iphone|ipad|ipod/i.test(
@@ -791,6 +792,9 @@ return rows`
   // ---- Notes ----
   $: if (!selectedNoteId && notes[0]) selectedNoteId = notes[0].id
   $: rememberSelectedNoteGroup(selectedNoteId, allNotes)
+  // Reopen the last note after a restart, once the real notes have loaded.
+  let noteSelectionReady = false
+  $: if (noteSelectionReady && selectedNoteId) localStorage.setItem(NOTE_SELECTION_KEY, selectedNoteId)
   // When a version disappears (undo, sync), stay on another version of the same note.
   $: if (selectedNoteId && !allNotes.some((note) => note.id === selectedNoteId)) selectedNoteId = fallbackNoteId(notes)
 
@@ -2592,6 +2596,10 @@ return rows`
         selectedTemplateId = templates[0]?.id ?? ''
       }
       dayTemplateSelectionReady = true
+
+      const storedNoteId = localStorage.getItem(NOTE_SELECTION_KEY)
+      if (storedNoteId && notes.some((note) => note.id === storedNoteId)) selectedNoteId = storedNoteId
+      noteSelectionReady = true
 
       if (storedWorkspaceViewState) {
         scrollPositionsByPage = {

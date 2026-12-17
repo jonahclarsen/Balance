@@ -397,6 +397,31 @@ test('the filter shortcut opens the note list and focuses its filter', async ({ 
   await expect(shortcuts.getByText('Filter notes (while in Notes)', { exact: true })).toBeVisible()
 })
 
+test('restarting reopens the last selected note', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await openNotesView(page)
+
+  const title = page.getByLabel('Note title')
+  await page.getByRole('button', { name: '+ New note' }).click()
+  await title.fill('First')
+  await openNoteList(page)
+  await page.locator('.note-new').click()
+  await title.fill('Second')
+  await expect.poll(() => storedNoteCount(page)).toBe(2)
+
+  // Whichever note sorts first, the one last open comes back.
+  for (const name of ['First', 'Second']) {
+    await openNoteList(page)
+    await page.locator('.note-card').filter({ hasText: name }).click()
+    await expect(title).toHaveValue(name)
+    await page.reload()
+    await openNotesView(page)
+    await expect(title).toHaveValue(name)
+  }
+})
+
 test('leaving a note with nothing written deletes it', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
