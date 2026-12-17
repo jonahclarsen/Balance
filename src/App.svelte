@@ -456,8 +456,11 @@
   // A sort belongs to the page it was opened on: it hides while another page is
   // open and picks up where it left off on return.
   // Sorts run during day generation can also pick ideas for the new day.
+  // They belong to that day too: Option+Q/W leaves it, and coming back within
+  // five minutes resumes the sort; later, the generation is paused.
   type IdeaSortOptions = {
     addToDay?: (itemId: Id) => void
+    date?: string
     sortedBefore?: number
     intro?: { days: number }
     readDelayMs?: number
@@ -467,7 +470,13 @@
   }
   let ideaSort: IdeaSortOptions & { queue: import('./lib/types').IdeaItem[]; title: string; view: View; resolve: (completed: boolean) => void } | null = null
   let ideaSortModal: IdeaSortModal | null = null
-  $: ideaSortVisible = Boolean(ideaSort && view === ideaSort.view)
+  const IDEA_SORT_DAY_RETURN_MS = 5 * 60 * 1000
+  let ideaSortDayLeftAt: number | null = null
+  // Kept apart from ideaSortVisible: a sort opened during a reactive pass
+  // (resuming a generation) must still show before this catches up.
+  $: ideaSortAway = Boolean(ideaSort?.date && $plannerStore.activePlanDate !== ideaSort.date)
+  $: ideaSortVisible = Boolean(ideaSort && view === ideaSort.view && !ideaSortAway)
+  $: followDateWithIdeaSort($plannerStore.activePlanDate)
   let ideaImportOpen = false
   let activeIdeaGroup = readActiveIdeaGroup()
   let selectedTemplateId = ''
@@ -3256,8 +3265,22 @@ return rows`
   function askIdeaSort(queue: import('./lib/types').IdeaItem[], title: string, options: IdeaSortOptions = {}): Promise<boolean> {
     ideaSort?.resolve(false)
     return new Promise((resolve) => {
-      ideaSort = { ...options, queue: [...queue].reverse(), title, view, resolve }
+      // Only a sort opened over its own day can be left by switching days.
+      const date = view === 'today' && options.date === $plannerStore.activePlanDate ? options.date : undefined
+      ideaSortDayLeftAt = null
+      ideaSort = { ...options, date, queue: [...queue].reverse(), title, view, resolve }
     })
+  }
+
+  function followDateWithIdeaSort(activeDate: string) {
+    if (!ideaSort?.date) return
+    if (activeDate !== ideaSort.date) {
+      ideaSortDayLeftAt ??= Date.now()
+      return
+    }
+    const leftAt = ideaSortDayLeftAt
+    ideaSortDayLeftAt = null
+    if (leftAt !== null && Date.now() - leftAt >= IDEA_SORT_DAY_RETURN_MS) finishIdeaSort(false)
   }
 
   function finishIdeaSort(completed: boolean) {
@@ -3714,6 +3737,7 @@ return rows`
     const addToDay = (itemId: Id) => plannerStore.assignIdeaToDay(itemId, date)
     if (propositions.length > 0 && !(await askIdeaSort(propositions, 'Sort new ideas', {
       addToDay,
+      date,
       sortedBefore: plannerStore.showDayGenerationIdeas(date, propositions.map(({ id }) => id)),
       onNewIdea: (itemId) => plannerStore.showDayGenerationIdeas(date, [itemId]),
     }))) return false
@@ -3721,7 +3745,7 @@ return rows`
     // restamps its idea, so closing midway resumes with the rest.
     for (const review of dueIdeaReviews($plannerStore.ideaBuckets)) {
       const queue = review.items.filter((item) => item.dayAssignmentDate !== date)
-      if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS[review.kind], { addToDay, intro: { days: review.days } }))) return false
+      if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS[review.kind], { addToDay, date, intro: { days: review.days } }))) return false
     }
     const resurfaced = dueResurfacedNote($plannerStore.noteResurfacing, $plannerStore.notes, date)
     if (resurfaced && !(await askResurfacedNote(resurfaced.note.id, date))) return false
@@ -4178,8 +4202,9 @@ return rows`
     if (quickAddOpen) return
 
     // The sort modal owns the keyboard while open (its own window listener),
-    // apart from Add idea above, Search, which opens over it, and the
-    // sidebar's view shortcuts, which leave it like the buttons do.
+    // apart from Add idea above, Search, which opens over it, the sidebar's
+    // view shortcuts, which leave it like the buttons do, and Option+Q/W
+    // leaving the day a generation sort belongs to.
     if (ideaSortVisible) {
       const searchShortcut = (primaryModifier && !event.altKey && !event.shiftKey && key === 'k') ||
         (event.altKey && !primaryModifier && !event.shiftKey && event.code === 'KeyC')
@@ -4194,7 +4219,10 @@ return rows`
           searchOpen = false
         }
       } else if (event.altKey && !primaryModifier && !event.shiftKey) {
-        handleSidebarShortcut(event)
+        if (ideaSort?.date && (event.code === 'KeyQ' || event.code === 'KeyW')) {
+          event.preventDefault()
+          shiftActivePlanDate(event.code === 'KeyQ' ? -1 : 1)
+        } else handleSidebarShortcut(event)
       }
       return
     }

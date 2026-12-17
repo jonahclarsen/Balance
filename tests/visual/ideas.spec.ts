@@ -646,6 +646,40 @@ test('day choices survive closing, navigation and reload without applying to ano
   expect(await groups(page)).toMatchObject({ proposition: [], trash: ['Synthetic remaining'] })
 })
 
+test('Option+Q/W leave a generation sort, which waits on its day for five minutes', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic first')
+    plannerStore.addIdea('Synthetic second')
+  `)
+  const activeDate = () => storeCall(page, 'let value; plannerStore.subscribe((state) => { value = state.activePlanDate })(); return value')
+  await generateDay(page)
+  await page.keyboard.press('n')
+  await page.keyboard.press('t')
+  await expectIdea(page, 2, 2)
+
+  await page.keyboard.press('Alt+KeyW')
+  await expect(sorter(page)).toBeHidden()
+  expect(await activeDate()).toBe('2026-10-09')
+  await page.keyboard.press('Alt+KeyQ')
+  await expectIdea(page, 2, 2)
+  expect(await activeDate()).toBe('2026-10-08')
+
+  await page.keyboard.press('Alt+KeyQ')
+  await expect(sorter(page)).toBeHidden()
+  await page.clock.fastForward(5 * 60 * 1000)
+  await page.keyboard.press('Alt+KeyW')
+  expect(await activeDate()).toBe('2026-10-08')
+  await expect(sorter(page)).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Daily plan' }).locator('[data-plan-text-input]')).toHaveCount(0)
+
+  // The paused generation picks up where the sort left off.
+  await generateDay(page)
+  await expectIdea(page, 2, 2)
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic second')
+})
+
 test('a day keeps its sort progress across trash, cut and reopening', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
   await open(page)
