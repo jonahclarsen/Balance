@@ -121,7 +121,7 @@
   import { keepBelowPinnedParents, scrollMovedItemsIntoView, type ItemRowKind } from './lib/itemScroll'
   import { focusTaskBelow, focusTaskById, TASK_COMPLETION_FOCUS_EVENT, type TaskCaretOffsets, type TaskCompletionFocusDetail } from './lib/taskCompletionFocus'
   import { rememberFocusReturn, type FocusReturn } from './lib/focusReturn'
-  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, hasActiveTimeRange, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
+  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
   import { hexToPickerColor, pickerColorToHex, type PickerColor } from './lib/colors'
   import { automaticSyncStatus, requestSync, startAutomaticSync } from './lib/syncScheduler'
   import { DEFAULT_DATABASE_LOADING_MESSAGES, replicatedDayTheme } from './lib/preferences'
@@ -720,7 +720,7 @@ return rows`
     notes = allNotes.filter((note) => !isNoteTrashed(note))
   }
   $: displayedPlanDate = celebrationPreview?.previewDate ?? $plannerStore.activePlanDate
-  $: activePlan = $plannerStore.plans.find((plan) => plan.date === displayedPlanDate)
+  $: activePlan = generatedPlanForDate($plannerStore.plans, displayedPlanDate)
   // Scroll position is remembered per page. Today scrolls independently for each
   // date, and List Templates scrolls independently for each template.
   $: scrollPageKey =
@@ -3664,7 +3664,7 @@ return rows`
     if ($databaseLoadPending || $databaseLoadError || !dayTemplateSelectionReady || dayGenerationRunning || !document.hasFocus()) return
     const generation = $plannerStore.dayGenerations.find((record) => record.open &&
       templates.some(({ id }) => id === record.templateId) &&
-      !$plannerStore.plans.some((plan) => plan.date === record.id))
+      !generatedPlanForDate($plannerStore.plans, record.id))
     if (!generation) return
     plannerStore.setActivePlanDate(generation.id)
     view = 'today'
@@ -3694,7 +3694,7 @@ return rows`
     const template = templates.find((candidate) => candidate.id === templateId)
     if (!template) return
 
-    const exists = $plannerStore.plans.some((plan) => plan.date === date)
+    const exists = Boolean(generatedPlanForDate($plannerStore.plans, date))
     if (exists && date < todayISO()) return
     const replaceExisting = exists ? await confirmReplaceExistingPlan() : false
 
@@ -3723,7 +3723,7 @@ return rows`
   async function runDayGeneration(template: DailyTemplate, date: string, replaceExisting: boolean): Promise<boolean> {
     // Ideas pasted here join Proposition Party and are sorted next.
     // Backdating a day before one already generated skips the calendar check.
-    const backdating = $plannerStore.plans.some((plan) => plan.date > date && plan.generatedFromTemplateId !== null)
+    const backdating = $plannerStore.plans.some((plan) => plan.date > date && plan.generatedFromTemplateId !== null && plan.items.length > 0)
     // Answered once per generation; resuming it doesn't ask again.
     const answered = $plannerStore.dayGenerations.find(({ id }) => id === date)?.calendarAnswer
     const addCalendarTask = backdating ? false : answered ?? await askCalendarCheck(date)
@@ -3766,13 +3766,13 @@ return rows`
     if (!quizAnswers) return false
 
     // Another device may have generated the day while these dialogs were open.
-    if (!replaceExisting && $plannerStore.plans.some((plan) => plan.date === date)) {
+    if (!replaceExisting && generatedPlanForDate($plannerStore.plans, date)) {
       if (deferProjectPick) addProjectPickTaskToDay(date)
       plannerStore.setActivePlanDate(date)
       view = 'today'
       return true
     }
-    if (date < todayISO() && $plannerStore.plans.some((plan) => plan.date === date)) return false
+    if (date < todayISO() && generatedPlanForDate($plannerStore.plans, date)) return false
     plannerStore.generatePlan(template.id, date, replaceExisting, quizAnswers)
     const dayIdeaIds = $plannerStore.ideaBuckets.filter((group) => group.kind !== 'trash')
       .flatMap((group) => group.items).filter((item) => item.dayAssignmentDate === date).map((item) => item.id)
@@ -7506,10 +7506,6 @@ return rows`
 
         <RecentDayPlans plans={$plannerStore.plans} activePlanId={activePlan?.id ?? null} let:plan let:timeWarnings>
           <div class="list-panel" data-plan-item-scope={plan.id}>
-                {#if plan.items.length === 0}
-                  <p class="empty">No items yet.</p>
-                {/if}
-
                 {#each plan.items as item (item.id)}
                   <PlanItemEditor
                     {item}

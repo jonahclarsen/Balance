@@ -1704,6 +1704,12 @@ export function clampMinutes(minutes: number): number {
   return Math.max(0, Math.min(MAX_TIMELINE_MINUTES, minutes))
 }
 
+// A day whose items were all deleted shows and generates as if it never was.
+// Its record stays, so undo, sync and its other fields keep working.
+export function generatedPlanForDate(plans: DailyPlan[], date: string): DailyPlan | undefined {
+  return plans.find((plan) => plan.date === date && plan.items.length > 0)
+}
+
 export function formatPlanTitle(date: string): string {
   const parsed = new Date(`${date}T12:00:00`)
   return new Intl.DateTimeFormat(undefined, {

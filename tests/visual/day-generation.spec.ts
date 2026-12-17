@@ -42,6 +42,62 @@ test('past days can be generated once but existing past plans are kept', async (
   await expect(page.locator('[data-plan-text-input]:visible').first()).toBeVisible()
 })
 
+async function emptyDayAction(page: import('@playwright/test').Page, action: 'delete' | 'undo', date: string) {
+  await page.evaluate(async ({ action, date }) => {
+    const path = '/src/lib/store.ts'
+    const { plannerStore } = await import(/* @vite-ignore */ path)
+    await plannerStore.ready
+    let state: any
+    const stop = plannerStore.subscribe((value: any) => { state = value })
+    const plan = state.plans.find((candidate: any) => candidate.date === date)
+    if (action === 'delete') plannerStore.deletePlanItems(plan.id, plan.items.map((item: any) => item.id))
+    else await plannerStore.undo()
+    stop()
+  }, { action, date })
+}
+
+const storedPlanDates = (page: import('@playwright/test').Page) => page.evaluate(() =>
+  JSON.parse(localStorage.getItem('balance.appState.v1') || '{}').plans?.map((plan: { date: string }) => plan.date))
+
+test('a day emptied of its items looks ungenerated until undo or generation fills it', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))
+  page.on('dialog', (dialog) => { throw new Error(`Unexpected dialog: ${dialog.message()}`) })
+  await page.goto('/')
+  const emptyState = page.locator('.empty-state')
+  const wakeUp = page.locator('[data-plan-text-input]:visible').filter({ hasText: 'Wake up' })
+  await emptyState.getByRole('button', { name: 'Default day' }).click()
+  await expect(wakeUp).toBeVisible()
+
+  await emptyDayAction(page, 'delete', '2026-09-17')
+  await expect(emptyState.getByRole('heading', { name: 'No plan for this date' })).toBeVisible()
+  await expect(page.getByText('No items yet.')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '+ Add item' })).toBeHidden()
+
+  await emptyDayAction(page, 'undo', '2026-09-17')
+  await expect(wakeUp).toBeVisible()
+  await expect(emptyState).toHaveCount(0)
+
+  // Generating it again needs no regenerate confirmation and reuses the day.
+  await emptyDayAction(page, 'delete', '2026-09-17')
+  await emptyState.getByRole('button', { name: 'Default day' }).click()
+  await expect(wakeUp).toBeVisible()
+  await expect.poll(() => storedPlanDates(page)).toEqual(['2026-09-17'])
+})
+
+test('a past day emptied of its items can be generated again', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))
+  await page.goto('/')
+  await page.locator('.date-input').fill('2026-09-16')
+  const wakeUp = page.locator('[data-plan-text-input]:visible').filter({ hasText: 'Wake up' })
+  await page.locator('.empty-state').getByRole('button', { name: 'Default day' }).click()
+  await expect(wakeUp).toBeVisible()
+
+  await emptyDayAction(page, 'delete', '2026-09-16')
+  await page.locator('.empty-state').getByRole('button', { name: 'Default day' }).click()
+  await expect(wakeUp).toBeVisible()
+  await expect.poll(() => storedPlanDates(page)).toEqual(['2026-09-16'])
+})
+
 for (const shortcut of ['Meta+Shift+g', 'Control+Shift+g']) {
   test(`${shortcut} opens the picker for the displayed day`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))

@@ -111,6 +111,7 @@ import {
   formatDefaultNoteTitle,
   createNoteItem,
   shiftCalendarDateISO,
+  generatedPlanForDate,
 } from './planner'
 import type { SiriReminderInsertion } from './planner'
 import type {
@@ -1310,10 +1311,12 @@ function createPlannerStore() {
       return true
     },
 
-    generatePlan(templateId: Id, date: string, replaceExisting: boolean, quizAnswers: TemplateQuizAnswers = {}) {
-      if (date < todayISO() && get(store).plans.some((plan) => plan.date === date)) return
-      if (deferHistoryAction(() => plannerStore.generatePlan(templateId, date, replaceExisting, quizAnswers))) return
+    generatePlan(templateId: Id, date: string, replaceRequested: boolean, quizAnswers: TemplateQuizAnswers = {}) {
+      if (date < todayISO() && generatedPlanForDate(get(store).plans, date)) return
+      if (deferHistoryAction(() => plannerStore.generatePlan(templateId, date, replaceRequested, quizAnswers))) return
       const current = get(store)
+      // An emptied day keeps its record, so generating it replaces that record.
+      const replaceExisting = replaceRequested || current.plans.some((plan) => plan.date === date && plan.items.length === 0)
       const template = current.templates.find((candidate) => candidate.id === templateId)
       if (!template) return
       const notifications: TaskNotification[] = []
