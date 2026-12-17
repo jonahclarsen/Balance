@@ -304,6 +304,35 @@ pub(crate) async fn situate_notifications(action: String, query: Value) -> Resul
         Err("Notification history is Android-only".into())
     }
 }
+/// Installed app names for bundle IDs; IDs without an installed app are left out.
+#[tauri::command(async)]
+pub(crate) fn situate_app_names(ids: Vec<String>) -> std::collections::HashMap<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn balance_situate_app_name(raw: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+            fn balance_situate_free(pointer: *mut std::ffi::c_char);
+        }
+        ids.into_iter()
+            .take(500)
+            .filter_map(|id| {
+                let raw = std::ffi::CString::new(id.as_str()).ok()?;
+                let pointer = unsafe { balance_situate_app_name(raw.as_ptr()) };
+                if pointer.is_null() {
+                    return None;
+                }
+                let name = unsafe { std::ffi::CStr::from_ptr(pointer) }.to_string_lossy().into_owned();
+                unsafe { balance_situate_free(pointer) };
+                Some((id, name))
+            })
+            .collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = ids;
+        Default::default()
+    }
+}
 const EXTENSION_ID: &str = "ffookcmhbhdhicpdijnanfjifepgkkon";
 const EXTENSION_FILES: [(&str, &[u8]); 11] = [
     ("manifest.json", include_bytes!("../../integrations/situate/chrome/manifest.json")),

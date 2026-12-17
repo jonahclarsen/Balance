@@ -149,3 +149,16 @@ private final class SituatePrompt: NSObject {
         hideSituate(app)
     }
 }
+
+/// The installed app's name for a bundle ID, or nil when it isn't installed.
+@_cdecl("balance_situate_app_name")
+func balanceSituateAppName(_ raw: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: String(cString: raw)) else { return nil }
+    let bundle = Bundle(url: url)
+    let name = bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String
+        ?? bundle?.infoDictionary?["CFBundleDisplayName"] as? String
+        ?? FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    return strdup(name)
+}
+@_cdecl("balance_situate_free")
+func balanceSituateFree(_ pointer: UnsafeMutablePointer<CChar>?) { free(pointer) }

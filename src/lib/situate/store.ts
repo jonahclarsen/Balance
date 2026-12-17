@@ -1,7 +1,7 @@
 import { writable, get } from 'svelte/store'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { defaults, regenerate, upgradePresets, validate, enableMode, grant, activatedAt, isActive, type Document, type Answers, type Platform } from './core'
+import { defaults, regenerate, upgradePresets, validate, enableMode, endPass, grant, activatedAt, isActive, type Document, type Answers, type Platform } from './core'
 export const situate = writable<Document>(defaults())
 export const situateError = writable('')
 export const situateReady = writable(false)
@@ -54,6 +54,16 @@ export function requestQuiz(mode: string, target = '') {
   quizRequest.set({ mode, target, startedAt: Date.now() })
 }
 export function activateMode(mode: string) { return mutateSituate(current => enableMode(current, mode)) }
+export function blockAgain(target: string) { return mutateSituate(current => endPass(current, target)) }
+/** Installed app names by bundle ID, looked up once each (macOS only). */
+export const appNames = writable<Record<string, string>>({})
+const lookedUp = new Set<string>()
+export function lookUpAppNames(ids: string[]) {
+  const fresh = ids.filter(id => !lookedUp.has(id))
+  if (!fresh.length || !isTauri() || situatePlatform !== 'mac') return
+  fresh.forEach(id => lookedUp.add(id))
+  invoke<Record<string, string>>('situate_app_names', { ids: fresh }).then(names => appNames.update(n => ({ ...n, ...names }))).catch(() => {})
+}
 export function answerQuiz(answers: Answers, minutes?: number) {
   const request = get(quizRequest)
   if (!request) return Promise.resolve()
