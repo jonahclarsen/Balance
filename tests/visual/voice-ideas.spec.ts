@@ -434,6 +434,32 @@ test('a sorted voice idea shows its clip and opens the voice dialog', async ({ p
   await expect(sorter.locator('.paste-review-text')).toHaveText('Synthetic spoken idea. yes')
 })
 
+test('on a phone, a sorted voice idea heads its card so its text runs the full width', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 839 })
+  await open(page)
+  const spoken = Array.from({ length: 80 }, (_, index) => `synthetic${index}`).join(' ')
+  await storeCall(page, "plannerStore.addVoiceIdea({ dataURL: 'data:audio/webm;base64,', durationMs: 42000, peaks: [10, 200, 90] })")
+  const clipId = (await state(page)).voiceClips[0].id
+  await storeCall(page, 'plannerStore.applyVoiceTranscript(arg.clipId, arg.transcript)', {
+    clipId,
+    transcript: { text: spoken, words: [{ text: 'synthetic0', start: 0, end: 0.4 }], model: 'test', transcribedAt: '2026-10-27T00:00:00Z' },
+  })
+
+  await proposition(page).getByRole('button', { name: 'Sort', exact: true }).click()
+  const sorter = page.locator('.idea-sort[role="dialog"]')
+  const card = sorter.locator('.idea-sort-card')
+  const box = async (selector: string) => (await card.locator(selector).first().boundingBox())!
+  await expect(card).toContainText('synthetic0')
+  const [frame, check, chip, text] = [await card.boundingBox(), await box('.check-target'), await box('.voice-clip-chip'), await box('.paste-review-text')]
+  // The checkbox and recording share the first row; the text spans the card below them.
+  expect(Math.abs(check.y + check.height / 2 - (chip.y + chip.height / 2))).toBeLessThan(4)
+  expect(text.y).toBeGreaterThanOrEqual(chip.y + chip.height - 1)
+  expect(text.width).toBeGreaterThan(frame!.width * .85)
+  // The dialog takes the phone's height and keeps its controls in view.
+  expect((await sorter.boundingBox())!.height).toBeGreaterThan(839 * .85)
+  await expect(sorter.getByRole('button', { name: 'Yes', exact: true })).toBeInViewport()
+})
+
 test('undo passes a transcript by', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Store behavior is covered on desktop')
   await open(page)

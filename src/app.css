@@ -6829,6 +6829,57 @@ textarea.note-title {
   overflow-wrap: anywhere;
 }
 
+/* Phones give the idea's text the room: tighter chrome around the card, the
+   checkbox on the first line, and a recording heading the card so its text
+   runs the card's full width. */
+@media (max-width: 760px) {
+  .idea-sort .paste-review {
+    gap: 10px;
+  }
+
+  .idea-sort-question {
+    font-size: 18px;
+    line-height: 1.35;
+  }
+
+  .idea-sort .paste-review-list {
+    padding: 3px;
+  }
+
+  .idea-sort .paste-review-card {
+    padding: 4px 10px 6px 4px;
+  }
+
+  .idea-sort .paste-review-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: 4px;
+  }
+
+  .idea-sort .paste-review-text {
+    padding: 4px 2px;
+  }
+
+  .idea-sort .paste-review-line .voice-clip-chip {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: start;
+    align-self: center;
+    margin-left: 0;
+  }
+
+  .idea-sort .paste-review-line:has(.voice-clip-chip) .paste-review-text {
+    grid-column: 1 / -1;
+    padding-inline: 6px 2px;
+  }
+
+  .idea-sort-actions,
+  .idea-sort-secondary {
+    gap: 8px;
+  }
+}
+
 /* Commitment buttons dim until their unlock delay passes; an early press shakes. */
 .idea-group-button.locked {
   opacity: 0.45;

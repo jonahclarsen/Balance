@@ -519,6 +519,7 @@
   z={65}
   maxWidth={760}
   height={intro && introOpen ? null : 640}
+  phoneFill={!(intro && introOpen)}
   fill
   closeOnEscape={false}
   onClose={() => onFinish(false)}
