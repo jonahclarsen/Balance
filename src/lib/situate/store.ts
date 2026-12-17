@@ -1,12 +1,13 @@
 import { writable, get } from 'svelte/store'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { defaults, regenerate, upgradePresets, validate, enableMode, grant, activatedAt, type Document, type Answers, type Platform } from './core'
+import { defaults, regenerate, upgradePresets, validate, enableMode, endPass, grant, activatedAt, isActive, type Document, type Answers, type Platform } from './core'
 export const situate = writable<Document>(defaults())
 export const situateError = writable('')
 export const situateReady = writable(false)
 export const situateNow = writable(Date.now())
-export const quizRequest = writable<{ mode: string; target: string; startedAt: number } | null>(null)
+/** from names the app or site whose opening asked for the quiz. */
+export const quizRequest = writable<{ mode: string; target: string; startedAt: number; from?: string } | null>(null)
 /** A reminder mode whose description is showing. */
 export const reminderRequest = writable<string | null>(null)
 /** A mode just passed on Android: offer what it silenced since it turned on. */
@@ -49,11 +50,24 @@ export async function startSituate(): Promise<() => void> {
   }, 1000)
   return () => { window.clearInterval(timer); stopListening() }
 }
-export function requestQuiz(mode: string, target = '') {
+export function requestQuiz(mode: string, target = '', from = '') {
   if (get(situate).modes.find(m => m.id === mode)?.reminder) { reminderRequest.set(mode); return }
-  quizRequest.set({ mode, target, startedAt: Date.now() })
+  // Reopening the blocked app while its quiz is open keeps the answers so far.
+  const open = get(quizRequest)
+  const startedAt = open?.mode === mode && open.target === target ? open.startedAt : Date.now()
+  quizRequest.set({ mode, target, startedAt, from: from.trim().slice(0, 80) || undefined })
 }
 export function activateMode(mode: string) { return mutateSituate(current => enableMode(current, mode)) }
+export function blockAgain(target: string) { return mutateSituate(current => endPass(current, target)) }
+/** Installed app names by bundle ID, looked up once each (macOS only). */
+export const appNames = writable<Record<string, string>>({})
+const lookedUp = new Set<string>()
+export function lookUpAppNames(ids: string[]) {
+  const fresh = ids.filter(id => !lookedUp.has(id))
+  if (!fresh.length || !isTauri() || situatePlatform !== 'mac') return
+  fresh.forEach(id => lookedUp.add(id))
+  invoke<Record<string, string>>('situate_app_names', { ids: fresh }).then(names => appNames.update(n => ({ ...n, ...names }))).catch(() => {})
+}
 export function answerQuiz(answers: Answers, minutes?: number) {
   const request = get(quizRequest)
   if (!request) return Promise.resolve()
@@ -73,8 +87,11 @@ export function situateDeepLink(raw: string): boolean {
   try {
     const url = new URL(raw)
     if (url.protocol !== 'balance:' || url.hostname !== 'situate') return false
-    const mode = url.searchParams.get('mode')
-    if (mode && get(situate).modes.some(m => m.id === mode)) requestQuiz(mode, url.searchParams.get('target') ?? '')
+    const doc = get(situate), mode = doc.modes.find(m => m.id === url.searchParams.get('mode'))
+    const target = url.searchParams.get('target') ?? ''
+    // A widget's off mode turns on, as in the sidebar. Mirrors `link_turns_on` in src-tauri/src/situate.rs.
+    if (mode && url.searchParams.get('widget') === '1' && !target && !mode.reminder && !isActive(doc, mode, situatePlatform, Date.now())) void activateMode(mode.id).catch(() => {})
+    else if (mode) requestQuiz(mode.id, target, url.searchParams.get('from') ?? '')
     return true
   } catch { return false }
 }

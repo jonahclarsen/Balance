@@ -11280,6 +11280,7 @@ pub fn run() {
             situate::situate_permissions,
             situate::situate_notifications,
             situate::situate_extension,
+            situate::situate_app_names,
             read_app_state,
             read_app_state_changes,
             pending_deep_links,

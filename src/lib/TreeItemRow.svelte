@@ -1,8 +1,10 @@
 <script lang="ts" module>
   export type ExternalDrop = {
     selector: string
+    // Rows it declines drag only within their list.
+    accepts?: (itemId: Id) => boolean
     onDraggingChange: (dragging: boolean) => void
-    onDrop: (containerId: Id, itemId: Id) => void
+    onDrop: (containerId: Id, itemId: Id, destination: HTMLElement) => void
   }
 </script>
 
@@ -153,7 +155,7 @@
     // waiting for the platform's long-press haptic.
     if (event.pointerType === 'touch') vibrateSteps()
     dragging = true
-    activeExternalDrop = externalDrop
+    activeExternalDrop = externalDrop && (externalDrop.accepts?.(itemId) ?? true) ? externalDrop : undefined
     activeExternalDrop?.onDraggingChange(true)
     dragPointerId = event.pointerId
     dragPointer = { x: event.clientX, y: event.clientY }
@@ -203,7 +205,7 @@
     const savedSelection = dragSelection
     dragSelection = null
     if (target?.placement === 'external' && destination) {
-      destination.onDrop(containerId, itemId)
+      destination.onDrop(containerId, itemId, target.element)
       return
     }
     if (target && target.placement !== 'external' && target.containerId === containerId && target.targetId !== itemId) {

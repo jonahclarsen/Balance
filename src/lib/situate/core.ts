@@ -384,6 +384,10 @@ export function grant(doc: Document, modeId: string, answers: Answers, startedAt
   const entries: Grant[] = passed.map(id => ({ mode: id, target: targetId, epoch: Math.max(e.at, doc.manual[id] ?? 0), until: Math.min(until, Number.MAX_SAFE_INTEGER) }))
   return { ...doc, revision: doc.revision + 1, grants: [...doc.grants.filter(g => !(passed.includes(g.mode) && g.target === targetId)), ...entries] }
 }
+/** Blocks a site or app again, ending its pass in every mode. */
+export function endPass(doc: Document, targetId: string): Document {
+  return { ...doc, revision: doc.revision + 1, grants: doc.grants.filter(g => g.target !== targetId) }
+}
 export function enableMode(doc: Document, mode: string, now = Date.now()): Document {
   const found = doc.modes.find(m => m.id === mode)
   if (!found) throw new Error('Unknown mode')

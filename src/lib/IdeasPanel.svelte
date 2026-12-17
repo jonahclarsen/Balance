@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
+  import type { ExternalDrop } from './TreeItemRow.svelte'
   import VoiceIdeaModal from './VoiceIdeaModal.svelte'
   import IdeaReviewCadence from './IdeaReviewCadence.svelte'
   import IdeaTrashWindow from './IdeaTrashWindow.svelte'
@@ -33,6 +34,7 @@
   export let onCopyItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onCutItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onPasteItem: (groupId: Id, itemId: Id) => void | Promise<void> = () => {}
+  export let onCopyItems: (groupId: Id, itemIds: Id[], cut: boolean) => void = () => {}
 
   const noTimeWarnings: ReadonlyMap<Id, ItemTimeWarning> = new Map()
 
@@ -139,6 +141,10 @@
     selectedAt = Date.now()
     for (const timer of unlockTimers) window.clearTimeout(timer)
     unlockTimers = []
+    tickWhenUnlocked()
+  }
+
+  function tickWhenUnlocked() {
     for (const target of IDEA_GROUPS) {
       const delay = ideaUnlockDelay(activeGroup, target.kind)
       if (delay > 0) unlockTimers.push(window.setTimeout(() => { unlockTick += 1 }, delay))
@@ -300,6 +306,37 @@
     }
     plannerStore.moveIdeasToGroup(selectedIdeas.map(({ item }) => item.id), kind)
     clearSelection()
+  }
+
+  // Dropping an idea on a group card moves it, with the selection it is part
+  // of. The unlock delay counts from when the drag starts.
+  let draggingIdea = false
+  let dragStartedAt = 0
+
+  function dragLocked(kind: IdeaGroupKind, _tick: number): boolean {
+    return Date.now() < dragStartedAt + ideaUnlockDelay(activeGroup, kind)
+  }
+
+  const ideaGroupDrop: ExternalDrop = {
+    selector: '.ideas-panel .idea-group-card:not(.active)',
+    accepts: (itemId) => activeItems.some((item) => item.id === itemId),
+    onDraggingChange: (dragging) => {
+      draggingIdea = dragging
+      if (!dragging) return
+      dragStartedAt = Date.now()
+      tickWhenUnlocked()
+    },
+    onDrop: (_groupId, itemId, destination) => {
+      const kind = IDEA_GROUPS.find((group) => group.kind === destination.dataset.ideaGroup)?.kind
+      if (!kind || kind === activeGroup) return
+      if (dragLocked(kind, unlockTick)) {
+        shake(kind)
+        return
+      }
+      const carriesSelection = selectedItemIds.includes(itemId)
+      plannerStore.moveIdeasToGroup(carriesSelection ? selectedItemIds : [itemId], kind)
+      if (carriesSelection) clearSelection()
+    },
   }
 
   function moveSelection(direction: -1 | 1) {
@@ -487,6 +524,17 @@
       void extendSelection(event.key === 'ArrowUp' ? 'up' : 'down')
       return
     }
+    // X or Cmd/Ctrl+X cuts the selected ideas and Cmd/Ctrl+C copies them, as on Today.
+    const key = event.key.toLowerCase()
+    if (selected && !event.altKey && !event.shiftKey && !event.defaultPrevented && !editingText() &&
+        ((event.metaKey || event.ctrlKey) ? key === 'x' || key === 'c' : key === 'x')) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.repeat) return
+      onCopyItems(selected.group.id, selectedIdeas.map(({ item }) => item.id), key === 'x')
+      if (key === 'x') clearSelection()
+      return
+    }
     if (event.ctrlKey || event.altKey || event.repeat || editingText()) return
     // Backspace and Cmd+Backspace both delete selected ideas, to Trash unless already there.
     if (selected && (event.key === 'Backspace' || event.key === 'Delete')) {
@@ -572,6 +620,7 @@
     deleteItemPreservingChildren={plannerStore.deleteIdeaItemPreservingChildren}
     moveItem={plannerStore.moveIdeaItem}
     moveItemWithinLevel={plannerStore.moveIdeaItemWithinLevel}
+    externalDrop={ideaGroupDrop}
     outdentItem={plannerStore.outdentIdeaItem}
     historyRevision={$plannerStore.historyRevision}
     selectedItemIds={selectedItemIdSet}
@@ -640,6 +689,8 @@
           class="idea-group-card"
           class:scheduled
           class:active={meta.kind === activeGroup}
+          class:drag-locked={draggingIdea && meta.kind !== activeGroup && dragLocked(meta.kind, unlockTick)}
+          class:shaking={shaking === meta.kind}
           aria-current={meta.kind === activeGroup ? 'true' : undefined}
           data-idea-group={meta.kind}
           data-balance-link={`balance://idea-group/${meta.kind}`}
@@ -675,7 +726,8 @@
           <button class="add-row" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         {/if}
       </div>
-      {#if selected}
+      <!-- Keys move selected ideas on desktop; phones have no keys, so they get buttons. -->
+      {#if selected && mobile}
         <div class="idea-move-strip" role="group" aria-label={selectedIdeas.length > 1 ? `Move ${selectedIdeas.length} ideas to` : 'Move idea to'}>
           {#each IDEA_GROUPS.filter((target) => target.kind !== activeGroup) as target (target.kind)}
             <button
@@ -745,6 +797,16 @@
     background: var(--paper);
   }
   .idea-group-card:not(.active):hover { background: var(--paper-strong); }
+  /* Marked by the dragged row while it hovers this card. */
+  .idea-group-card:global(.drop-external) {
+    border-color: var(--accent-strong);
+    background: var(--active-nav);
+  }
+  .idea-group-card.drag-locked { opacity: 0.45; }
+  .idea-group-card.shaking { animation: idea-group-shake 420ms ease; }
+  @media (prefers-reduced-motion: reduce) {
+    .idea-group-card.shaking { animation: none; }
+  }
   .idea-group-card strong { font-size: 14px; font-weight: 600; line-height: 1.35; }
   .idea-group-card small {
     grid-column: 1 / -1;

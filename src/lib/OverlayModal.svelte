@@ -35,6 +35,8 @@
   export let headerless = false
   export let floatingCloseSide: 'left' | 'right' = 'right'
   export let height: number | null = null
+  // Phones get the whole visible height, for dialogs whose content uses every line.
+  export let phoneFill = false
   // 'content' covers the page area beside the sidebar; 'viewport' covers the
   // whole window for prompts that block the entire app.
   export let cover: 'content' | 'viewport' = 'content'
@@ -138,6 +140,7 @@
     data-balance-link={linkURL}
     class:headerless
     class:fixed-height={height !== null}
+    class:phone-fill={phoneFill}
     {role}
     aria-modal="true"
     aria-label={label}
@@ -331,6 +334,10 @@
 
     .overlay-card.fixed-height {
       height: min(var(--overlay-height), calc(100% - var(--overlay-bottom-collapse, 0px)));
+    }
+
+    .overlay-card.phone-fill {
+      height: calc(100% - var(--overlay-bottom-collapse, 0px));
     }
 
     .overlay-header {

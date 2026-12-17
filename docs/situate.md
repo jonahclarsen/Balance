@@ -64,9 +64,8 @@ quizzes, required answers, and conditions on earlier answers can be edited indep
 ## Mac and Chrome
 
 Keep Balance running. Closing its main window while Situate has rules leaves
-it running in the background. App activation monitoring hides blocked apps.
-**Keep the boundary** quits the app normally, so it can still ask to save work;
-**Open quiz** brings the app back to the front once the quiz unblocks it. Quitting Balance stops native app
+it running in the background. App activation monitoring hides blocked apps and
+opens the quiz, which names the app; passing brings the app back to the front. Quitting Balance stops native app
 monitoring. Add Balance to macOS Login Items if it should start after login.
 Activation notices use macOS notification permission and obey system Focus settings.
 They announce scheduled changes and expired passes, not modes you switch by hand. A notice clears once
@@ -82,7 +81,7 @@ Its public manifest key keeps the ID stable.
 The extension reads only a small local Situate status file through Chrome native
 messaging. No web server, Discord token, message content, browsing-history log,
 or planner database is involved. Website permissions cover custom domains and
-embedded media. Blocking facebook.com leaves Meta's work tools open (business, adsmanager
+embedded media. A blocked page's quiz link passes only its host name, which the quiz shows. Blocking facebook.com leaves Meta's work tools open (business, adsmanager
 and developers.facebook.com, including Events Manager) unless a target names them. Blocking claude.ai leaves its settings
 (such as `claude.ai/new#settings/usage`) open. It checks pages and single-page navigation once per second.
 A stale connected feed restores the configured boundaries until Balance refreshes
@@ -170,7 +169,9 @@ saves a usage log, reads screen text, or sends usage events to integrations.
 Without this access, accessibility events still work, but missed-event recovery
 is unavailable. Enable **Mode notifications** so activation notices can appear. The accessibility service requests window-change identities only; it
 cannot retrieve screen content or perform gestures. The blocker runs in its own process, separate from the planner and WebView.
-A service-owned accessibility overlay covers blocked apps without relying on background activity launches. It
+A service-owned accessibility overlay covers a blocked app while the quiz opens, naming the app. Back to
+that app from Balance, it stays with an **Open quiz** button instead of reopening the quiz; leaving for
+another app or Home ends that visit. It
 rechecks the current rules while an app is open, dismisses the gate when a pass or
 rule edit allows it, and re-blocks when a pass expires. Home, Back, locking the
 screen, and disabling accessibility release the overlay. Keyboard and system-panel

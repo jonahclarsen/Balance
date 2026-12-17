@@ -239,7 +239,7 @@ object BalanceWidgets {
             if (pill != null) {
                 val (mode, on, change) = pill
                 views.setTextViewText(viewId, situateLabel(mode.optString("name"), on, change, now))
-                val intent = Intent(context, MainActivity::class.java).setData(android.net.Uri.parse("balance://situate?mode=" + android.net.Uri.encode(mode.optString("id"))))
+                val intent = Intent(context, MainActivity::class.java).setData(android.net.Uri.parse("balance://situate?mode=" + android.net.Uri.encode(mode.optString("id")) + "&widget=1"))
                 views.setOnClickPendingIntent(viewId, PendingIntent.getActivity(context, 6700 + index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             }
         }

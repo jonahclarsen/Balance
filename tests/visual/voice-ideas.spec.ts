@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from '@playwright/test'
 import { openView } from '../helpers/navigation'
 
 // Chromium's fake capture device plays a synthetic beep, never a real microphone.
@@ -295,6 +295,102 @@ test('the Add idea dialog records an idea with its typed text', async ({ page },
   await expect.poll(async () => (await state(page)).voiceClips.length).toBe(2)
 })
 
+async function unfinishedRecordings(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const path = '/src/lib/voiceChunkStore.ts'
+    const { unfinishedVoiceRecordings } = await import(/* @vite-ignore */ path)
+    return (await unfinishedVoiceRecordings()).length
+  })
+}
+
+test.describe('on a phone', () => {
+  // Runs in the desktop project, where the fake capture device works.
+  const { defaultBrowserType: _browser, ...pixel } = devices['Pixel 7']
+  test.use(pixel)
+
+  async function openPhone(page: Page) {
+    await page.goto('/')
+    await page.evaluate(() => localStorage.clear())
+    await page.reload()
+    await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
+    const dialog = page.getByRole('dialog', { name: 'Add idea' })
+    return {
+      add: page.getByRole('button', { name: 'Add idea', exact: true }),
+      dialog,
+      input: dialog.getByRole('textbox', { name: 'New idea' }),
+      stop: dialog.getByRole('button', { name: 'Stop recording' }),
+      record: dialog.getByRole('button', { name: 'Record an idea' }),
+    }
+  }
+
+  test('the plus button records at once, until typing or Cancel throws it away', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Fake capture devices are Chromium-only')
+    const { add, dialog, input, stop, record } = await openPhone(page)
+
+    await add.click()
+    await expect(input).toBeFocused()
+    await expect(stop).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('plus-recording.png') })
+    await page.waitForTimeout(1200)
+    await stop.click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(async () => (await state(page)).voiceClips.length).toBe(1)
+
+    // Typing through an IME composition stops and discards the recording.
+    await add.click()
+    await expect(stop).toBeVisible()
+    await expect.poll(() => unfinishedRecordings(page)).toBe(1)
+    const session = await page.context().newCDPSession(page)
+    await session.send('Input.imeSetComposition', { text: 'Syn', selectionStart: 3, selectionEnd: 3 })
+    await expect(record).toBeVisible()
+    await session.send('Input.insertText', { text: 'Synthetic' })
+    await page.keyboard.type(' typed idea')
+    await expect.poll(() => unfinishedRecordings(page)).toBe(0)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toBeHidden()
+    let current = await state(page)
+    expect(current.voiceClips).toHaveLength(1)
+    const typed = current.ideaBuckets[0].items.find((item: any) => item.text === 'Synthetic typed idea')
+    expect(typed).toBeTruthy()
+    expect(current.voiceClips[0].ideaId).not.toBe(typed.id)
+
+    // Cancel throws the recording away too.
+    await add.click()
+    await expect(stop).toBeVisible()
+    await expect.poll(() => unfinishedRecordings(page)).toBe(1)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(() => unfinishedRecordings(page)).toBe(0)
+
+    // Nothing discarded comes back as a recovered recording.
+    await page.reload()
+    await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
+    await page.waitForTimeout(1000)
+    current = await state(page)
+    expect(current.voiceClips).toHaveLength(1)
+    expect(current.ideaBuckets.flatMap((group: any) => group.items)).toHaveLength(2)
+  })
+
+  test('without the microphone, the plus button opens for typing', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Fake capture devices are Chromium-only')
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Synthetic denial', 'NotAllowedError'))
+    })
+    const { add, dialog, input, record } = await openPhone(page)
+
+    await add.click()
+    await expect(input).toBeFocused()
+    await expect(record).toBeVisible()
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await page.keyboard.type('Synthetic typed idea')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toBeHidden()
+    const current = await state(page)
+    expect(current.voiceClips).toHaveLength(0)
+    expect(current.ideaBuckets[0].items.map((item: any) => item.text)).toContain('Synthetic typed idea')
+  })
+})
+
 test('the transcript and waveform follow each other', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Pointer selection is covered on desktop')
   await open(page)
@@ -432,6 +528,32 @@ test('a sorted voice idea shows its clip and opens the voice dialog', async ({ p
   await expect(dialog).toBeHidden()
   await expect(sorter).toBeVisible()
   await expect(sorter.locator('.paste-review-text')).toHaveText('Synthetic spoken idea. yes')
+})
+
+test('on a phone, a sorted voice idea heads its card so its text runs the full width', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 839 })
+  await open(page)
+  const spoken = Array.from({ length: 80 }, (_, index) => `synthetic${index}`).join(' ')
+  await storeCall(page, "plannerStore.addVoiceIdea({ dataURL: 'data:audio/webm;base64,', durationMs: 42000, peaks: [10, 200, 90] })")
+  const clipId = (await state(page)).voiceClips[0].id
+  await storeCall(page, 'plannerStore.applyVoiceTranscript(arg.clipId, arg.transcript)', {
+    clipId,
+    transcript: { text: spoken, words: [{ text: 'synthetic0', start: 0, end: 0.4 }], model: 'test', transcribedAt: '2026-10-27T00:00:00Z' },
+  })
+
+  await proposition(page).getByRole('button', { name: 'Sort', exact: true }).click()
+  const sorter = page.locator('.idea-sort[role="dialog"]')
+  const card = sorter.locator('.idea-sort-card')
+  const box = async (selector: string) => (await card.locator(selector).first().boundingBox())!
+  await expect(card).toContainText('synthetic0')
+  const [frame, check, chip, text] = [await card.boundingBox(), await box('.check-target'), await box('.voice-clip-chip'), await box('.paste-review-text')]
+  // The checkbox and recording share the first row; the text spans the card below them.
+  expect(Math.abs(check.y + check.height / 2 - (chip.y + chip.height / 2))).toBeLessThan(4)
+  expect(text.y).toBeGreaterThanOrEqual(chip.y + chip.height - 1)
+  expect(text.width).toBeGreaterThan(frame!.width * .85)
+  // The dialog takes the phone's height and keeps its controls in view.
+  expect((await sorter.boundingBox())!.height).toBeGreaterThan(839 * .85)
+  await expect(sorter.getByRole('button', { name: 'Yes', exact: true })).toBeInViewport()
 })
 
 test('undo passes a transcript by', async ({ page }, testInfo) => {

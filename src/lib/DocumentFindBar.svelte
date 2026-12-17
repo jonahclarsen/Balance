@@ -1,6 +1,9 @@
 <script lang="ts">
   import { flushSync, onDestroy, onMount, tick } from 'svelte'
-  import { activeFindQuery, findTextRanges, firstVisibleFindIndex, maxFindMatches, normalizeFindText, scrollFindRangeIntoView } from './documentFind'
+  import {
+    activeFindQuery, findRevealedIds, findTextRanges, firstVisibleFindIndex, isCollapsedFindRange, maxFindMatches,
+    normalizeFindText, revealFindRange, scrollFindRangeIntoView,
+  } from './documentFind'
   import { createFindHighlights } from './findHighlights'
   import { rememberFocusReturn, type FocusReturn } from './focusReturn'
 
@@ -52,6 +55,8 @@
     window.clearTimeout(searchTimeout)
     highlights.dispose()
     activeFindQuery.set('')
+    // Fold back what find opened. Surfaces have already kept open any the user moved into.
+    findRevealedIds.set(new Set())
   })
 
   function rememberReturnFocus() {
@@ -125,7 +130,13 @@
   }
 
   function revealActive() {
-    const range = matchRanges[activeMatchIndex]
+    let range = matchRanges[activeMatchIndex]
+    if (range && isCollapsedFindRange(range) && revealFindRange(range)) {
+      // Expanding keeps the same text nodes, so the match keeps its place.
+      flushSync()
+      refreshMatches()
+      range = matchRanges[activeMatchIndex]
+    }
     if (range) scrollFindRangeIntoView(range)
   }
 

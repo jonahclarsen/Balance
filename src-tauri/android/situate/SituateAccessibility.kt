@@ -29,6 +29,9 @@ class SituateAccessibility : AccessibilityService() {
     private var gateLeaving: Runnable? = null
     private var quizUrl = ""
     private var quizRequestedAt = 0L
+    /** The blocked app whose quiz opened by itself. Coming back to it from Balance shows
+     *  the gate instead of reopening the quiz, so Back can't loop between them. */
+    private var quizOpenedFor = ""
     private var observer: FileObserver? = null
     private val tick = object : Runnable {
         override fun run() {
@@ -166,10 +169,14 @@ class SituateAccessibility : AccessibilityService() {
                 trace("decision package=$pkg blocked=${mode != null} generation=$generation")
                 if (!interactive()) hideGate()
                 else if (mode != null) showGate(pkg, mode)
-                // Leaving for another app: the launcher or next app reports its window
-                // when the transition starts, so wait for it to cover the blocked app.
-                else if (gate != null && pkg != gatePackage) releaseGateAfterTransition()
-                else hideGate()
+                else {
+                    // Any other app, Home included, ends the visit; a pass does too.
+                    if (pkg.isNotBlank() && pkg != packageName) quizOpenedFor = ""
+                    // Leaving for another app: the launcher or next app reports its window
+                    // when the transition starts, so wait for it to cover the blocked app.
+                    if (gate != null && pkg != gatePackage) releaseGateAfterTransition()
+                    else hideGate()
+                }
             }
         }
     }
@@ -180,15 +187,21 @@ class SituateAccessibility : AccessibilityService() {
         val uri = android.net.Uri.Builder().scheme("balance").authority("situate")
             .appendQueryParameter("mode", mode.getString("id"))
         if (target.optString("category") == "entertainment") uri.appendQueryParameter("target", target.getString("id"))
+        // Only the app's display name, so the quiz can say what was opened.
+        appLabel(pkg)?.let { uri.appendQueryParameter("from", it) }
         quizUrl = uri.build().toString()
         val title = mode.getString("name") + " is on"
         gateTitle?.text = title
         gatePackage = pkg
+        // The gate covers the app while the quiz opens, and stays if Balance can't open.
+        val autoQuiz = quizOpenedFor != pkg && !ciGateOnly()
+        if (autoQuiz) quizOpenedFor = pkg
         gate?.let { view ->
             gateLeaving?.let { main.removeCallbacks(it); gateLeaving = null }
             view.animate().cancel()
             view.alpha = 1f
             setGateTouchable(view, true)
+            if (autoQuiz) openQuiz()
             return
         }
         val themed = ContextThemeWrapper(this, applicationInfo.theme)
@@ -210,15 +223,7 @@ class SituateAccessibility : AccessibilityService() {
         }
         val heading = TextView(themed).apply { text = title; textSize = 28f }
         layout.addView(heading)
-        layout.addView(TextView(themed).apply { text = "Take a moment before opening this app."; textSize = 18f })
-        layout.addView(Button(themed).apply { text = "Open quiz"; setOnClickListener {
-            quizRequestedAt = SystemClock.uptimeMillis()
-            startActivity(Intent(this@SituateAccessibility, MainActivity::class.java)
-                .setData(android.net.Uri.parse(quizUrl))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            // MainActivity.resume acknowledges the handoff and removes the gate.
-        } })
-        layout.addView(Button(themed).apply { text = "Keep the boundary"; setOnClickListener { leave() } })
+        layout.addView(Button(themed).apply { text = "Open quiz"; setOnClickListener { openQuiz() } })
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -237,7 +242,28 @@ class SituateAccessibility : AccessibilityService() {
             android.util.Log.w("BalanceSituate", "App gate unavailable: " + error.javaClass.simpleName)
             // Retry on the next tick; never mark a failed window as displayed.
         }
+        if (autoQuiz) openQuiz()
     }
+    private fun openQuiz() {
+        if (quizUrl.isBlank()) return
+        trace("quiz package=$gatePackage generation=$generation")
+        quizRequestedAt = SystemClock.uptimeMillis()
+        try {
+            startActivity(Intent(this, MainActivity::class.java)
+                .setData(android.net.Uri.parse(quizUrl))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            // MainActivity.resume acknowledges the handoff and removes the gate.
+        } catch (error: RuntimeException) {
+            quizRequestedAt = 0
+            android.util.Log.w("BalanceSituate", "Quiz unavailable: " + error.javaClass.simpleName)
+        }
+    }
+    private fun appLabel(pkg: String): String? = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString().takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+    // Disposable debug CI installations can keep the gate up to test it alone.
+    private fun ciGateOnly() = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+        java.io.File(filesDir, "situate-ci-gate").exists()
     private fun leave() {
         quizRequestedAt = 0
         trace("leave generation=$generation")

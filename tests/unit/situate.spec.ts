@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { choosesLength, defaults, forwardsCodes, regenerate, reminderWindow, epoch, enableMode, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
+import { choosesLength, defaults, forwardsCodes, regenerate, reminderWindow, epoch, enableMode, endPass, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
 import { reconcileRules, sharedRules } from '../../src/lib/situate/sharing'
 const date = (day:number,hour:number,minute=0) => new Date(2026,9,17+day,hour,minute).getTime()
 // Clock times only: sunset would otherwise follow the machine's time zone.
@@ -121,6 +121,10 @@ test('entertainment branches allow work or permitted care only, scoped to one ta
   expect(sitePasses(passed,'mac',now+15*60000)).toEqual([])
   expect(sitePasses(grant(d,'dolo',{visual:false},now,now,target,60),'mac',now,30*60000)).toEqual([])
   expect(sitePasses(passed,'windows',now)).toEqual([])
+  const ended=endPass(passed,target)
+  expect(sitePasses(ended,'mac',now)).toEqual([])
+  expect(isActive(ended,d.modes[0],'mac',now,target)).toBe(true)
+  expect(isActive(ended,d.modes[1],'mac',now,target)).toBe(true)
 })
 test('modes need a color and at least one device', () => {
   const d=fixture()

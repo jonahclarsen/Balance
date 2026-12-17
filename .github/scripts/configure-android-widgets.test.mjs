@@ -202,6 +202,8 @@ class BalanceSyncWorker {
     assert.match(kotlin, /mode\.optLong\("changeAt", 0L\)/)
     assert.match(kotlin, /alarm\.setWindow\(AlarmManager\.RTC, next, 5_000L, pending\)/)
     assert.match(kotlin, /R\.id\.widget_situate_upcoming_3/)
+    // A pill's link turns an off mode on instead of asking its quiz.
+    assert.match(kotlin, /"balance:\/\/situate\?mode=" \+ android\.net\.Uri\.encode\(mode\.optString\("id"\)\) \+ "&widget=1"/)
     assert.match(
       kotlin,
       /intent\.action == BalanceWidgets\.ACTION_REDRAW\) \{\s*val pending = goAsync\(\)\s*BalanceWidgets\.refreshAllAsync\(context\) \{ pending\.finish\(\) \}/,

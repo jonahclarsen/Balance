@@ -12,6 +12,7 @@
 
 import { get } from 'svelte/store'
 import { collapsedNoteItemIds, setNoteItemCollapsed } from '../../collapsedNoteItems'
+import { findRevealedIds, forgetFindReveal } from '../../documentFind'
 import { isQuoteKey } from '../../quoteSelection'
 import { inlineCodeOpening, isBacktickKey } from '../../inlineCode'
 import {
@@ -257,6 +258,8 @@ class LexicalNoteEditorView implements NoteEditorView {
   readonly name = 'lexical' as const
 
   private collapsedIds = get(collapsedNoteItemIds)
+  // Collapsed blocks Cmd+F opened to show a match; expanded until find closes.
+  private findRevealed = get(findRevealedIds)
   private editor: LexicalEditor | null = null
   private host: HTMLElement | null = null
   private root: HTMLDivElement | null = null
@@ -333,6 +336,10 @@ class LexicalNoteEditorView implements NoteEditorView {
     )
     this.teardown.push(collapsedNoteItemIds.subscribe((ids) => {
       this.collapsedIds = ids
+      editor.getEditorState().read(() => this.$decorate())
+    }), findRevealedIds.subscribe((ids) => {
+      if (ids === this.findRevealed) return
+      this.findRevealed = ids
       editor.getEditorState().read(() => this.$decorate())
     }))
     this.attachDOMListeners(root)
@@ -1079,6 +1086,8 @@ class LexicalNoteEditorView implements NoteEditorView {
           if (textDom) setData(textDom, 'placeholder', empty ? (kind === 'heading' ? 'Heading' : 'Type / for styles') : null)
           const hasChildren = children.length > 0
           dom.classList.toggle('note-collapsed', collapsed)
+          const childrenDom = dom.querySelector<HTMLElement>(':scope > .note-children')
+          if (childrenDom) setData(childrenDom, 'findCollapsed', collapsed ? this.$collapseId(block) : null)
           const toggle = blockDom?.querySelector<HTMLButtonElement>(':scope > .note-collapse')
           if (toggle) {
             toggle.hidden = !hasChildren
@@ -1102,12 +1111,15 @@ class LexicalNoteEditorView implements NoteEditorView {
   }
 
   private $isCollapsed(block: NoteBlockNode): boolean {
-    return this.collapsedIds.has(this.$collapseId(block))
+    const id = this.$collapseId(block)
+    return this.collapsedIds.has(id) && !this.findRevealed.has(id)
   }
 
+  // Checks the saved state, so moving the caret into a block find revealed
+  // keeps it open after find closes.
   private $revealBlock(block: NoteBlockNode) {
     for (const parent of block.getParents()) {
-      if ($isNoteBlockNode(parent) && this.$isCollapsed(parent)) {
+      if ($isNoteBlockNode(parent) && this.collapsedIds.has(this.$collapseId(parent))) {
         setNoteItemCollapsed(this.$collapseId(parent), false)
       }
     }
@@ -1120,6 +1132,7 @@ class LexicalNoteEditorView implements NoteEditorView {
       if (edges && [edges.anchor.block, edges.focus.block].some((edge) =>
         edge.getParents().some((parent) => parent.is(block)))) $selectEnd(block)
     }
+    if (collapsed) forgetFindReveal(this.$collapseId(block))
     setNoteItemCollapsed(this.$collapseId(block), collapsed)
   }
 

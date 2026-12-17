@@ -5441,10 +5441,48 @@ a[href^="balance://page/settings"] {
   opacity: 1;
 }
 
+.notes-filter-field {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper-strong);
+}
+
+.notes-filter-field:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .notes-filter {
+  flex: 1 1 auto;
   width: auto;
   min-width: 0;
-  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  padding-left: 9px;
+  text-overflow: ellipsis;
+}
+
+.notes-filter:focus {
+  outline: none;
+}
+
+.notes-filter:placeholder-shown {
+  padding-right: 4px;
+}
+
+.notes-filter:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
+}
+
+.notes-filter-shortcut {
+  flex: 0 0 auto;
+  margin-right: 6px;
+  padding: 1px 3px;
+  color: var(--muted);
 }
 
 .notes-resurface-filter {
@@ -6827,6 +6865,57 @@ textarea.note-title {
   font-size: 15px;
   line-height: 20px;
   overflow-wrap: anywhere;
+}
+
+/* Phones give the idea's text the room: tighter chrome around the card, the
+   checkbox on the first line, and a recording heading the card so its text
+   runs the card's full width. */
+@media (max-width: 760px) {
+  .idea-sort .paste-review {
+    gap: 10px;
+  }
+
+  .idea-sort-question {
+    font-size: 18px;
+    line-height: 1.35;
+  }
+
+  .idea-sort .paste-review-list {
+    padding: 3px;
+  }
+
+  .idea-sort .paste-review-card {
+    padding: 4px 10px 6px 4px;
+  }
+
+  .idea-sort .paste-review-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: 4px;
+  }
+
+  .idea-sort .paste-review-text {
+    padding: 4px 2px;
+  }
+
+  .idea-sort .paste-review-line .voice-clip-chip {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: start;
+    align-self: center;
+    margin-left: 0;
+  }
+
+  .idea-sort .paste-review-line:has(.voice-clip-chip) .paste-review-text {
+    grid-column: 1 / -1;
+    padding-inline: 6px 2px;
+  }
+
+  .idea-sort-actions,
+  .idea-sort-secondary {
+    gap: 8px;
+  }
 }
 
 /* Commitment buttons dim until their unlock delay passes; an early press shakes. */
