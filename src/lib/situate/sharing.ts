@@ -1,5 +1,5 @@
 import { jsonEqual } from '../entityPatch'
-import { ACTIVE_PROJECTS_MODE, defaults, regenerate, withoutRetiredMode, type Document, type Grant, type Platform } from './core'
+import { ACTIVE_PROJECTS_MODE, defaults, regenerate, withoutRetiredModes, type Document, type Grant, type Platform } from './core'
 
 /** The replicated rules and on/off state. Epochs and windows are derived on each device. */
 export type SharedRules = Record<string, unknown> & {
@@ -76,7 +76,7 @@ export function reconcileRules(doc: Document, remote: SharedRules | null, platfo
   const base = doc.syncBase ?? null
   const local = sharedRules(doc)
   if (!base && !remote && (platform === 'android' || (!customized(doc) && !doc.manual[ACTIVE_PROJECTS_MODE]))) return null
-  const merged = withoutRetiredMode((base && remote ? mergeRules(base, local, remote) : remote ?? local) as SharedRules)
+  const merged = withoutRetiredModes((base && remote ? mergeRules(base, local, remote) : remote ?? local) as SharedRules)
   const publish = remote && jsonEqual(merged, remote) ? null : merged
   if (!publish && base && jsonEqual(merged, base) && jsonEqual(local, merged)) return null
   return { document: applyRules(doc, merged, now), publish }

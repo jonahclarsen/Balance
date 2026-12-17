@@ -25,10 +25,8 @@ starts it. Planner data is never shared with integrations.
 - **Discord:** the Discord app and website on Mac and Android, manually enabled.
 - **Active Projects** runs from 7 a.m. until the later of 7:30 p.m. and sunset + 2 hours.
   **Turn on for 1 hour** adds an hour from the moment you press it.
-- **High-Friction Project** runs from the later of 7:30 p.m. and sunset + 2 hours
-  until the later of 8:30 p.m. and sunset + 3 hours.
 
-These reminders block no apps or websites, have no quiz, and show their description
+This reminder blocks no apps or websites, has no quiz, and shows its description
 when clicked in the sidebar. A reminder's start or end can use a clock time alone
 or the later of that time and sunset plus an offset.
 

@@ -57,9 +57,9 @@ export const CATEGORIES: { id: Category; label: string; color: string }[] = [
   { id: 'custom', label: 'Other', color: '#5f7d8c' },
 ]
 const target = (category: Category, kind: Target['kind'], value: string): Target => ({ id: `${kind}:${value}`, category, kind, value })
-const PRESETS = 17
+const PRESETS = 18
 export const ACTIVE_PROJECTS_MODE = 'active-projects'
-const RETIRED_MODE = 'no-active-project'
+const RETIRED_MODES = new Set(['no-active-project', 'high-friction-project'])
 /** Lengths offered for an entertainment pass, chosen after its quiz. */
 export const ACCESS_MINUTES = [5, 15, 60]
 const emergency: Question = { ...q('emergency', 'Is this an emergency?'), when: { id: 'planned', answer: false }, minutes: 5 }
@@ -92,29 +92,29 @@ export function defaults(now = Date.now()): Document {
       { id: 'dolo', name: 'Dolo', description: 'Social and messaging apps, plus entertainment.', color: PRESET_COLORS.dolo, platforms: ['mac', 'android'], scheduled: true, dayQuiz: thrust, nightQuiz: thrust, targets: targets.filter(t => t.category !== 'ai') },
       { id: 'touch-grass', name: 'Touch grass', description: 'AI chats and entertainment.', color: PRESET_COLORS['touch-grass'], platforms: ['mac', 'android'], scheduled: true, eveningOnly: true, headsUp: [15, 5], dayQuiz: [q('planned', 'Have you planned tomorrow?'), emergency], nightQuiz: [q('peed', 'Have you just peed?'), q('bed', 'Have you spent one minute in bed with the lights off and Herdr muted?')], targets: targets.filter(t => t.category !== 'social') },
       reminder(ACTIVE_PROJECTS_MODE, 'Active Projects', 'Time for your active projects.', MODE_COLORS[5], { from: 420, until: 1170, untilSunset: 120 }),
-      reminder('high-friction-project', 'High-Friction Project', 'During this time, I can only work on a high-friction project, and no other projects.', MODE_COLORS[4], { from: 1170, until: 1230, fromSunset: 120, untilSunset: 180 }),
       { id: 'discord', name: 'Discord', description: 'The Discord app and website.', color: PRESET_COLORS.discord, platforms: ['mac', 'android'], scheduled: false, dayQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], nightQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], targets: [target('custom', 'app', 'com.discord'), discordMac, target('custom', 'domain', 'discord.com')] },
     ],
   }
   return regenerate(doc, now)
 }
 type Legacy = { categories?: unknown; enabled?: unknown; latitude?: unknown; longitude?: unknown; accessMinutes?: unknown; accessQuiz?: Question[] }
-export function withoutRetiredMode<T extends Pick<Document, 'modes' | 'manual' | 'grants'>>(rules: T): T {
-  if (!rules.modes.some(({ id }) => id === RETIRED_MODE) &&
-      !(RETIRED_MODE in rules.manual) && !rules.grants.some(({ mode }) => mode === RETIRED_MODE)) return rules
-  const { [RETIRED_MODE]: _retired, ...manual } = rules.manual
+/** Drops retired modes, including ones an older device still syncs. */
+export function withoutRetiredModes<T extends Pick<Document, 'modes' | 'manual' | 'grants'>>(rules: T): T {
+  const manualIds = Object.keys(rules.manual)
+  if (!rules.modes.some(({ id }) => RETIRED_MODES.has(id)) &&
+      !manualIds.some(id => RETIRED_MODES.has(id)) && !rules.grants.some(({ mode }) => RETIRED_MODES.has(mode))) return rules
   return {
     ...rules,
-    modes: rules.modes.filter(({ id }) => id !== RETIRED_MODE),
-    manual,
-    grants: rules.grants.filter(({ mode }) => mode !== RETIRED_MODE),
+    modes: rules.modes.filter(({ id }) => !RETIRED_MODES.has(id)),
+    manual: Object.fromEntries(Object.entries(rules.manual).filter(([id]) => !RETIRED_MODES.has(id))),
+    grants: rules.grants.filter(({ mode }) => !RETIRED_MODES.has(mode)),
   }
 }
 
 export function upgradePresets(saved: Document): Document {
-  const doc = withoutRetiredMode(saved)
-  const windows = doc.windows?.some(({ mode }) => mode === RETIRED_MODE)
-    ? doc.windows.filter(({ mode }) => mode !== RETIRED_MODE)
+  const doc = withoutRetiredModes(saved)
+  const windows = doc.windows?.some(({ mode }) => RETIRED_MODES.has(mode))
+    ? doc.windows.filter(({ mode }) => !RETIRED_MODES.has(mode))
     : doc.windows
   const version = doc.presets ?? 1
   if (version >= PRESETS) return windows === doc.windows ? doc : { ...doc, windows }
@@ -126,8 +126,8 @@ export function upgradePresets(saved: Document): Document {
   // each mode's entertainment quiz with one shared quiz, keeping Dolo's; v11 asks each
   // entertainment pass for its length instead of a fixed one; v12 shortens untouched night
   // passes from 60 and 30 minutes to 50 and 25; v13 moves untouched Active Projects
-  // hours; v14 adds VLC V2.0; v15 adds High-Friction Project; v16 retires a reminder; v17 extends
-  // Discord to desktop, adding its Mac app.
+  // hours; v14 adds VLC V2.0; v15 added a reminder that v18 retires; v16 retires a reminder;
+  // v17 extends Discord to desktop, adding its Mac app.
   const preset = defaults(doc.generatedAt).modes
   const legacy = doc.modes as (Mode & Legacy)[]
   const accessQuiz = doc.accessQuiz ?? [legacy.find(m => m.id === 'dolo'), ...legacy].find(m => m?.accessQuiz?.length)?.accessQuiz ?? entertainment
@@ -152,10 +152,7 @@ export function upgradePresets(saved: Document): Document {
   const settings = version < 12 && kept.nightMinutes === 60 && kept.lateNightMinutes === 30 ? { ...kept, nightMinutes: 50, lateNightMinutes: 25 } : kept
   const grants = doc.grants.map(g => ({ ...g, target: g.target ?? '' }))
   const reminders = version < 7 ? preset.filter(p => p.id === ACTIVE_PROJECTS_MODE && !modes.some(m => m.id === p.id)) : []
-  const all = [...modes, ...reminders]
-  const highFriction = preset.find(p => p.id === 'high-friction-project')!
-  if (version < 15 && !all.some(m => m.id === highFriction.id)) all.splice(all.findIndex(m => m.id === ACTIVE_PROJECTS_MODE) + 1 || all.length, 0, highFriction)
-  return { ...rest, presets: PRESETS, accessQuiz, settings, modes: all, grants, windows: windows ?? [] }
+  return { ...rest, presets: PRESETS, accessQuiz, settings, modes: [...modes, ...reminders], grants, windows: windows ?? [] }
 }
 // NOAA solar geometry. Calculate locally; coordinates never leave this device.
 export function sunset(date: Date, latitude: number, longitude: number): number | null {
