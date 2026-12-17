@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { choosesLength, defaults, regenerate, reminderWindow, epoch, enableMode, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
+import { choosesLength, defaults, forwardsCodes, regenerate, reminderWindow, epoch, enableMode, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
 import { reconcileRules, sharedRules } from '../../src/lib/situate/sharing'
 const date = (day:number,hour:number,minute=0) => new Date(2026,9,17+day,hour,minute).getTime()
 // Clock times only: sunset would otherwise follow the machine's time zone.
@@ -377,4 +377,13 @@ test('fields from a newer client survive an older client editing the rules', () 
   const {publish}=reconcileRules(edited,remote,'mac',date(0,12))!
   expect(publish!.future).toEqual({kept:true})
   expect(publish!.modes.find(m=>m.id==='dolo')).toMatchObject({description:'Edit',futureField:1})
+})
+test('discord and signal forward no sign-in codes unless turned on', () => {
+  const app=(value:string,codes?:boolean)=>({ id:`app:${value}`, category:'social' as const, kind:'app' as const, value, codes })
+  for (const value of ['com.discord','org.thoughtcrime.securesms']) {
+    expect(forwardsCodes(app(value))).toBe(false)
+    expect(forwardsCodes(app(value,true))).toBe(true)
+  }
+  expect(forwardsCodes(app('com.whatsapp'))).toBe(true)
+  expect(forwardsCodes(app('com.whatsapp',false))).toBe(false)
 })

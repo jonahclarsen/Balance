@@ -64,9 +64,13 @@ fn number(v: &Value) -> i64 {
         .or_else(|| v.as_f64().map(|v| v as i64))
         .unwrap_or(0)
 }
+/// Apps whose blocked notifications forward no sign-in codes unless turned on.
+/// Mirrors `NO_CODES_BY_DEFAULT` in src/lib/situate/core.ts.
+const NO_CODES_BY_DEFAULT: [&str; 2] = ["com.discord", "org.thoughtcrime.securesms"];
 fn public_target(target: &Value) -> Value {
-    // Default mirrors `forwardsCodes` in src/lib/situate/core.ts.
-    let codes = target["codes"].as_bool().unwrap_or(target["value"] != "com.discord");
+    let codes = target["codes"].as_bool().unwrap_or_else(|| {
+        !target["value"].as_str().is_some_and(|v| NO_CODES_BY_DEFAULT.contains(&v))
+    });
     json!({"id":target["id"],"kind":target["kind"],"value":target["value"],"category":target["category"],"codes":codes})
 }
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
@@ -735,10 +739,12 @@ mod tests {
         }
     }
     #[test]
-    fn discord_codes_are_off_unless_turned_on() {
+    fn discord_and_signal_codes_are_off_unless_turned_on() {
         let t = |v: Value| public_target(&v)["codes"].clone();
         assert_eq!(t(json!({"kind":"app","value":"com.discord"})), json!(false));
         assert_eq!(t(json!({"kind":"app","value":"com.discord","codes":true})), json!(true));
+        assert_eq!(t(json!({"kind":"app","value":"org.thoughtcrime.securesms"})), json!(false));
+        assert_eq!(t(json!({"kind":"app","value":"org.thoughtcrime.securesms","codes":true})), json!(true));
         assert_eq!(t(json!({"kind":"app","value":"com.whatsapp"})), json!(true));
         assert_eq!(t(json!({"kind":"app","value":"com.whatsapp","codes":false})), json!(false));
     }

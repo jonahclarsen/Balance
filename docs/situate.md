@@ -147,7 +147,7 @@ blocking. Notifications from blocked apps are cancelled, including messages cont
 A 4–8 digit number (other than a year from two years ago to six years ahead,
 part of a phone number, or an amount), or the words “verification code”, produces
 a Balance **Sign-in code received** notification instead, unless that app's
-**Codes** toggle in the blocked list is off (it is off by default for Discord). It shows only the extracted
+**Codes** toggle in the blocked list is off (it is off by default for Discord and Signal). It shows only the extracted
 number(s) and app name, with no sender or message text. If the phrase is present
 but no matching number is available, it shows only the app name. Balance needs
 notification permission for these replacement notices. Repeated copies of the same
