@@ -778,6 +778,43 @@ test('list modal collapses at the keyboard boundary and expands for upward wheel
   expectWithinVisualPixel(afterKeyboardResume.selectedTop, before.selectedTop)
 })
 
+test('tapping through a long list modal keeps the next row under the same spot', async ({ page }, testInfo) => {
+  const dialog = await openLongGroceriesOverlay(page)
+  const body = dialog.locator('.overlay-body')
+  const box = (await body.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height * 0.6 }
+  const tap = () => testInfo.project.use.hasTouch ? page.touchscreen.tap(point.x, point.y) : page.mouse.click(point.x, point.y)
+  const rowIdAtPoint = () => page.evaluate(({ x, y }) =>
+    document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-plan-item-id]')?.dataset.planItemId, point)
+  const waitForScrollToSettle = async () => {
+    let previous = -1
+    await expect.poll(async () => {
+      const current = await body.evaluate((element) => element.scrollTop)
+      const settled = current === previous
+      previous = current
+      return settled
+    }, { intervals: [120] }).toBe(true)
+  }
+
+  for (let tapIndex = 0; tapIndex < 4; tapIndex += 1) {
+    const tappedId = await rowIdAtPoint()
+    expect(tappedId).toBeTruthy()
+    await tap()
+    await expect(dialog.locator('.plan-row.selected')).toHaveAttribute('data-plan-item-id', tappedId!)
+    await waitForScrollToSettle()
+
+    const next = await dialog.locator('.plan-row.selected').evaluate((selected) => {
+      const rows = Array.from(selected.closest('.list-panel')!.querySelectorAll<HTMLElement>('[data-plan-item-id]'))
+      const rect = rows[rows.indexOf(selected as HTMLElement) + 1].getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom }
+    })
+    // It stops as near the top as keeps the finger 16px inside the next row
+    // (or centered on a shorter row).
+    if (next.bottom - next.top >= 32) expect(Math.abs(next.bottom - 16 - point.y)).toBeLessThanOrEqual(2)
+    else expect(Math.abs((next.top + next.bottom) / 2 - point.y)).toBeLessThanOrEqual(2)
+  }
+})
+
 function modalGeometry(element: Element) {
   if (!(element instanceof HTMLElement)) throw new Error('Expected the overlay body')
   const card = element.closest<HTMLElement>('.overlay-card')

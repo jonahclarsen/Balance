@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
+  import { limitScrollForNextTap } from './fingerScroll'
   import { pinnedParentsLine } from './itemScroll'
   import { buildItemTimeWarnings, findPlanItem, isURL, itemLinkFromAnchor, itemMetricLink, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
   import { openExternalURLFromShortcut } from './externalLinks'
@@ -79,6 +80,15 @@
 
   const selectionScrollDurationMs = 235
 
+  // Touch adjustment can move a tap's click toward its target's center, so
+  // keep where the finger actually pressed.
+  let pressY: number | null = null
+  function selectTappedItem(itemId: Id, clickY: number | undefined) {
+    const tapY = clickY === undefined ? undefined : pressY ?? clickY
+    pressY = null
+    selectItem(itemId, true, false, tapY)
+  }
+
   // Drop a stale selection when the item it pointed at disappears.
   $: if (selectedItemId && !findPlanItem(instance.items, selectedItemId)) selectedItemId = null
   $: selectedItemIdSet = new Set(selectedItemId ? [selectedItemId] : [])
@@ -125,14 +135,14 @@
   // so the next keystroke still reaches handleKeydown) and scrolls it into view.
   // Moving down checks off the row being left; moving up reopens both the row
   // being left and the row being selected. Clicking a different row completes
-  // the previous row.
-  function selectItem(itemId: Id, selectedItemDone?: boolean, updateWhenUnchanged = false) {
+  // the previous row. A tap's viewport Y keeps the row after it under the finger.
+  function selectItem(itemId: Id, selectedItemDone?: boolean, updateWhenUnchanged = false, tapY?: number) {
     const previousItemId = selectedItemId
     selectedItemId = itemId
     if (selectedItemDone !== undefined && (previousItemId !== itemId || updateWhenUnchanged)) {
       updateItemsForSelectionMove(previousItemId, itemId, selectedItemDone)
     }
-    void focusSelectedRow('smooth')
+    void focusSelectedRow('smooth', tapY)
   }
 
   function updateItemsForSelectionMove(itemId: Id | null, nextItemId: Id, done: boolean) {
@@ -149,7 +159,7 @@
     }
   }
 
-  async function focusSelectedRow(behavior: ScrollBehavior) {
+  async function focusSelectedRow(behavior: ScrollBehavior, tapY?: number) {
     await tick()
     if (!selectedItemId || !panel) return
 
@@ -159,7 +169,7 @@
     const focusTarget = row?.querySelector<HTMLElement>('.item-text-display')
     if (focusTarget && row) {
       focusTarget.focus({ preventScroll: true })
-      scrollRowNearTop(row, behavior)
+      scrollRowNearTop(row, behavior, tapY)
     }
   }
 
@@ -181,7 +191,17 @@
     animateBottomCollapse(0)
   }
 
-  function scrollRowNearTop(row: HTMLElement, behavior: ScrollBehavior) {
+  // The viewport delta to scroll by, limited after a tap so the next row lands
+  // under the finger.
+  function scrollDeltaForRow(row: HTMLElement, delta: number, tapY: number | undefined) {
+    if (tapY === undefined || !panel) return delta
+    const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-plan-item-id]'))
+      .filter((candidate) => candidate.getClientRects().length > 0)
+    const next = rows[rows.indexOf(row) + 1]
+    return next ? limitScrollForNextTap(delta, next.getBoundingClientRect(), tapY) : delta
+  }
+
+  function scrollRowNearTop(row: HTMLElement, behavior: ScrollBehavior, tapY?: number) {
     const scrollContainer = findScrollContainer(row)
     // A parent row pinned above its children sits below its own place, so
     // measure from its shell to scroll it back there in full.
@@ -197,7 +217,7 @@
       )
       const targetTop = Math.max(
         0,
-        scrollContainer.scrollTop + (rowRect.top - selectionTop) / effectiveZoom,
+        scrollContainer.scrollTop + scrollDeltaForRow(row, rowRect.top - selectionTop, tapY) / effectiveZoom,
       )
       const expandedMaxScrollTop = Math.max(
         0,
@@ -217,7 +237,7 @@
       visibleTop + (window.innerHeight - visibleTop) * 0.08,
       (pinnedParentsLine(row) ?? -Infinity) + 8,
     )
-    scrollToPosition(null, Math.max(0, window.scrollY + rowRect.top - selectionTop), behavior, 0)
+    scrollToPosition(null, Math.max(0, window.scrollY + scrollDeltaForRow(row, rowRect.top - selectionTop, tapY)), behavior, 0)
   }
 
   function scrollToPosition(
@@ -470,7 +490,7 @@
 </script>
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-<div class="list-panel checklist-panel" data-balance-link={`balance://list/${instance.id}`} role="list" bind:this={panel} on:keydown={handleKeydown}>
+<div class="list-panel checklist-panel" data-balance-link={`balance://list/${instance.id}`} role="list" bind:this={panel} on:keydown={handleKeydown} on:pointerdown={(event) => (pressY = event.clientY)}>
   {#if instance.items.length === 0}
     <p class="empty">This list generated no items.</p>
   {/if}
@@ -493,7 +513,7 @@
       {metrics}
       {notes}
       selectedItemIds={selectedItemIdSet}
-      onLockedSelect={(itemId) => selectItem(itemId, true)}
+      onLockedSelect={selectTappedItem}
       onOpenLink={(link, itemId) => onOpenLink(link, itemId)}
       onEditTemplate={onEditTemplate}
       {showEditShortcutHint}

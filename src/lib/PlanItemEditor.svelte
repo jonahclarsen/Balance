@@ -85,7 +85,8 @@
   export let onOpenLink: (link: ItemLink, itemId: Id) => void = () => {}
   // Locked (generated) list items can't be edited, but clicking one selects it so
   // it can be marked done / navigated by keyboard from the list view.
-  export let onLockedSelect: (itemId: Id) => void = () => {}
+  // tapY is the viewport Y of the pointer press that selected the row, if any.
+  export let onLockedSelect: (itemId: Id, tapY?: number) => void = () => {}
   // When set on a locked (generated) list item, an edit button is shown that
   // jumps to the matching item on the list-templates page so it can be edited.
   export let onEditTemplate: ((itemId: Id) => void) | null = null
@@ -839,7 +840,7 @@
     const target = event.target instanceof Element ? event.target : null
     if (target?.closest('a, button, input, textarea, select, [contenteditable="true"], .time-range, .check-target')) return
 
-    onLockedSelect(item.id)
+    onLockedSelect(item.id, event.detail > 0 ? event.clientY : undefined)
   }
 
   function focusTextInputAtOffset(input: HTMLDivElement, offset: number) {
