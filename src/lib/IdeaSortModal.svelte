@@ -93,8 +93,9 @@
   // briefly floats above the buttons to confirm what was pressed.
   let echo: { label: string; id: number } | null = null
   let echoId = 0
-  // The first card appears plainly; every later one glitches in.
+  // The first card appears plainly; every later one warps in.
   let warpReady = false
+  let warpFilter: SVGFilterElement
 
   // Ideas that stopped being top-level ideas elsewhere, such as indented under
   // another idea while the sort waited on the Ideas page.
@@ -148,68 +149,63 @@
     total += 1
   }
 
-  // A brief glitch as the next card arrives: the card swings in while red
-  // and cyan copies jitter beside it and torn bands slide sideways, settling in
-  // 300-500 ms. Everything moves by transform and clip only, so the compositor
-  // draws it at the same cost whatever the idea's length (an SVG displacement
-  // filter here dropped WebKit to a few frames per warp on long ideas). Purely
-  // visual; the decision has already saved and the next key works at once.
+  // About five lines of idea text: taller cards warp without the filter.
+  const WARP_FILTER_MAX_HEIGHT = 160
+
+  // A brief trippy warp as the next card arrives: per-channel displacement
+  // through animated noise, settling in 300-500 ms. Purely visual; the
+  // decision has already saved and the next key works at once.
   function warpIn(card: HTMLElement) {
-    if (!warpReady || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!warpReady || !warpFilter || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       warpReady = true
       return
     }
     const duration = 300 + Math.random() * 200
     const turn = Math.random() < .5 ? -1 : 1
-    // Pivot on the part of the card the list shows.
-    const box = card.getBoundingClientRect()
-    const view = card.parentElement!.getBoundingClientRect()
-    const top = Math.max(box.top, view.top) - box.top
-    const bottom = Math.min(box.bottom, view.bottom) - box.top
-    card.style.transformOrigin = `50% ${(top + bottom) / 2}px`
+    const noise = warpFilter.querySelector('feTurbulence')!
+    const maps = warpFilter.querySelectorAll('feDisplacementMap')
+    const hue = warpFilter.querySelector('feColorMatrix[type="hueRotate"]')!
+    noise.setAttribute('seed', String(Math.floor(Math.random() * 1000)))
+    // The filter costs for every pixel it covers, so a card of more than a
+    // few lines dropped WebKit to a few frames per warp, even when cut to what
+    // the list shows. Taller cards keep the swing alone, which the compositor
+    // draws, pivoting on the part the list shows.
+    const filtered = card.offsetHeight <= WARP_FILTER_MAX_HEIGHT
+    if (filtered) card.style.filter = 'url(#idea-sort-warp)'
+    else {
+      const box = card.getBoundingClientRect()
+      const view = card.parentElement!.getBoundingClientRect()
+      card.style.transformOrigin = `50% ${(Math.max(box.top, view.top) + Math.min(box.bottom, view.bottom)) / 2 - box.top}px`
+    }
     const motion = card.animate([
       { transform: `perspective(700px) rotateY(${turn * 28}deg) skewX(${turn * -16}deg) scale(.82, 1.12)`, opacity: .15 },
       { transform: `perspective(700px) rotateY(${turn * -7}deg) skewX(${turn * 5}deg) scale(1.04, .97)`, opacity: 1, offset: .55 },
       { transform: 'none', opacity: 1 },
     ], { duration, easing: 'cubic-bezier(.2, .7, .3, 1)' })
-
-    // Bands are placed within the visible part so a long card glitches where
-    // it can be seen.
-    const span = Math.max(1, bottom - top)
-    const height = Math.max(1, box.height)
-    const band = (size: number) => {
-      const at = top + Math.random() * span * (1 - size)
-      return `inset(${(at / height) * 100}% 0 ${(1 - (at + span * size) / height) * 100}% 0)`
+    let started: number | null = null
+    let frame = 0
+    const draw = (now: number) => {
+      started ??= now
+      const t = Math.min(1, (now - started) / duration)
+      const left = (1 - t) ** 2
+      const wobble = 1 + .45 * Math.sin(t * Math.PI * 5)
+      const strength = 90 * left * wobble
+      noise.setAttribute('baseFrequency', `${.004 + .02 * left + .006 * Math.sin(t * 9)} ${.03 + .09 * left}`)
+      maps[0]!.setAttribute('scale', String(strength))
+      maps[1]!.setAttribute('scale', String(-strength * .7))
+      maps[2]!.setAttribute('scale', String(strength * 1.5))
+      hue.setAttribute('values', String(turn * 220 * left))
+      if (t < 1) frame = requestAnimationFrame(draw)
+      else stop()
     }
-    const steps = 9
-    const content = [...card.childNodes]
-    const ghost = (kind: string, frame: (left: number) => Keyframe) => {
-      const copy = document.createElement('div')
-      copy.className = `idea-sort-ghost ${kind}`
-      copy.setAttribute('aria-hidden', 'true')
-      copy.inert = true
-      for (const child of content) copy.append(child.cloneNode(true))
-      for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id')
-      card.append(copy)
-      const keyframes = Array.from({ length: steps }, (_, i) => ({ ...frame((1 - i / steps) ** 2), easing: 'steps(1, end)' }))
-      const animation = copy.animate([...keyframes, { transform: 'none', opacity: 0, clipPath: 'none' }], { duration, fill: 'forwards' })
-      return { copy, animation }
-    }
-    const jitter = (left: number, reach: number) => (Math.random() - .3) * turn * reach * left
-    const ghosts = [
-      ghost('red', (left) => ({ transform: `translate(${jitter(left, 26)}px, ${jitter(left, 6)}px)`, opacity: .85 * Math.sqrt(left), clipPath: Math.random() < .4 ? band(.35 + Math.random() * .5) : 'none' })),
-      ghost('cyan', (left) => ({ transform: `translate(${-jitter(left, 26)}px, ${jitter(left, 6)}px)`, opacity: .85 * Math.sqrt(left), clipPath: Math.random() < .4 ? band(.35 + Math.random() * .5) : 'none' })),
-      ghost('tear', (left) => ({ transform: `translateX(${jitter(left, 60)}px)`, opacity: left > .05 ? 1 : 0, clipPath: band(.06 + Math.random() * .16) })),
-    ]
     const stop = () => {
+      cancelAnimationFrame(frame)
       motion.cancel()
-      for (const { copy, animation } of ghosts) {
-        animation.cancel()
-        copy.remove()
-      }
+      card.style.filter = ''
       card.style.transformOrigin = ''
     }
-    motion.onfinish = stop
+    if (filtered) frame = requestAnimationFrame(draw)
+    else motion.onfinish = stop
     return { destroy: stop }
   }
 
@@ -681,6 +677,20 @@
   {/if}
 </OverlayModal>
 
+<svg class="idea-sort-warp" aria-hidden="true" width="0" height="0">
+  <filter id="idea-sort-warp" bind:this={warpFilter} x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.01 0.05" numOctaves="2" result="noise" />
+    <!-- Each colour channel is displaced by its own amount, then recombined. -->
+    {#each ['1 0 0 0 0  0 0 0 0 0  0 0 0 0 0', '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0', '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0'] as channel, i (i)}
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" />
+      <feColorMatrix type="matrix" values={`${channel}  0 0 0 1 0`} result={`channel-${i}`} />
+    {/each}
+    <feBlend in="channel-0" in2="channel-1" mode="screen" result="red-green" />
+    <feBlend in="red-green" in2="channel-2" mode="screen" />
+    <feColorMatrix type="hueRotate" values="0" />
+  </filter>
+</svg>
+
 {#if active && openClip && current}
   {#key openClip.id}
     <VoiceIdeaModal
@@ -740,23 +750,11 @@
   @media (prefers-reduced-motion: reduce) {
     .idea-sort-shrunk { animation: none; }
   }
-  /* Glitch copies laid over the arriving card (see warpIn). */
-  :global(.idea-sort-ghost) {
+  .idea-sort-warp {
     position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: inherit;
-    border-radius: inherit;
+    width: 0;
+    height: 0;
+    overflow: hidden;
     pointer-events: none;
-    will-change: transform, opacity;
   }
-  :global(.idea-sort-ghost.red), :global(.idea-sort-ghost.red *) { color: #ff2a4f !important; }
-  :global(.idea-sort-ghost.cyan), :global(.idea-sort-ghost.cyan *) { color: #00d8ff !important; }
-  :global(.idea-sort-ghost.red *), :global(.idea-sort-ghost.cyan *) {
-    background: transparent !important;
-    border-color: currentColor !important;
-  }
-  :global(.idea-sort-ghost.tear) { background: var(--paper-strong); }
 </style>
