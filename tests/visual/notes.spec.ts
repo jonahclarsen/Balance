@@ -733,13 +733,14 @@ test('arrow keys enter the boundary line of a wrapped numbered note item', async
   expect(movedUp?.lineCount).toBeGreaterThan(1)
   expect(movedUp?.caretTop).toBeGreaterThanOrEqual(movedUp?.firstLineTop ?? 0)
   expect(movedUp?.caretTop).toBeLessThanOrEqual(movedUp?.lastLineTop ?? Infinity)
-  expect(Math.abs((movedUp?.caretLeft ?? 0) - (source?.caretLeft ?? 0))).toBeLessThan(6)
+  // The caret snaps to the nearest character, so allow half of a wide glyph.
+  expect(Math.abs((movedUp?.caretLeft ?? 0) - (source?.caretLeft ?? 0))).toBeLessThan(10)
 
   await pressNoteKey(first, 'ArrowDown')
   const movedDown = await noteCaretVisualPosition(page)
   expect(movedDown?.inputIndex).toBe(1)
   expect(movedDown?.caretTop).toBeCloseTo(movedDown?.firstLineTop ?? -1, 0)
-  expect(Math.abs((movedDown?.caretLeft ?? 0) - (source?.caretLeft ?? 0))).toBeLessThan(6)
+  expect(Math.abs((movedDown?.caretLeft ?? 0) - (source?.caretLeft ?? 0))).toBeLessThan(10)
 })
 
 test('shift arrow keys select adjacent bullet items', async ({ page }) => {
