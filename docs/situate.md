@@ -82,8 +82,10 @@ or planner database is involved. Website permissions cover custom domains and
 embedded media. A blocked page's quiz link passes only its host name, which the quiz shows. Blocking facebook.com leaves Meta's work tools open (business, adsmanager
 and developers.facebook.com, including Events Manager) unless a target names them. Blocking claude.ai leaves its settings
 (such as `claude.ai/new#settings/usage`) open. It checks pages and single-page navigation once per second.
-A stale connected feed restores the configured boundaries until Balance refreshes
-it. Before the first successful connection, the popup reports setup is incomplete.
+If Balance isn't running when a block is due, the feed goes stale 10 seconds later and
+the extension restores the configured boundaries until Balance refreshes it. Heads-ups
+and reminders never make it stale, and after sleep the extension gives Balance 5 seconds
+to refresh it first. Before the first successful connection, the popup reports setup is incomplete.
 
 For Frank, the companion can refresh all thread IDs from its existing session index.
 No Frank code changes or Discord token are needed. Run:

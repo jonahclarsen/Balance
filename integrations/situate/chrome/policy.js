@@ -4,6 +4,11 @@ export function effectiveStatus(status, now = Date.now()) {
   if (status.enabled && status.refreshAt <= now) return { ...status, aiBlocked: true, stale: true, modes: status.modes.map(m => ({ ...m, active: true, targets: m.allTargets ?? m.targets })) }
   return status
 }
+// After the computer sleeps, the feed is out of date until Balance's next rewrite. Keep its
+// last rules until it has been seen out of date (since `since`) for this long.
+export const SETTLE_MS = 5000
+export const staleSince = (status, since, now = Date.now()) => status?.enabled && status.refreshAt <= now ? since ?? now : null
+export const settle = (status, since, now = Date.now()) => since !== null && now - since < SETTLE_MS ? { ...status, refreshAt: since + SETTLE_MS } : status
 // Work tools on a blocked site's subdomains stay open unless a target names them.
 const WORK_SUBDOMAINS = { 'facebook.com': ['business', 'adsmanager', 'developers'] }
 const clean = host => host.toLowerCase().replace(/\.$/, '')

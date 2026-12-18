@@ -31,5 +31,15 @@ test('unpacked Situate extension keeps its ID and gates an actual browser tab', 
     },status)
     await expect(page.locator('#balance-situate-gate')).toHaveCount(0)
     await expect(page.getByRole('heading',{name:'Synthetic private chat'})).toBeVisible()
+    // A feed that stays out of date restores the gate, but not the moment it lapses.
+    Object.assign(status.modes[0],{allTargets:[{id:'fixture',kind:'domain',category:'ai',value:'situate.test'}]})
+    status.refreshAt=Date.now()-1000
+    await worker.evaluate(value=>{
+      const api=(globalThis as unknown as {chrome:{runtime:{sendNativeMessage:()=>Promise<unknown>}}}).chrome
+      api.runtime.sendNativeMessage=async()=>value
+    },status)
+    await page.waitForTimeout(2500)
+    await expect(page.locator('#balance-situate-gate')).toHaveCount(0)
+    await expect(page.locator('#balance-situate-gate')).toBeVisible({timeout:10_000})
   } finally { await context.close() }
 })

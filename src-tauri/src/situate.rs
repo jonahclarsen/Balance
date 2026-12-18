@@ -77,6 +77,9 @@ const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 /// How far ahead `changeAt` looks. Widgets show changes within the hour, so
 /// they also need to know when one enters that hour.
 const CHANGE_HORIZON_MS: i64 = 24 * 60 * 60_000;
+/// How long after a block is due the desktop feed counts as stale. Balance rewrites
+/// the feed within seconds, so integrations see staleness only when it isn't running.
+const STALE_GRACE_MS: i64 = 10_000;
 /// Modes that newer Balance versions removed. Older devices can still sync them.
 const RETIRED_MODES: [&str; 2] = ["no-active-project", "high-friction-project"];
 fn active_projects_override(doc: &Value, id: &str) -> Option<(i64, i64)> {
@@ -128,9 +131,11 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         .unwrap_or(number(&doc["generatedAt"]));
     let end = epoch.map(|e| number(&e["end"])).unwrap_or(now + 60_000);
     let grants = doc["grants"].as_array().cloned().unwrap_or_default();
-    // Desktop also uses refreshAt to detect stale integration feeds. On Android
-    // it schedules a device wakeup, so only report real future rule boundaries.
-    let mut refresh = if platform == "android" && epoch.is_none() {
+    // On desktop, integrations block everything once refreshAt passes, so it covers
+    // only times that can start a block, never heads-ups or reminders. On Android
+    // it schedules a device wakeup, so it reports every real future rule boundary.
+    let android = platform == "android";
+    let mut refresh = if android && epoch.is_none() {
         epochs.into_iter().flatten()
             .map(|e| number(&e["at"]))
             .filter(|&at| at > now)
@@ -158,19 +163,15 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
             let mut active = false;
             if let Some((start, stop)) = active_projects_override(doc, id) {
                 active = start <= now && now < stop;
-                if start > now {
-                    refresh = refresh.min(start);
-                } else if stop > now {
-                    refresh = refresh.min(stop);
+                if android && stop > now {
+                    refresh = refresh.min(if start > now { start } else { stop });
                 }
             }
             for window in doc["windows"].as_array().into_iter().flatten().filter(|w| w["mode"] == id) {
                 let (start, stop) = (number(&window["at"]), number(&window["end"]));
                 active |= start <= now && now < stop;
-                if start > now {
-                    refresh = refresh.min(start);
-                } else if stop > now {
-                    refresh = refresh.min(stop);
+                if android && stop > now {
+                    refresh = refresh.min(if start > now { start } else { stop });
                 }
             }
             modes.push(json!({"id":id,"name":mode["name"],"description":mode["description"],"color":mode["color"],"active":active,"reminder":true,"targets":[],"allTargets":[]}));
@@ -195,7 +196,7 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         };
         for grant in &grants {
             let until = number(&grant["until"]);
-            if until > now && (platform != "android" || grant["mode"] == id) {
+            if until > now && (!android || grant["mode"] == id) {
                 refresh = refresh.min(until);
             }
         }
@@ -215,7 +216,7 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
                     let notice = on - minutes * 60_000;
                     if now >= notice {
                         reached = Some(reached.map_or(minutes, |r: i64| r.min(minutes)));
-                    } else {
+                    } else if android {
                         refresh = refresh.min(notice);
                     }
                 }
@@ -238,7 +239,11 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         }
         modes.push(json!({"id":id,"name":mode["name"],"description":mode["description"],"color":mode["color"],"active":active,"soon":soon,"targets":targets,"allTargets":mode["targets"].as_array().into_iter().flatten().map(public_target).collect::<Vec<_>>()}));
     }
-    let refresh_at = (platform != "android" || refresh < MAX_SAFE_INTEGER).then_some(refresh);
+    let refresh_at = if android {
+        (refresh < MAX_SAFE_INTEGER).then_some(refresh)
+    } else {
+        Some(refresh + STALE_GRACE_MS)
+    };
     json!({"version":1,"modes":modes,"aiBlocked":ai_blocked,"countdownUntil":countdown,"refreshAt":refresh_at,"enabled":true,"quizUrl":"balance://situate?mode=touch-grass"})
 }
 // Async: on Android a synchronous command holds the WebView's JavaScript
@@ -920,6 +925,22 @@ mod tests {
         assert_eq!(status(&d, "android", 3_600_000)["aiBlocked"], true);
     }
     #[test]
+    fn desktop_feed_goes_stale_only_after_a_block_is_due() {
+        let mut d = fixture();
+        d["epochs"] = json!([{"at":0,"end":3_600_000,"phase":"day"},{"at":3_600_000,"end":7_200_000,"phase":"night"}]);
+        d["modes"][0]["eveningOnly"] = json!(true);
+        d["modes"][0]["headsUp"] = json!([15, 5]);
+        d["modes"].as_array_mut().unwrap().push(json!({"id":"active-projects","name":"Active Projects","platforms":["mac"],"reminder":{"from":0,"until":60}}));
+        d["windows"] = json!([{"mode":"active-projects","at":0,"end":1_000_000}]);
+        // Neither the reminder's end nor the 15- and 5-minute heads-ups count.
+        for now in [60_000, 2_700_000, 3_300_000] {
+            assert_eq!(status(&d, "mac", now)["refreshAt"], 3_600_000 + STALE_GRACE_MS);
+        }
+        // A pass ending starts a block.
+        d["grants"] = json!([{"mode":"touch-grass","target":"","epoch":3_600_000,"until":5_000_000}]);
+        assert_eq!(status(&d, "mac", 3_700_000)["refreshAt"], 5_000_000 + STALE_GRACE_MS);
+    }
+    #[test]
     fn android_does_not_poll_when_no_rule_transition_is_due() {
         let mut d = fixture();
         d["modes"][0]["platforms"] = json!(["mac", "android"]);
@@ -927,7 +948,7 @@ mod tests {
         d["epochs"] = json!([{"at":100,"end":300,"phase":"day"}]);
         d["grants"] = json!([{"mode":"touch-grass","epoch":100,"until":MAX_SAFE_INTEGER}]);
         assert_eq!(status(&d, "android", 400)["refreshAt"], Value::Null);
-        assert_eq!(status(&d, "mac", 400)["refreshAt"], 60_400);
+        assert_eq!(status(&d, "mac", 400)["refreshAt"], 70_400);
         d["epochs"] = json!([{"at":500,"end":1_000,"phase":"night"}]);
         d["grants"][0]["until"] = json!(800);
         assert_eq!(status(&d, "android", 400)["refreshAt"], 500);

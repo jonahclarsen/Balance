@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blockedBy, effectiveStatus } from './policy.js'
+import { blockedBy, effectiveStatus, settle, staleSince, SETTLE_MS } from './policy.js'
 const target={id:'yt',kind:'domain',value:'youtube.com',category:'entertainment'}
 const fixture=()=>({version:1,enabled:true,refreshAt:Date.now()+100000,modes:[{id:'dolo',name:'Dolo',active:true,targets:[target],allTargets:[target]}]})
 test('domain matching prevents suffix bypasses without blocking unrelated domains',()=>{
@@ -24,6 +24,16 @@ test('Claude settings stay open while claude.ai is blocked',()=>{
 test('a stale unlocked snapshot restores targets instead of extending a pass',()=>{
  const d=fixture();d.modes[0].targets=[];d.modes[0].active=false;d.refreshAt=1
  assert.equal(effectiveStatus(d).aiBlocked,true);assert.equal(blockedBy(d,'https://youtube.com').length,1)
+})
+test('a feed just found stale keeps its rules until it stays stale',()=>{
+ const d=fixture(),now=Date.now();d.modes[0].targets=[];d.modes[0].active=false
+ assert.equal(staleSince(d,null,now),null);assert.equal(settle(d,null,now),d)
+ d.refreshAt=now-3600000
+ const since=staleSince(d,null,now);assert.equal(since,now)
+ assert.equal(effectiveStatus(settle(d,since,now),now).stale,undefined)
+ const later=now+SETTLE_MS;assert.equal(staleSince(d,since,later),now)
+ assert.equal(effectiveStatus(settle(d,since,later),later).stale,true)
+ d.refreshAt=later+60000;assert.equal(staleSince(d,since,later),null)
 })
 test('a chosen Discord channel blocks only its threads',()=>{
  const d=fixture();d.modes[0].targets=d.modes[0].allTargets=[{id:'frank',kind:'discord',value:'456',category:'ai'}]

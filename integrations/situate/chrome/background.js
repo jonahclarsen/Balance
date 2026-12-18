@@ -1,12 +1,15 @@
-import { effectiveStatus, blockedBy } from './policy.js'
+import { effectiveStatus, blockedBy, settle, staleSince } from './policy.js'
 let snapshot
 let pending
+let since = null
 async function status() {
   if (!pending) pending = chrome.runtime.sendNativeMessage('app.balance.situate', { type:'status' })
     .then(async value => { if(value.version !== 1) throw new Error('Invalid status'); snapshot=value; await chrome.storage.local.set({ situate:value }); return value })
     .catch(async () => { snapshot ??= (await chrome.storage.local.get('situate')).situate; return snapshot })
     .finally(() => { pending=null })
-  return effectiveStatus(await pending)
+  const value = await pending
+  since = staleSince(value, since)
+  return effectiveStatus(settle(value, since))
 }
 chrome.runtime.onMessage.addListener((message,sender,reply) => {
   if (message.type === 'status' && !sender.tab) { status().then(s => reply(s ?? { error:'Open Balance and install the Situate native host.' })); return true }
