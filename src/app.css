@@ -6407,31 +6407,6 @@ textarea.note-title {
     align-items: center;
   }
 
-  .mobile-header-quick-add {
-    position: relative;
-  }
-
-  .mobile-task-idea-drop {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    display: grid;
-    place-items: center;
-    min-height: 44px;
-    padding: 0 14px;
-    border: 1px dashed var(--accent-strong);
-    border-radius: 8px;
-    background: var(--paper-strong);
-    color: var(--accent-strong);
-    font-size: 14px;
-    white-space: nowrap;
-  }
-
-  .mobile-task-idea-drop.drop-external {
-    border-style: solid;
-    background: var(--active-nav);
-  }
-
   .mobile-header-actions button:active,
   .mobile-drawer-close-button:active {
     background: var(--active-nav);

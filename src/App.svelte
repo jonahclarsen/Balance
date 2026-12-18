@@ -5729,15 +5729,6 @@ return rows`
       .filter((item): item is PlanItem => item !== null)
   }
 
-  let draggingTaskToIdeas = false
-  const taskIdeaDrop = {
-    selector: '.mobile-task-idea-drop',
-    onDraggingChange: (dragging: boolean) => { draggingTaskToIdeas = dragging },
-    onDrop: (planId: Id, itemId: Id) => {
-      if (view === 'today' && activePlan?.id === planId) plannerStore.movePlanItemToIdeas(planId, itemId)
-    },
-  }
-
   // Dragging one selected task carries the whole selection with it.
   function movePlanItemFromDrag(planId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) {
     const selectedRoots = activeItemSurface() === 'plan' && activeTasks?.id === planId && selectedItemIdSet.has(sourceId)
@@ -7349,20 +7340,15 @@ return rows`
           </div>
         {/if}
         {#if isMobile && !mobileHeaderSelection}
-          <div class="mobile-header-quick-add">
-            <button
-              class="mobile-header-quick-add-button"
-              type="button"
-              title="Add idea"
-              aria-label="Add idea"
-              on:click={() => { void openQuickAdd({ record: true }) }}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
-            </button>
-            {#if view === 'today' && draggingTaskToIdeas}
-              <div class="mobile-task-idea-drop">Move to Ideas</div>
-            {/if}
-          </div>
+          <button
+            class="mobile-header-quick-add-button"
+            type="button"
+            title="Add idea"
+            aria-label="Add idea"
+            on:click={() => { void openQuickAdd({ record: true }) }}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
         {/if}
         {#if isAndroid}
           {#if mobileHeaderSelection}
@@ -7629,7 +7615,6 @@ return rows`
                     deleteItem={plannerStore.deletePlanItem}
                     deleteItemPreservingChildren={plannerStore.deletePlanItemPreservingChildren}
                     moveItem={movePlanItemFromDrag}
-                    externalDrop={isMobile && view === 'today' && activePlan?.id === plan.id && !mobileHeaderSelection ? taskIdeaDrop : undefined}
                     moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
                     outdentItem={plannerStore.outdentPlanItem}
                     historyRevision={$plannerStore.historyRevision}

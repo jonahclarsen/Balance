@@ -2485,31 +2485,6 @@ function createPlannerStore() {
 
     // ---- Idea groups (plan-item trees inside five fixed group records) ----
 
-    movePlanItemToIdeas(planId: Id, itemId: Id) {
-      const planDate = get(store).plans.find((plan) => plan.id === planId)?.date
-      if (!planDate) return
-
-      const itemIds = [itemId]
-      const completedParentIds: Id[] = []
-      const operations = [{ type: 'delete_plan_items', payload: { planId, planDate, itemIds, completedParentIds } }]
-      // The batch carries the Ideas entity patch alongside the relational delete.
-      commit('batch', { action: 'move_plan_item_to_ideas', operations }, (state) => {
-        const plan = state.plans.find((candidate) => candidate.id === planId)
-        const item = plan && findPlanItem(plan.items, itemId)
-        if (!plan || !item) return state
-
-        const [idea] = clonePlanItemsForPaste([item])
-        const items = completeParentsAfterPlanItemRemoval(
-          plan.items,
-          deletePlanItems(plan.items, itemIds),
-          itemIds,
-          completedParentIds,
-        )
-        const next = updatePlan(state, planId, (current) => ({ ...current, items }))
-        return updateIdeaGroup(next, 'proposition', (group) => withNewIdeas(group, [{ ...idea, bucketedAt: nowISO() }]))
-      })
-    },
-
     addIdea(text: string, kind: IdeaGroupKind = 'proposition', html?: string) {
       const trimmed = text.trim()
       if (!trimmed) return null
