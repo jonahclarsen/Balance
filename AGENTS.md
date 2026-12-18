@@ -112,6 +112,31 @@ change touches on the desktop project, for example
 `pnpm test:visual tests/visual/foo.spec.ts --project=desktop`. Local Playwright
 configs already default to one worker; don't raise it.
 
+Set `PLAYWRIGHT_PORT` when running a browser spec from a worktree so Playwright
+starts a server for that checkout. This Bash command draws a temporary port
+from 20000–44999, retries occupied ports, and runs one desktop test.
+
+```bash
+PLAYWRIGHT_PORT=$(python3 - <<'PY'
+import errno
+import secrets
+import socket
+
+while True:
+    port = 20000 + secrets.randbelow(25000)
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+        else:
+            print(port)
+            break
+PY
+) && PLAYWRIGHT_PORT="$PLAYWRIGHT_PORT" pnpm test:visual tests/visual/projects.spec.ts --project=desktop --grep 'active projects lead the list and sidebar'
+```
+
 Never run the full `pnpm test:visual` suite, the `mobile` or `webkit-*`
 projects, or any `*-performance` config or profile locally. Push the branch and
 let CI run them (`frontend-tests.yml` runs automatically; trigger profile
