@@ -962,20 +962,22 @@ test('the project pick opens Project sort', async ({ page }) => {
   await openView(page, 'Projects')
   await page.getByRole('button', { name: 'Pick', exact: true }).click()
   const pick = page.getByRole('dialog', { name: 'Pick projects', exact: true })
-  await expectWordArt(pick.getByRole('heading', { name: 'Pick projects', exact: true }))
-  await pick.getByRole('button', { name: 'Sort', exact: true }).click()
+  await expectQuote(pick)
+  // Sort sits in the header beside the title.
+  await pick.locator('header').getByRole('button', { name: 'Sort', exact: true }).click()
   await expect(pick).toBeHidden()
   const sort = page.getByRole('region', { name: 'Project sort' })
   await expect(sort).toBeVisible()
-  await expectWordArt(sort.getByRole('heading', { name: 'Project sort', exact: true }))
+  await expectQuote(sort)
 })
 
-// Transparent WordArt letters show only through their clipped gradient, so a
-// theme that drops it would leave the title invisible.
-async function expectWordArt(heading: Locator) {
-  const art = heading.locator('.word-art')
-  await expect(art).toBeVisible()
-  expect(await art.evaluate((element) => {
+// The quote's letters show only through their clipped gradient, so a theme
+// that drops it would leave the quote invisible.
+async function expectQuote(container: Locator) {
+  const quote = container.locator('blockquote')
+  await expect(quote).toHaveText('Refuse almost everything. Do almost nothing. But the things you do, do them all the way.')
+  await expect(container.getByText('— Derek Sivers', { exact: true })).toBeVisible()
+  expect(await quote.locator('span').evaluate((element) => {
     const style = getComputedStyle(element)
     return style.backgroundClip === 'text' && style.backgroundImage.includes('gradient')
   })).toBe(true)

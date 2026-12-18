@@ -20,8 +20,6 @@
   export let title = ''
   export let linkURL: string | undefined = undefined
   export let eyebrow = ''
-  // Letters the title in rainbow WordArt.
-  export let wordArt = false
   export let ariaLabel = ''
   export let role: 'dialog' | 'alertdialog' = 'dialog'
   export let z = 60
@@ -161,11 +159,16 @@
       <header class="overlay-header">
         <div class="overlay-title" class:beside-middle={$$slots['header-middle']}>
           {#if eyebrow}<p class="eyebrow overlay-eyebrow">{eyebrow}</p>{/if}
-          {#if title}<h3>{#if wordArt}<span class="word-art">{title}</span>{:else}{title}{/if}</h3>{:else}<span></span>{/if}
+          {#if title}<h3>{title}</h3>{:else}<span></span>{/if}
         </div>
         {#if $$slots['header-middle']}
           <div class="overlay-header-middle">
             <slot name="header-middle" />
+          </div>
+        {/if}
+        {#if $$slots['header-actions']}
+          <div class="overlay-header-actions">
+            <slot name="header-actions" />
           </div>
         {/if}
         {#if onClose}
@@ -261,6 +264,18 @@
   .overlay-header-middle {
     flex: 1 1 96px;
     min-width: 64px;
+  }
+
+  .overlay-header-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .overlay-header-actions :global(button) {
+    font-size: 13px;
+    padding: 5px 10px;
   }
 
   .overlay-body {

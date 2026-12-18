@@ -1021,49 +1021,6 @@ h3 {
   font-size: 17px;
 }
 
-/* Rainbow WordArt lettering for playful titles (Project sort, Pick projects).
-   A span inside the heading, so themes that restyle the heading box keep
-   their plate while the letters stay art. Edges follow the heading's own
-   color, which every theme already sets to stand out from its title bar. */
-.word-art {
-  --word-art-edge: color-mix(in srgb, currentColor 60%, #5b1fa8);
-  --word-art-depth: color-mix(in srgb, currentColor 25%, #6a1fd0);
-  display: inline-block;
-  padding: 0 0.12em 0.08em 0.04em;
-  font-weight: 900;
-  font-style: normal;
-  letter-spacing: 0.01em;
-  background-image: linear-gradient(
-    100deg,
-    #ff2d6f 0%,
-    #ff8a1f 20%,
-    #ffd21f 38%,
-    #3ed16b 56%,
-    #1fb8ff 74%,
-    #7a4dff 90%,
-    #d23cff 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: max(0.5px, 0.03em) var(--word-art-edge);
-  filter:
-    drop-shadow(0.03em 0.03em 0 var(--word-art-depth))
-    drop-shadow(0.03em 0.03em 0 var(--word-art-depth))
-    drop-shadow(0.03em 0.03em 0 var(--word-art-depth));
-  transform: rotate(-1.5deg) skewX(-9deg);
-  transform-origin: left center;
-}
-
-@media (forced-colors: active) {
-  .word-art {
-    background: none;
-    -webkit-text-fill-color: currentColor;
-    -webkit-text-stroke: 0;
-    filter: none;
-  }
-}
-
 .app-shell {
   --app-default-zoom: 1.1;
   --notes-page-zoom: 1.1;

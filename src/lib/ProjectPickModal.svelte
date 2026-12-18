@@ -2,6 +2,7 @@
   import type { Id, Project } from './types'
   import type { ItemLink } from './planner'
   import OverlayModal from './OverlayModal.svelte'
+  import ProjectQuote from './ProjectQuote.svelte'
   import ProjectHistoryNoteEditor from './ProjectHistoryNoteEditor.svelte'
   import { filterProjectsByPhrase, historyDayHeading, isProjectActive, isProjectOpen, outgoingHistoryDay, projectHistoryNoteId } from './projects'
 
@@ -37,16 +38,15 @@
   }
 </script>
 
-<OverlayModal title="Pick projects" wordArt z={68} maxWidth={480} {active} {onClose}>
+<OverlayModal title="Pick projects" z={68} maxWidth={480} {active} {onClose}>
+  <svelte:fragment slot="header-actions">
+    {#if onSort}<button type="button" on:click={onSort}>Sort</button>{/if}
+  </svelte:fragment>
   <div class="project-pick">
-    {#if onAddToDay || onSort}
+    <ProjectQuote />
+    {#if onAddToDay}
       <div class="tools">
-        {#if onAddToDay}
-          <button type="button" on:click={onAddToDay}>Add to day</button>
-        {/if}
-        {#if onSort}
-          <button type="button" on:click={onSort}>Sort</button>
-        {/if}
+        <button type="button" on:click={onAddToDay}>Add to day</button>
       </div>
     {/if}
     {#each noteDays as day (day)}

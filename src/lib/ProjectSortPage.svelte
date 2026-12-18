@@ -17,6 +17,7 @@
   } from './projectSort'
   import { SortScene, clamp } from './projectSortScene'
   import ImaxButton from './ImaxButton.svelte'
+  import ProjectQuote from './ProjectQuote.svelte'
 
   export let linkedId = ''
   export let onBack: () => void
@@ -230,7 +231,7 @@
     const target = event.target as Element | null
     return (
       onTable(event) &&
-      !target?.closest('button, a, input, textarea, select, label, [contenteditable], .sort-header, .caption')
+      !target?.closest('button, a, input, textarea, select, label, [contenteditable], .sort-header, .sort-quote, .caption')
     )
   }
   const topZ = (record: ProjectSort) =>
@@ -532,7 +533,7 @@
         />
       </svg>Back
     </button>
-    <h2><span class="word-art">Project sort</span></h2>
+    <h2>Project sort</h2>
     <div class="tools">
       <ImaxButton active={maximized} onToggle={onToggleImax} />
       {#if saved.length}<button
@@ -548,6 +549,7 @@
         </button>{/if}
     </div>
   </header>
+  <div class="sort-quote"><ProjectQuote /></div>
   {#if library}
     <div class="library" aria-label="Saved sorts">
       {#each saved as record (record.id)}
@@ -627,6 +629,10 @@
   }
   .sort-header {
     margin-bottom: 16px;
+  }
+  .sort-quote {
+    --project-quote-size: clamp(20px, 2.6vw, 28px);
+    margin-bottom: 18px;
   }
   .sort-header h2,
   .caption h3 {
