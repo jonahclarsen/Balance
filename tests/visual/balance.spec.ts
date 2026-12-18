@@ -4905,23 +4905,28 @@ test('pasting a moved group again keeps it as structured task items', async ({ p
   await generateDay(page)
 
   // Make the default plan three adjacent leaf tasks so the scenario stays below
-  // the cross-day review threshold and exercises the cut clipboard directly.
-  await page.evaluate(() => {
+  // the cross-day review threshold and exercises the cut clipboard directly. A
+  // fourth task stays behind, since a day emptied of every item shows as ungenerated.
+  const keptItem = 'Stay on the source day'
+  await page.evaluate((keptText) => {
     const state = JSON.parse(localStorage.getItem('balance.appState.v1') || '{}')
     const plan = state.plans?.find((candidate: { date: string }) => candidate.date === state.activePlanDate)
-    if (plan) plan.items = plan.items
-      .filter((item: { text: string }) => item.text !== 'Daily reading')
-      .map((item: object) => ({ ...item, children: [] }))
+    if (plan) {
+      plan.items = plan.items
+        .filter((item: { text: string }) => item.text !== 'Daily reading')
+        .map((item: object) => ({ ...item, children: [] }))
+      plan.items.push({ ...plan.items[0], id: 'kept-source-task', text: keptText, html: keptText })
+    }
     localStorage.setItem('balance.appState.v1', JSON.stringify(state))
-  })
+  }, keptItem)
   await page.reload()
 
-  const movedItems = await activePlanTopLevelTexts(page)
+  const movedItems = (await activePlanTopLevelTexts(page)).slice(0, -1)
   await focusInputByValue(page, movedItems[0])
   await page.keyboard.press('Shift+ArrowDown')
   await page.keyboard.press('Shift+ArrowDown')
   await page.keyboard.press('Meta+X')
-  await expect.poll(async () => activePlanTopLevelTexts(page)).toEqual([])
+  await expect.poll(async () => activePlanTopLevelTexts(page)).toEqual([keptItem])
 
   await page.keyboard.press('Alt+KeyW')
   await generateDay(page)
@@ -4935,15 +4940,17 @@ test('pasting a moved group again keeps it as structured task items', async ({ p
   await page.keyboard.press('Meta+X')
   await expect.poll(async () => activePlanTopLevelTexts(page)).toEqual(priorDayItems)
   await page.keyboard.press('Alt+KeyQ')
+  await focusInputByValue(page, keptItem)
+  await setCaretOffsetInFocusedEditor(page, keptItem.length)
   await page.keyboard.press('Meta+V')
-  await expect.poll(async () => activePlanTopLevelTexts(page)).toEqual(movedItems)
+  await expect.poll(async () => activePlanTopLevelTexts(page)).toEqual([keptItem, ...movedItems])
 
   // A second paste must still use the internal structured clipboard. Previously it
   // fell through to native rich-text paste and merged the three lines into one task.
   await focusInputByValue(page, movedItems.at(-1) as string)
   await setCaretOffsetInFocusedEditor(page, movedItems.at(-1)!.length)
   await page.keyboard.press('Meta+V')
-  await expect.poll(async () => activePlanTopLevelTexts(page)).toEqual([...movedItems, ...movedItems])
+  await expect.poll(async () => activePlanTopLevelTexts(page)).toEqual([keptItem, ...movedItems, ...movedItems])
 })
 
 test('pasting four items on the day they were copied bypasses review', async ({ page }) => {
