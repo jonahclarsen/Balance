@@ -8022,10 +8022,7 @@ return rows`
           {#if listArchiveOpen}
             <section id="list-item-archive" class="list-item-archive" aria-labelledby="list-item-archive-title">
               <div class="list-item-archive-header">
-                <div>
-                  <p class="eyebrow">Deleted items</p>
-                  <h3 id="list-item-archive-title">Archive</h3>
-                </div>
+                <h3 id="list-item-archive-title">Archive</h3>
                 <span>{selectedArchivedListItems.length} saved</span>
               </div>
 
