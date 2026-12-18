@@ -502,14 +502,18 @@
         internalLinkSegments={linkifyItemText(item.text, listTemplates, metrics, notes)}
         onInternalLinkClick={(link) => onOpenLink(link)}
       />
-      {#if alternatives.length > 0}
-        <span class="wording-share" aria-label={`This wording: ${primaryShare}% of appearances`} title="Share of this item's appearances that use this wording; alternatives take the rest">
-          ({primaryShare}%)
-        </span>
-      {/if}
-      {#if typicalItemMs.has(item.id)}
-        <span class="typical-duration" title="Typical time for this task, ignoring interrupted runs">
-          ~{formatDuration(typicalItemMs.get(item.id) ?? 0)}
+      {#if alternatives.length > 0 || typicalItemMs.has(item.id)}
+        <span class="wording-stats">
+          {#if alternatives.length > 0}
+            <span class="wording-share" aria-label={`This wording: ${primaryShare}% of appearances`} title="Share of this item's appearances that use this wording; alternatives take the rest">
+              ({primaryShare}%)
+            </span>
+          {/if}
+          {#if typicalItemMs.has(item.id)}
+            <span class="typical-duration" title="Typical time for this task, ignoring interrupted runs">
+              ~{formatDuration(typicalItemMs.get(item.id) ?? 0)}
+            </span>
+          {/if}
         </span>
       {/if}
       <ProbabilitySlider
@@ -635,6 +639,7 @@
 
 <style>
   .alternative-row :global(.template-text) { flex: 1; min-width: 0; }
+  .wording-stats { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
   .alternative-label,
   .wording-share {
     flex: 0 0 auto;
@@ -644,6 +649,6 @@
   }
   @media (max-width: 760px) {
     .alternative-label { display: none; }
-    .wording-share { grid-column: 1; grid-row: 2; justify-self: start; }
+    .wording-stats { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.2; }
   }
 </style>

@@ -4383,18 +4383,22 @@ time[data-balance-time]:not(.note-time) {
     grid-row: 2;
   }
 
-  .template-main .option-row > .typical-duration {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
-  }
-
+  /* List rows can also show a wording share and a typical time. Their slider
+     narrows to keep the controls on one line, which wraps if space runs out. */
   .template-main[data-list-template-item-id] .option-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    display: flex;
+    flex-wrap: wrap;
   }
 
-  .template-main[data-list-template-item-id] .option-row > .add-alternative {
-    grid-column: 3;
+  .template-main[data-list-template-item-id] .option-row > .template-text {
+    flex: 1 0 100%;
+  }
+
+  .template-main[data-list-template-item-id] .option-row > .probability-slider {
+    flex: 1 1 84px;
+    min-width: 84px;
+    max-width: 134px;
+    margin-left: auto;
   }
 
   .list-history-heading {
