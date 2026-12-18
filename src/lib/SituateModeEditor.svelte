@@ -106,8 +106,8 @@
     </section>
     <section>
       <h3>Quiz to turn off</h3>
-      <div class="quizzes">
-        <SituateQuestionEditor label="Day" hint={today ? `${clockTime(today.wake)}–${clockTime(today.evening)}` : ''} bind:questions={draft.dayQuiz} />
+      <div class="quizzes" class:single={draft.scheduled && draft.eveningOnly}>
+        {#if !(draft.scheduled && draft.eveningOnly)}<SituateQuestionEditor label="Day" hint={today ? `${clockTime(today.wake)}–${clockTime(today.evening)}` : ''} bind:questions={draft.dayQuiz} />{/if}
         <SituateQuestionEditor label="Night" hint={today ? `${clockTime(today.evening)}–${clockTime(today.nextWake)}` : ''} bind:questions={draft.nightQuiz} />
       </div>
     </section>
@@ -140,6 +140,7 @@
   .hours { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px 12px; font-size:13px; color:var(--muted); }
   .hour { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
   .quizzes { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  .quizzes.single { grid-template-columns:1fr; }
   .error { margin:0; color:var(--danger); }
   @media (max-width:640px) { .quizzes, .basics { grid-template-columns:1fr; } }
 </style>

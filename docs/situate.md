@@ -18,8 +18,8 @@ starts it. Planner data is never shared with integrations.
   off quiz asks whether you got up and thrust your chosen object in and out of
   your bag.
 - **Touch grass:** AI chats and entertainment. Turns on only at evening, with
-  heads-ups 15 and 5 minutes before. Turned on by hand during the day, a pass requires planning
-  tomorrow and ends at evening; an emergency instead grants 5 minutes. At night, confirm that you just peed and spent
+  heads-ups 15 and 5 minutes before. Turned on by hand during the day, it turns off without
+  a quiz. At night, confirm that you just peed and spent
   a minute in bed with the lights off and Herdr muted. Passes last 50 minutes, or
   25 minutes after the late-night boundary; a pass still running at the boundary drops to 25.
 - **Discord:** the Discord app and website on Mac and Android, manually enabled.
@@ -44,8 +44,8 @@ The 7 a.m. Situate reset does not change the planner's day boundary.
 Scheduled modes turn on at morning and evening, or only at **Evening**; passing a
 mode's quiz turns it off for 5, 15, or 60 minutes, or until the next one (until you turn
 it on, for a mode turned on only by hand). When the answers already set a length, as
-Touch grass's emergency and night passes do, there is no choice. An evening-only mode turned on by hand
-during the day stays on until morning at most. There is no global switch: set a mode
+Touch grass's night passes do, there is no choice. An evening-only mode turned on by hand
+during the day stays on until morning at most, and has no day quiz. There is no global switch: set a mode
 to **Only by hand** to keep it off until you turn it on. Overlapping modes must each
 be passed. A **Heads-up** notifies 15 or 5 minutes before an off mode comes back on,
 whether at its scheduled time or when a pass ends.

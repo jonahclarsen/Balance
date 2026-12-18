@@ -21,22 +21,17 @@ test('dolo requires a yes and cannot bypass missing answers', () => {
   expect(isActive(allowed,d.modes[1],'mac',now)).toBe(true)
   expect(isActive(allowed,d.modes[0],'mac',date(0,21,30))).toBe(true)
 })
-test('day planning pass ends at evening, and evening cannot reuse day quiz', () => {
-  const d=fixture();const now=date(0,12)
-  const allowed=grant(d,'touch-grass',{planned:true},now,now)
+test('an evening-only mode turns off by day without questions, until evening', () => {
+  const now=date(0,12);const d=enableMode(fixture(),'touch-grass',now)
+  // Rules saved with day questions ignore them too.
+  d.modes[1].dayQuiz=[{id:'planned',text:'Have you planned tomorrow?',required:true}]
+  expect(questions(d,d.modes[1],now)).toEqual([])
+  expect(questions(d,d.modes[1],date(0,21,30)).map(q=>q.id)).toEqual(['peed','bed'])
+  expect(questions(d,{ ...d.modes[1], eveningOnly:false },now).map(q=>q.id)).toEqual(['planned'])
+  const allowed=grant(d,'touch-grass',{},now,now)
   expect(isActive(allowed,d.modes[1],'mac',date(0,21,29))).toBe(false)
   expect(isActive(allowed,d.modes[1],'mac',date(0,21,30))).toBe(true)
-  expect(() => grant(d,'touch-grass',{planned:true},now,date(0,21,30))).toThrow('changed')
-})
-test('an unplanned tomorrow allows only a 5-minute emergency pass', () => {
-  const d=fixture();const now=date(0,12)
-  expect(quizProgress(questions(d,d.modes[1],now),{planned:false}).next?.id).toBe('emergency')
-  expect(quizProgress(questions(d,d.modes[1],now),{planned:false,emergency:false}).denied).toBe(true)
-  const allowed=grant(enableMode(d,'touch-grass',now),'touch-grass',{planned:false,emergency:true},now,now)
-  expect(allowed.grants[0].until-now).toBe(5*60000)
-  expect(isActive(allowed,d.modes[1],'mac',now+5*60000)).toBe(true)
-  const legacy=upgradePresets({ ...d, presets:7, modes:d.modes.map(m=>({ ...m, dayQuiz:m.dayQuiz.filter(q=>q.id!=='emergency') })) })
-  expect(legacy.modes[1].dayQuiz.map(q=>q.id)).toEqual(['planned','emergency'])
+  expect(() => grant(d,'touch-grass',{},now,date(0,21,30))).toThrow('changed')
 })
 test('touch grass turns on only at evening, with heads-ups, and a daytime turn-on lasts until morning', () => {
   const d=fixture();const tg=d.modes[1]
@@ -141,7 +136,7 @@ test('a mode pass can last a chosen length, and only when nothing else sets it',
   const now=date(0,12);const d=enableMode(fixture(),'discord',now)
   const [dolo,touchGrass,discord]=['dolo','touch-grass','discord'].map(id=>d.modes.find(m=>m.id===id)!)
   expect(choosesLength(d,dolo,{thrust:true},now)).toBe(true)
-  expect(choosesLength(d,touchGrass,{planned:false,emergency:true},now)).toBe(false)
+  expect(choosesLength(d,touchGrass,{},now)).toBe(true)
   expect(choosesLength(d,touchGrass,{peed:true,bed:true},date(0,23))).toBe(false)
   expect(() => grant(d,'dolo',{thrust:true},now,now,'',7)).toThrow('how long')
   const timed=grant(d,'dolo',{thrust:true},now,now,'',5)

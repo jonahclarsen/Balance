@@ -62,7 +62,6 @@ export const ACTIVE_PROJECTS_MODE = 'active-projects'
 const RETIRED_MODES = new Set(['no-active-project', 'high-friction-project'])
 /** Lengths offered for an entertainment pass, chosen after its quiz. */
 export const ACCESS_MINUTES = [5, 15, 60]
-const emergency: Question = { ...q('emergency', 'Is this an emergency?'), when: { id: 'planned', answer: false }, minutes: 5 }
 // Google Messages, WhatsApp, Messenger, Instagram, the Feurstagram clone and Signal on Android and Mac.
 const messagingApps = ['com.google.android.apps.messaging', 'com.whatsapp', 'net.whatsapp.WhatsApp', 'com.facebook.orca', 'com.facebook.archon', 'com.facebook.archon.developerID', 'com.burbn.instagram', 'com.instagram.android.feurstagram', 'org.thoughtcrime.securesms', 'org.whispersystems.signal-desktop']
   .map(v => target('social', 'app', v))
@@ -90,7 +89,7 @@ export function defaults(now = Date.now()): Document {
     settings: { wakeMinutes: 420, eveningMinutes: 1290, sunsetOffset: 240, lateOffset: 480, lateMinutes: 150, nightMinutes: 50, lateNightMinutes: 25 },
     modes: [
       { id: 'dolo', name: 'Dolo', description: 'Social and messaging apps, plus entertainment.', color: PRESET_COLORS.dolo, platforms: ['mac', 'android'], scheduled: true, dayQuiz: thrust, nightQuiz: thrust, targets: targets.filter(t => t.category !== 'ai') },
-      { id: 'touch-grass', name: 'Touch grass', description: 'AI chats and entertainment.', color: PRESET_COLORS['touch-grass'], platforms: ['mac', 'android'], scheduled: true, eveningOnly: true, headsUp: [15, 5], dayQuiz: [q('planned', 'Have you planned tomorrow?'), emergency], nightQuiz: [q('peed', 'Have you just peed?'), q('bed', 'Have you spent one minute in bed with the lights off and Herdr muted?')], targets: targets.filter(t => t.category !== 'social') },
+      { id: 'touch-grass', name: 'Touch grass', description: 'AI chats and entertainment.', color: PRESET_COLORS['touch-grass'], platforms: ['mac', 'android'], scheduled: true, eveningOnly: true, headsUp: [15, 5], dayQuiz: [], nightQuiz: [q('peed', 'Have you just peed?'), q('bed', 'Have you spent one minute in bed with the lights off and Herdr muted?')], targets: targets.filter(t => t.category !== 'social') },
       reminder(ACTIVE_PROJECTS_MODE, 'Active Projects', 'Time for your active projects.', MODE_COLORS[5], { from: 420, until: 1170, untilSunset: 120 }),
       { id: 'discord', name: 'Discord', description: 'The Discord app and website.', color: PRESET_COLORS.discord, platforms: ['mac', 'android'], scheduled: false, dayQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], nightQuiz: [q('intentional', 'Do you have a specific reason to open Discord now?')], targets: [target('custom', 'app', 'com.discord'), discordMac, target('custom', 'domain', 'discord.com')] },
     ],
@@ -121,8 +120,7 @@ export function upgradePresets(saved: Document): Document {
   // v2 added messaging apps to Dolo and v3 mode colors. v3 briefly dropped entertainment
   // access, which v4 restores, and the global switch gave way to per-mode control. v5 takes
   // the sunset location from the time zone instead of entered coordinates; v6 adds descriptions
-  // and v7 the reminder modes. v8 lets an emergency excuse Touch grass's planning question;
-  // v9 turns Touch grass on only at evening, with 15- and 5-minute heads-ups; v10 replaces
+  // and v7 the reminder modes. v9 turns Touch grass on only at evening, with 15- and 5-minute heads-ups; v10 replaces
   // each mode's entertainment quiz with one shared quiz, keeping Dolo's; v11 asks each
   // entertainment pass for its length instead of a fixed one; v12 shortens untouched night
   // passes from 60 and 30 minutes to 50 and 25; v13 moves untouched Active Projects
@@ -138,14 +136,13 @@ export function upgradePresets(saved: Document): Document {
     const desktopDiscord = version < 17 && m.id === 'discord'
     const targets = desktopDiscord && !vlc.some(t => t.id === discordMac.id) ? [...vlc, discordMac] : vlc
     const fallback = preset.find(p => p.id === m.id)
-    const dayQuiz = version < 8 && m.id === 'touch-grass' && m.dayQuiz.some(q => q.id === 'planned') && !m.dayQuiz.some(q => q.id === emergency.id) ? [...m.dayQuiz, emergency] : m.dayQuiz
     const evening = version < 9 && m.id === 'touch-grass' && m.scheduled ? { eveningOnly: true, headsUp: m.headsUp ?? [15, 5] } : {}
     const hours = version < 13 && m.id === ACTIVE_PROJECTS_MODE && m.reminder?.until === 1200
       ? { reminder: { ...m.reminder, until: 1170, untilSunset: 120 } }
       : {}
     const desktop = desktopDiscord ? { platforms: m.platforms.includes('mac') ? m.platforms : [...m.platforms, 'mac' as const] } : {}
     const description = desktopDiscord && m.description === DISCORD_PHONE_ONLY ? fallback?.description : m.description
-    return { ...mode, ...evening, ...hours, ...desktop, dayQuiz, color: m.color ?? PRESET_COLORS[m.id] ?? MODE_COLORS[i % MODE_COLORS.length], description: description ?? fallback?.description ?? '', targets }
+    return { ...mode, ...evening, ...hours, ...desktop, color: m.color ?? PRESET_COLORS[m.id] ?? MODE_COLORS[i % MODE_COLORS.length], description: description ?? fallback?.description ?? '', targets }
   })
   const { enabled: _enabled, ...rest } = doc as Document & Legacy
   const { latitude: _latitude, longitude: _longitude, accessMinutes: _accessMinutes, ...kept } = doc.settings as Settings & Legacy
@@ -337,7 +334,9 @@ export function questions(doc: Document, mode: Mode, now: number, targetId = '')
     if (!t || t.category !== 'entertainment') throw new Error('This target requires the mode quiz.')
     return doc.accessQuiz
   }
-  return epoch(doc, now)?.phase === 'night' ? mode.nightQuiz : mode.dayQuiz
+  if (epoch(doc, now)?.phase === 'night') return mode.nightQuiz
+  // An evening-only mode is on by day only when turned on by hand, so it turns off without questions.
+  return eveningOnly(mode) ? [] : mode.dayQuiz
 }
 const asked = (question: Question, answers: Answers) => !question.when || answers[question.when.id] === question.when.answer
 export function quizProgress(quiz: Question[], answers: Answers): { next?: Question; denied: boolean } {
