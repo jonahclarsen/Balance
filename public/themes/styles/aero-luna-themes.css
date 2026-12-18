@@ -23,6 +23,7 @@
 :root[data-theme='windowsxp'] {
   --font-interface: Tahoma, Verdana, sans-serif;
   --font-content: Tahoma, Verdana, sans-serif;
+  --font-note: var(--font-content);
   --font-mono: var(--font-interface);
   --win-text: 14px;
   font-size: var(--win-text);
@@ -161,6 +162,7 @@
 :root[data-theme='windowsvista'] {
   --font-interface: 'Vista UI', sans-serif;
   --font-content: 'Vista UI', sans-serif;
+  --font-note: var(--font-content);
   --font-mono: var(--font-interface);
   --win-text: 15px;
   font-size: var(--win-text);

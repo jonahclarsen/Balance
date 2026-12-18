@@ -10,6 +10,8 @@
   --note-marker-column: 24px;
   --note-check-size: 18px;
   --note-child-indent: 24px;
+  /* Space above and below a row's text; tighter rows set it on the row. */
+  --note-row-pad: 2px;
   --note-thread: color-mix(in srgb, var(--line) 70%, transparent);
   position: relative;
   min-height: 240px;
@@ -45,7 +47,7 @@
   position: relative;
   display: block;
   min-height: 30px;
-  padding: 2px 2px;
+  padding: var(--note-row-pad) 2px;
   border-radius: 6px;
   transition: background-color 140ms ease;
 }
@@ -127,7 +129,7 @@
 .lexical-note-editor .note-bullet > .note-block::before,
 .lexical-note-editor .note-numbered > .note-block::before {
   position: absolute;
-  top: 2px;
+  top: var(--note-row-pad);
   left: 2px;
   user-select: none;
   pointer-events: none;
@@ -169,7 +171,7 @@
    pixel high so it meets the glyphs rather than the taller line box. */
 .lexical-note-editor .note-check {
   position: absolute;
-  top: calc(5px + (var(--note-body-size) * var(--note-body-line) - var(--note-check-size)) / 2 - 0.5px);
+  top: calc(var(--note-row-pad) + 3px + (var(--note-body-size) * var(--note-body-line) - var(--note-check-size)) / 2 - 0.5px);
   left: calc((var(--note-marker-column) + 12px - var(--note-check-size)) / 2);
   width: var(--note-check-size);
   height: var(--note-check-size);
@@ -450,7 +452,7 @@
 .lexical-note-editor .note-collapse {
   position: absolute;
   left: -20px;
-  top: 6px;
+  top: calc(var(--note-row-pad) + 4px);
   display: grid;
   place-items: center;
   width: 20px;

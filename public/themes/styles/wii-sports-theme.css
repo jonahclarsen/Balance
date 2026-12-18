@@ -42,6 +42,7 @@
 :root[data-theme='wiisports'] {
   --font-interface: 'Wii Rodin', 'Wii Rodin Fallback', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
   --font-content: var(--font-interface);
+  --font-note: var(--font-content);
   --font-mono: var(--font-interface);
   --wii-sky: #51abe2;
   --wii-scroll-edge: #a2cce4;

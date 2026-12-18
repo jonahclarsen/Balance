@@ -51,6 +51,8 @@
 :root[data-theme='windows98'] {
   --font-interface: 'Balance MS Sans Serif', Tahoma, 'MS Sans Serif', Arial, sans-serif;
   --font-content: var(--font-interface);
+  --font-note: var(--font-content);
+  --note-quote-style: normal;
   --app-background: #008080;
   --paper: #ffffff;
   --paper-strong: #ffffff;
@@ -113,6 +115,8 @@
 :root[data-theme='system1'] {
   --font-interface: 'Mac Chicago', monospace;
   --font-content: 'Mac Geneva', monospace;
+  --font-note: var(--font-content);
+  --note-quote-style: normal;
   --font-mono: 'Mac Monaco', monospace;
   -webkit-font-smoothing: none;
   text-rendering: auto;
