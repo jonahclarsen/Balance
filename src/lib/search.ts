@@ -97,6 +97,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       }]
     })
 
+  const archivedDayTemplateIds = new Set(state.dayTemplateArchives.map(({ id }) => id))
   const dayTemplateResults: SearchResult[] = state.templates.flatMap((template) => {
     const lines = flattenDayTemplateItems(template.items, questions)
     if (!matchesTerms([template.name, ...lines.map((line) => line.text)].join(' '), terms)) return []
@@ -106,7 +107,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       kind: 'day-template' as const,
       id: template.id,
       title: template.name || 'Untitled day template',
-      meta: 'Day template',
+      meta: archivedDayTemplateIds.has(template.id) ? 'Day template · Archived' : 'Day template',
       preview: previewText(match?.text || lines[0]?.text || 'No item text'),
       target: link('day-template', template.id, match?.itemId),
     }]

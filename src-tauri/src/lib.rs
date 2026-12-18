@@ -180,13 +180,14 @@ const DAY_THEME_PREFERENCE_PREFIX: &str = "dayTheme/";
 // `goals` and `goalCompletions` belong to the retired Goals feature. The app no
 // longer reads or writes them, but their rows stay stored and synced so the
 // feature can be restored from an older commit without data loss.
-const ENTITY_COLLECTIONS: [&str; 26] = [
+const ENTITY_COLLECTIONS: [&str; 27] = [
     "images",
     "uneditedPlanItems",
     "todayTaskCollapses",
     "templateQuestions",
     "templateItemConditions",
     "templateListExpansions",
+    "dayTemplateArchives",
     "taskNotifications",
     "situateRules",
     "goals",
@@ -3284,6 +3285,7 @@ fn read_app_state_from_database_with_progress(
         "templateItemConditions": read_entity_collection(connection, "templateItemConditions")?,
         "noteResurfacing": read_entity_collection(connection, "noteResurfacing")?,
         "templateListExpansions": read_entity_collection(connection, "templateListExpansions")?,
+        "dayTemplateArchives": read_entity_collection(connection, "dayTemplateArchives")?,
         "taskNotifications": read_entity_collection(connection, "taskNotifications")?,
         "situateRules": read_entity_collection(connection, "situateRules")?,
         "projects": lists_metrics_data["projects"].clone(),
@@ -12642,6 +12644,33 @@ mod tests {
         assert_eq!(undone["templateItemConditions"], json!([]));
         let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["templateItemConditions"], json!([condition]));
+    }
+
+    #[test]
+    fn day_template_archives_persist_and_round_trip_undo_redo() {
+        let database = TestDatabase::new("day-template-archives");
+        let recovery_key = generate_recovery_key();
+        let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
+        let state = test_state("Synthetic day template archives");
+        replace_app_state(&mut connection, &state).unwrap();
+        let archive = json!({"id": "template_default", "archivedAt": "2026-12-17T08:00:00Z"});
+        let operation = json!({
+            "id": "template-archive-op", "deviceId": "device_test", "sequence": 2,
+            "type": "apply_entity_changes", "timestamp": "2026-12-17T08:00:00Z",
+            "payload": {"action": "archive_day_template", "templateId": "template_default", "entityChanges": {
+                "version": 2, "deletes": [], "upserts": [{"collection": "dayTemplateArchives", "key": "template_default",
+                    "position": 0, "value": archive, "patches": [sync::entities::diff(&Value::Null, &archive)]}]
+            }}
+        });
+        persist_operation_to_database(&mut connection, &operation).unwrap();
+        drop(connection);
+        let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
+        let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
+        assert_eq!(loaded["dayTemplateArchives"], json!([archive]));
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
+        assert_eq!(undone["dayTemplateArchives"], json!([]));
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
+        assert_eq!(redone["dayTemplateArchives"], json!([archive]));
     }
 
     #[test]

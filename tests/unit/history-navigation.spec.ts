@@ -57,6 +57,15 @@ test('reordering documents reveals their page even when their contents are uncha
   expect(historyDestination(before, after)).toMatchObject({ view: 'notes', entityId: 'b' })
 })
 
+test('archiving and unarchiving a day template reveals it on Days', () => {
+  const before = fixture()
+  const template = before.templates[0]
+  const after = { ...before, dayTemplateArchives: [{ id: template.id, archivedAt: '2026-12-17' }] }
+  const destination = { view: 'templates', entityId: template.id, removed: false }
+  expect(historyDestination(before, after)).toMatchObject(destination)
+  expect(historyDestination(after, before)).toMatchObject(destination)
+})
+
 test('finds edits and removals at the end of a large metric history with linear work', () => {
   const before = fixture()
   let idReads = 0

@@ -104,6 +104,12 @@ export function historyDestination(before: AppState, after: AppState): HistoryDe
     }
     if (removedDestination) return removedDestination
   }
+  if (before.dayTemplateArchives !== after.dayTemplateArchives) {
+    const previous = new Set(before.dayTemplateArchives.map(({ id }) => id))
+    const next = new Set(after.dayTemplateArchives.map(({ id }) => id))
+    const template = after.templates.find(({ id }) => previous.has(id) !== next.has(id))
+    if (template) return { view: 'templates', entityId: template.id, label: `change · ${template.name || 'Days'}`, removed: false }
+  }
   if (before.metricEntries !== after.metricEntries) {
     const previous = new Map(before.metricEntries.map((entry) => [entry.id, entry]))
     const next = new Map(after.metricEntries.map((entry) => [entry.id, entry]))

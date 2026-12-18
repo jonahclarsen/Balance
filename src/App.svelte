@@ -493,6 +493,7 @@
   let listViewTemplateId = ''
   let listArchiveOpen = false
   let archivedMetricsOpen = false
+  let archivedDayTemplatesOpen = false
   // The list overlay toast lives inside a modal that doesn't reliably hold DOM
   // focus, so the global key handler routes arrows / Cmd+D into its ListPanel
   // through this binding. The Lists-tab ListPanel handles its own keys directly.
@@ -743,11 +744,15 @@ return rows`
       if (editedPlan) dailyReminderDraft = editedPlan.dailyReminder
     }
   }
-  $: selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? templates[0]
+  // Archived days leave the rail and generation but stay openable from Archived.
+  $: archivedDayTemplateIds = new Set($plannerStore.dayTemplateArchives.map(({ id }) => id))
+  $: activeDayTemplates = templates.filter((template) => !archivedDayTemplateIds.has(template.id))
+  $: archivedDayTemplates = templates.filter((template) => archivedDayTemplateIds.has(template.id))
+  $: selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? activeDayTemplates[0]
   $: selectedTemplateTimeWarnings = buildItemTimeWarnings(selectedTemplate?.items ?? [])
-  $: if (!selectedTemplateId && templates[0]) selectedTemplateId = templates[0].id
+  $: if (!selectedTemplateId && activeDayTemplates[0]) selectedTemplateId = activeDayTemplates[0].id
   $: if (dayTemplateSelectionReady && templates.length > 0 && !templates.some((template) => template.id === selectedTemplateId)) {
-    selectedTemplateId = templates[0].id
+    selectedTemplateId = activeDayTemplates[0]?.id ?? ''
   }
   $: if (dayTemplateSelectionReady && selectedTemplate) {
     localStorage.setItem(DAY_TEMPLATE_SELECTION_KEY, selectedTemplate.id)
@@ -889,8 +894,8 @@ return rows`
   $: metricOverlayMetric = metricOverlay ? metrics.find((metric) => metric.id === metricOverlay?.metricId) : null
   $: metricOverlayAnswers =
     metricOverlay && metricOverlayMetric ? answersForEntry($plannerStore.metricEntries, metricOverlay.metricId, metricOverlay.date) : {}
-  $: canGenerateDisplayedDay = templates.length > 0 && (displayedPlanDate >= currentDay || !activePlan)
-  $: dayTemplateShortcuts = dayTemplateShortcutLetters(templates.map((template) => template.name || 'Untitled day'))
+  $: canGenerateDisplayedDay = activeDayTemplates.length > 0 && (displayedPlanDate >= currentDay || !activePlan)
+  $: dayTemplateShortcuts = dayTemplateShortcutLetters(activeDayTemplates.map((template) => template.name || 'Untitled day'))
   $: dayGenerationTemplateId = $plannerStore.dayGenerations.find(({ id }) => id === displayedPlanDate)?.templateId
   $: themeId = selectedThemeForDate(deviceAppearance, currentDay)
   $: effectiveThemeId = effectiveThemeForDate(deviceAppearance, currentDay)
@@ -2216,13 +2221,13 @@ return rows`
   }
 
   async function selectAdjacentDayTemplate(direction: -1 | 1) {
-    if (templates.length < 2 || !selectedTemplate) return
+    if (activeDayTemplates.length < 2 || !selectedTemplate) return
 
-    const currentIndex = templates.findIndex((template) => template.id === selectedTemplate.id)
+    const currentIndex = activeDayTemplates.findIndex((template) => template.id === selectedTemplate.id)
     if (currentIndex === -1) return
 
-    const nextIndex = (currentIndex + direction + templates.length) % templates.length
-    selectedTemplateId = templates[nextIndex].id
+    const nextIndex = (currentIndex + direction + activeDayTemplates.length) % activeDayTemplates.length
+    selectedTemplateId = activeDayTemplates[nextIndex].id
 
     await tick()
     const selectedTab = Array.from(
@@ -2236,19 +2241,23 @@ return rows`
     view = 'templates'
   }
 
-  async function confirmDeleteDayTemplate(templateId: Id, templateName: string) {
-    if (templates.length <= 1) return
+  function archiveDayTemplate(templateId: Id) {
+    if (activeDayTemplates.length <= 1) return
+    const index = activeDayTemplates.findIndex((template) => template.id === templateId)
+    const nextTemplate = activeDayTemplates[index + 1] ?? activeDayTemplates[index - 1]
+    plannerStore.setDayTemplateArchived(templateId, true)
+    selectedTemplateId = nextTemplate.id
+  }
 
-    const message = `Delete “${templateName || 'Untitled day'}”? Saved days generated from it will be kept.`
+  async function confirmDeleteArchivedDayTemplate(template: DailyTemplate) {
+    const message = `Permanently delete “${template.name || 'Untitled day'}”? Saved days generated from it will be kept. You can still undo this action.`
     const confirmed = isTauri()
-      ? await confirmDialog(message, { title: 'Delete day template?', kind: 'warning' })
+      ? await confirmDialog(message, { title: 'Permanently delete day template?', kind: 'warning' })
       : window.confirm(message)
     if (!confirmed) return
 
-    const currentIndex = templates.findIndex((template) => template.id === templateId)
-    const nextTemplate = templates[currentIndex + 1] ?? templates[currentIndex - 1]
-    plannerStore.deleteTemplate(templateId)
-    if (selectedTemplateId === templateId) selectedTemplateId = nextTemplate?.id ?? ''
+    plannerStore.deleteTemplate(template.id)
+    if (selectedTemplateId === template.id) selectedTemplateId = activeDayTemplates[0]?.id ?? ''
   }
 
   async function selectAdjacentListTemplate(direction: -1 | 1) {
@@ -2593,7 +2602,7 @@ return rows`
       }
 
       if (!templates.some((template) => template.id === selectedTemplateId)) {
-        selectedTemplateId = templates[0]?.id ?? ''
+        selectedTemplateId = activeDayTemplates[0]?.id ?? ''
       }
       dayTemplateSelectionReady = true
 
@@ -3974,7 +3983,9 @@ return rows`
     if (mobileDrawerOpen) closeMobileDrawer()
     generationPickerDate = displayedPlanDate || todayISO()
     await tick()
-    generationPickerOptions?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()
+    // An archived template can be selected on Days but isn't offered here.
+    ;(generationPickerOptions?.querySelector<HTMLButtonElement>('[aria-current="true"]') ??
+      generationPickerOptions?.querySelector('button'))?.focus()
   }
 
   async function dismissGenerationPicker() {
@@ -4379,9 +4390,9 @@ return rows`
     // Cmd/Ctrl-Shift and a template's letter generate an empty day with it.
     if (view === 'today' && !activePlan && !dayQuiz && !projectPickVisible && primaryModifier && event.shiftKey && !event.altKey && event.code.startsWith('Key')) {
       const index = dayTemplateShortcuts.indexOf(event.code.slice(3))
-      if (templates[index]) {
+      if (activeDayTemplates[index]) {
         event.preventDefault()
-        if (!event.repeat) generateEmptyDay(templates[index].id)
+        if (!event.repeat) generateEmptyDay(activeDayTemplates[index].id)
         return
       }
     }
@@ -7650,9 +7661,9 @@ return rows`
               <div class="empty-state">
                 <h3>No plan for this date</h3>
                 <p>Choose a template to generate this day, or pick another date.</p>
-                {#if templates.length > 0}
+                {#if activeDayTemplates.length > 0}
                   <div class="day-template-options" role="group" aria-label="Day template">
-                    {#each templates as template, index (template.id)}
+                    {#each activeDayTemplates as template, index (template.id)}
                       {@const letter = dayTemplateShortcuts[index]}
                       <button
                         class="day-template-option"
@@ -7682,7 +7693,7 @@ return rows`
       {#if templates.length > 0}
         <nav class="template-rail list-template-rail" aria-label="Select day template">
           <TemplateTabs
-            {templates}
+            templates={activeDayTemplates}
             selectedId={selectedTemplate?.id ?? ''}
             kind="day"
             untitledLabel="Untitled day"
@@ -7690,11 +7701,51 @@ return rows`
             onSelect={selectDayTemplate}
             onCreate={createDayTemplateAndSelect}
             onMove={plannerStore.moveTemplate}
-          />
+          >
+            {#if archivedDayTemplates.length > 0}
+              <button
+                type="button"
+                class="rail-chip"
+                aria-expanded={archivedDayTemplatesOpen}
+                on:click={() => (archivedDayTemplatesOpen = !archivedDayTemplatesOpen)}
+              >
+                Archived ({archivedDayTemplates.length})
+              </button>
+              {#if archivedDayTemplatesOpen}
+                {#each archivedDayTemplates as template (template.id)}
+                  <button
+                    type="button"
+                    class="rail-chip"
+                    class:active={selectedTemplate?.id === template.id}
+                    aria-current={selectedTemplate?.id === template.id}
+                    data-archived-day-template-tab-id={template.id}
+                    on:click={() => selectDayTemplate(template.id)}
+                  >
+                    {template.name || 'Untitled day'}
+                  </button>
+                {/each}
+              {/if}
+            {/if}
+          </TemplateTabs>
         </nav>
       {/if}
 
       {#if selectedTemplate}
+        {@const selectedTemplateArchived = archivedDayTemplateIds.has(selectedTemplate.id)}
+        {#if selectedTemplateArchived}
+          <div class="list-archived-banner" role="status">
+            <span>Archived</span>
+            <div class="archived-banner-actions">
+              <button type="button" on:click={() => plannerStore.setDayTemplateArchived(selectedTemplate.id, false)}>Unarchive</button>
+              <button
+                class="danger-text"
+                type="button"
+                disabled={templates.length <= 1}
+                on:click={() => { void confirmDeleteArchivedDayTemplate(selectedTemplate) }}
+              >Delete</button>
+            </div>
+          </div>
+        {/if}
         <div class="template-panel">
           <label class="field-label" for="template-name">Template name</label>
           <input
@@ -7747,21 +7798,23 @@ return rows`
             <button class="add-row" type="button" on:click={() => plannerStore.addRootTemplateItem(selectedTemplate.id)}>
               + Add template item
             </button>
-            <button
-              class="ghost danger"
-              type="button"
-              disabled={templates.length <= 1}
-              title={templates.length <= 1 ? 'Keep at least one day template' : 'Delete day template'}
-              on:click={() => { void confirmDeleteDayTemplate(selectedTemplate.id, selectedTemplate.name) }}
-            >
-              Delete day template
-            </button>
+            {#if !selectedTemplateArchived}
+              <button
+                class="ghost"
+                type="button"
+                disabled={activeDayTemplates.length <= 1}
+                title={activeDayTemplates.length <= 1 ? 'Keep at least one active day' : undefined}
+                on:click={() => archiveDayTemplate(selectedTemplate.id)}
+              >
+                Archive day
+              </button>
+            {/if}
           </div>
         </div>
       {:else}
         <div class="empty-state">
           <h3>No day templates yet</h3>
-          <p>Create one to start generating daily plans.</p>
+          <p>{templates.length > 0 ? 'All days are archived. Unarchive one, or create a new one.' : 'Create one to start generating daily plans.'}</p>
           <button class="primary" type="button" on:click={createDayTemplateAndSelect}>+ New day template</button>
         </div>
       {/if}
@@ -9018,7 +9071,7 @@ return rows`
   {@const date = generationPickerDate}
   <OverlayModal title="Choose a day template" cover="viewport" z={100} maxWidth={400} backdropStyle={appShellStyle} onClose={dismissGenerationPicker}>
     <div class="day-template-options generation-template-options" bind:this={generationPickerOptions}>
-      {#each templates as template (template.id)}
+      {#each activeDayTemplates as template (template.id)}
         <button
           class="day-template-option"
           class:selected={selectedTemplate?.id === template.id}

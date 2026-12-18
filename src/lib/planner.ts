@@ -185,6 +185,7 @@ export function createInitialState(): AppState {
     templateItemConditions: [],
     noteResurfacing: [],
     templateListExpansions: [],
+    dayTemplateArchives: [],
     taskNotifications: [],
     situateRules: [],
     listTemplates: createDefaultListTemplates(),

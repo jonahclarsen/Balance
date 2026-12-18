@@ -227,6 +227,7 @@ const ENTITY_COLLECTIONS = [
   'templateQuestions',
   'templateItemConditions',
   'templateListExpansions',
+  'dayTemplateArchives',
   'taskNotifications',
   'situateRules',
 ] as const
@@ -1738,6 +1739,19 @@ function createPlannerStore() {
       return template.id
     },
 
+    setDayTemplateArchived(templateId: Id, archived: boolean) {
+      commitEntities(archived ? 'archive_day_template' : 'unarchive_day_template', { templateId }, (state) => {
+        if (state.dayTemplateArchives.some(({ id }) => id === templateId) === archived) return state
+        return {
+          ...state,
+          dayTemplateArchives: archived
+            ? [...state.dayTemplateArchives, { id: templateId, archivedAt: nowISO() }]
+            : state.dayTemplateArchives.filter(({ id }) => id !== templateId),
+        }
+      })
+    },
+
+    // Leaves any archive record behind, so undo brings the template back archived.
     deleteTemplate(templateId: Id) {
       commit('delete_template', { templateId }, (state) => {
         if (state.templates.length <= 1 || !state.templates.some((template) => template.id === templateId)) {
@@ -4633,6 +4647,7 @@ export async function inspectDatabase(): Promise<DatabaseInspection | null> {
       templateItemConditions: [],
       noteResurfacing: [],
       templateListExpansions: [],
+      dayTemplateArchives: [],
       taskNotifications: [],
       situateRules: [],
       listTemplates: [],
@@ -4777,6 +4792,7 @@ function* normalizeStateSteps(state: AppState): Generator<void, AppState, void> 
     templateItemConditions: state.templateItemConditions ?? [],
     noteResurfacing: state.noteResurfacing ?? [],
     templateListExpansions: state.templateListExpansions ?? [],
+    dayTemplateArchives: state.dayTemplateArchives ?? [],
     taskNotifications: state.taskNotifications ?? [],
     situateRules: state.situateRules ?? [],
     projects: state.projects ?? [],

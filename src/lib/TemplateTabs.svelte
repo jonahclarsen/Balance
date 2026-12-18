@@ -146,4 +146,5 @@
     </button>
   {/each}
   <button type="button" class="rail-chip dashed-edge" on:click={onCreate}>{newLabel}</button>
+  <slot />
 </div>

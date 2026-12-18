@@ -809,6 +809,47 @@ test('recovery-key failure surfaces even if state hydration remains blocked', as
   await expect(page.getByText(/recovery key is unavailable/i)).toBeVisible()
 })
 
+test('an archived day leaves the tabs and generation until it is unarchived', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  await openView(page, 'Days')
+  const archive = page.getByRole('button', { name: 'Archive day', exact: true })
+  await expect(archive).toBeDisabled()
+  await page.getByRole('button', { name: 'New day', exact: true }).click()
+  await page.getByLabel('Template name').fill('Weekend')
+  await archive.click()
+
+  const tabs = page.locator('[data-day-template-tab-id]')
+  await expect(tabs).toHaveText(['Default day'])
+  await expect(page.getByLabel('Template name')).toHaveValue('Default day')
+  await expect(archive).toBeDisabled()
+
+  await openView(page, 'Today')
+  const choices = page.locator('.empty-state').getByRole('group', { name: 'Day template' })
+  await expect(choices.getByRole('button')).toHaveCount(1)
+  await expect(choices).not.toContainText('Weekend')
+
+  // The archive survives a restart.
+  await page.reload()
+  await openView(page, 'Days')
+  await page.getByRole('button', { name: 'Archived (1)' }).click()
+  await page.locator('[data-archived-day-template-tab-id]', { hasText: 'Weekend' }).click()
+  await expect(page.getByLabel('Template name')).toHaveValue('Weekend')
+  await page.getByRole('button', { name: 'Unarchive', exact: true }).click()
+  await expect(tabs).toHaveText(['Default day', 'Weekend'])
+  await expect(page.getByRole('button', { name: /^Archived \(/ })).toHaveCount(0)
+
+  // Only archived days can be deleted.
+  await archive.click()
+  await page.locator('[data-archived-day-template-tab-id]', { hasText: 'Weekend' }).click()
+  page.once('dialog', (dialog) => { void dialog.accept() })
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^Archived \(/ })).toHaveCount(0)
+  await expect(page.getByLabel('Template name')).toHaveValue('Default day')
+})
+
 test('empty days generate from a template button or its Cmd+Shift letter', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())

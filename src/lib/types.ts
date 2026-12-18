@@ -35,6 +35,13 @@ export type TemplateItemCondition = {
   noActiveProject?: boolean
 }
 
+// A day template archived by ID: hidden from generation, still openable from
+// Archived on the Days page. Unarchiving removes the record.
+export type DayTemplateArchive = {
+  id: Id
+  archivedAt: string
+}
+
 // Per-option choices live outside relational templates for older-client compatibility.
 export type TemplateListExpansion = {
   id: Id
@@ -420,6 +427,7 @@ export type AppState = {
   templateQuestions: TemplateQuestion[]
   templateItemConditions: TemplateItemCondition[]
   templateListExpansions: TemplateListExpansion[]
+  dayTemplateArchives: DayTemplateArchive[]
   taskNotifications: TaskNotification[]
   /** Situate's one replicated record; see situate/sharing.ts. */
   situateRules: { id: string }[]

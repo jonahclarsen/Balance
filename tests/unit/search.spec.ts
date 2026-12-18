@@ -158,6 +158,7 @@ test('search finds ideas in every group, projects, quizzes, template questions a
     items: [{ id: 'asked', startMinutes: null, endMinutes: null, children: [], options: [{ id: 'o', text: 'Yes', html: '', probability: 100 }] }],
   }]
   state.templateQuestions = [{ id: 'asked', question: 'Pick quince today?' }]
+  state.dayTemplateArchives = [{ id: 'template', archivedAt: '2026-01-01' }]
   state.listTemplates = [{
     id: 'errands', name: 'Errands', createdAt: '', updatedAt: '', maxExpectedWords: 0, items: [],
     archivedItems: [{ id: 'gone', parentId: null, position: 0, archivedAt: '', archivedDate: '',
@@ -173,7 +174,7 @@ test('search finds ideas in every group, projects, quizzes, template questions a
     { kind: 'project', id: 'project-history-2026-05-04', meta: 'Project History', preview: 'Pruned the quince', target: { kind: 'project-history', itemId: 'history-row' } },
     { kind: 'quiz', id: 'quiz', meta: 'Quiz · Archived', preview: 'Quince?', target: { kind: 'link', url: 'balance://quiz/quiz?item=q-bool' } },
     { kind: 'quiz', id: 'entry', meta: `Answers · ${formattedDay('2026-05-04')}`, preview: 'Best fruit?: quince', target: { kind: 'link', url: 'balance://quiz/quiz?item=q-text&date=2026-05-04' } },
-    { kind: 'day-template', id: 'template', meta: 'Day template', preview: 'Pick quince today?', target: { kind: 'link', url: 'balance://day-template/template?item=asked' } },
+    { kind: 'day-template', id: 'template', meta: 'Day template · Archived', preview: 'Pick quince today?', target: { kind: 'link', url: 'balance://day-template/template?item=asked' } },
     { kind: 'list-template', id: 'errands:deleted', meta: 'List · Deleted items', preview: 'Buy quince paste', target: { kind: 'deleted-list-items', listTemplateId: 'errands' } },
   ])
 })
