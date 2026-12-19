@@ -39,7 +39,8 @@
   import { collapsedPlanItemIds, setPlanItemCollapsed, setPlanItemsCollapsed } from './lib/collapsedPlanItems'
   import TaskCheckbox from './lib/TaskCheckbox.svelte'
   import TemplateItemEditor from './lib/TemplateItemEditor.svelte'
-  import TemplateTabs from './lib/TemplateTabs.svelte'
+  import TemplateCards from './lib/TemplateCards.svelte'
+  import { dayTemplateCard, listTemplateCard, type TemplateCard } from './lib/templateCards'
   import ListTemplateItemEditor from './lib/ListTemplateItemEditor.svelte'
   import ListPanel from './lib/ListPanel.svelte'
   import ListTimeClock from './lib/ListTimeClock.svelte'
@@ -117,7 +118,7 @@
     todayCollapsedPlanItemIds,
   } from './lib/store'
   import type { DatabaseHistoryEntry, DatabaseInspection, DatabaseMaintenanceStatus, DatabaseOperationEntry, MetadataEntry, RecoveryEntry, RecoveryKeyStatus } from './lib/store'
-  import type { ArchivedListTemplateItem, ColorSchemePreference, DailyPlan, DailyTemplate, DeviceAppearancePreferences, Id, IdeaGroupKind, ListInstance, ListTemplate, ListTemplateItem, Metric, MetricEntry, MetricQuestion, MoveDirection, MovePlacement, Note, NoteViewState, PlanItem, TemplateItem, TemplateQuizAnswers, VoiceClip } from './lib/types'
+  import type { ArchivedListTemplateItem, ColorSchemePreference, DailyPlan, DailyTemplate, DeviceAppearancePreferences, Id, IdeaGroupKind, ListInstance, ListTemplate, ListTemplateItem, Metric, MetricEntry, MetricQuestion, MoveDirection, MovePlacement, Note, NoteViewState, PlanItem, TemplateItem, TemplateListExpansion, TemplateQuizAnswers, VoiceClip } from './lib/types'
   import { historyDestination, type HistoryDestination } from './lib/historyNavigation'
   import { captureTreeEditorSelection, restoreTreeEditorSelection } from './lib/treeEditorSelection'
   import type { SearchResult } from './lib/search'
@@ -496,6 +497,11 @@
   let listArchiveOpen = false
   let archivedMetricsOpen = false
   let archivedDayTemplatesOpen = false
+  let dayTemplateCards: TemplateCard[] = []
+  let archivedDayTemplateCards: TemplateCard[] = []
+  let listTemplateCards: TemplateCard[] = []
+  let listWordCounts = new Map<Id, number>()
+  let listWordCountTimer: number | undefined
   // The list overlay toast lives inside a modal that doesn't reliably hold DOM
   // focus, so the global key handler routes arrows / Cmd+D into its ListPanel
   // through this binding. The Lists-tab ListPanel handles its own keys directly.
@@ -756,6 +762,11 @@ return rows`
   $: archivedDayTemplateIds = new Set($plannerStore.dayTemplateArchives.map(({ id }) => id))
   $: activeDayTemplates = templates.filter((template) => !archivedDayTemplateIds.has(template.id))
   $: archivedDayTemplates = templates.filter((template) => archivedDayTemplateIds.has(template.id))
+  // Only the Days and Lists pages show the cards, so skip the work elsewhere.
+  $: if (view === 'templates') {
+    dayTemplateCards = activeDayTemplates.map(dayTemplateCard)
+    archivedDayTemplateCards = archivedDayTemplates.map(dayTemplateCard)
+  }
   $: selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? activeDayTemplates[0]
   $: selectedTemplateTimeWarnings = buildItemTimeWarnings(selectedTemplate?.items ?? [])
   $: if (!selectedTemplateId && activeDayTemplates[0]) selectedTemplateId = activeDayTemplates[0].id
@@ -783,6 +794,14 @@ return rows`
     selectedListTemplate.items, 1, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
   ) : 0
   $: selectedListWordCount = Math.round(selectedListExpectedWordCount)
+  $: if (view === 'listTemplates') {
+    scheduleListWordCounts(activeListTemplates, listTemplates, metrics, $plannerStore.templateListExpansions)
+  }
+  $: if (view === 'listTemplates') {
+    listTemplateCards = activeListTemplates.map((template) => listTemplateCard(
+      template, template.id === selectedListTemplate?.id ? selectedListExpectedWordCount : listWordCounts.get(template.id) ?? 0,
+    ))
+  }
   $: selectedListTotalWordCount = selectedListTemplate ? totalWordCount(
     selectedListTemplate.items, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
   ) : 0
@@ -2250,7 +2269,7 @@ return rows`
     selectedTemplateId = templateId
   }
 
-  async function selectAdjacentDayTemplate(direction: -1 | 1) {
+  function selectAdjacentDayTemplate(direction: -1 | 1) {
     if (activeDayTemplates.length < 2 || !selectedTemplate) return
 
     const currentIndex = activeDayTemplates.findIndex((template) => template.id === selectedTemplate.id)
@@ -2258,12 +2277,6 @@ return rows`
 
     const nextIndex = (currentIndex + direction + activeDayTemplates.length) % activeDayTemplates.length
     selectedTemplateId = activeDayTemplates[nextIndex].id
-
-    await tick()
-    const selectedTab = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[data-day-template-tab-id]'),
-    ).find((tab) => tab.dataset.dayTemplateTabId === selectedTemplateId)
-    selectedTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   function createDayTemplateAndSelect() {
@@ -2290,7 +2303,21 @@ return rows`
     if (selectedTemplateId === template.id) selectedTemplateId = activeDayTemplates[0]?.id ?? ''
   }
 
-  async function selectAdjacentListTemplate(direction: -1 | 1) {
+  // Counting every list is too slow to repeat on each keystroke, so the cards of
+  // lists that aren't open catch up once edits pause.
+  function scheduleListWordCounts(
+    templates: ListTemplate[], allTemplates: ListTemplate[], allMetrics: Metric[], expansions: TemplateListExpansion[],
+  ) {
+    const count = () => {
+      listWordCounts = new Map(templates.map(({ id, items }) =>
+        [id, expectedWordCount(items, 1, allMetrics, allTemplates, expansions, [id])]))
+    }
+    window.clearTimeout(listWordCountTimer)
+    if (listWordCounts.size === 0) count()
+    else listWordCountTimer = window.setTimeout(count, 300)
+  }
+
+  function selectAdjacentListTemplate(direction: -1 | 1) {
     if (activeListTemplates.length < 2 || !selectedListTemplate) return
 
     const currentIndex = activeListTemplates.findIndex((template) => template.id === selectedListTemplate.id)
@@ -2298,12 +2325,6 @@ return rows`
 
     const nextIndex = (currentIndex + direction + activeListTemplates.length) % activeListTemplates.length
     selectedListTemplateId = activeListTemplates[nextIndex].id
-
-    await tick()
-    const selectedTab = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[data-list-template-tab-id]'),
-    ).find((tab) => tab.dataset.listTemplateTabId === selectedListTemplateId)
-    selectedTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   function archiveListTemplate(templateId: Id) {
@@ -4780,8 +4801,8 @@ return rows`
     ) {
       if (event.code === 'KeyQ') {
         event.preventDefault()
-        if (view === 'templates') void selectAdjacentDayTemplate(-1)
-        else if (view === 'listTemplates') void selectAdjacentListTemplate(-1)
+        if (view === 'templates') selectAdjacentDayTemplate(-1)
+        else if (view === 'listTemplates') selectAdjacentListTemplate(-1)
         else if (view === 'metrics') void selectAdjacentMetric(-1)
         else if (view === 'today') shiftActivePlanDate(-1)
         else if (view === 'lists') shiftActivePlanDate(-1)
@@ -4790,8 +4811,8 @@ return rows`
 
       if (event.code === 'KeyW') {
         event.preventDefault()
-        if (view === 'templates') void selectAdjacentDayTemplate(1)
-        else if (view === 'listTemplates') void selectAdjacentListTemplate(1)
+        if (view === 'templates') selectAdjacentDayTemplate(1)
+        else if (view === 'listTemplates') selectAdjacentListTemplate(1)
         else if (view === 'metrics') void selectAdjacentMetric(1)
         else if (view === 'today') shiftActivePlanDate(1)
         else if (view === 'lists') shiftActivePlanDate(1)
@@ -7745,46 +7766,24 @@ return rows`
         </div>
       </header>
 
+      <div class="template-layout" class:with-cards={templates.length > 0}>
       {#if templates.length > 0}
-        <nav class="template-rail list-template-rail" aria-label="Select day template">
-          <TemplateTabs
-            templates={activeDayTemplates}
-            selectedId={selectedTemplate?.id ?? ''}
-            kind="day"
-            untitledLabel="Untitled day"
-            newLabel="New day"
-            onSelect={selectDayTemplate}
-            onCreate={createDayTemplateAndSelect}
-            onMove={plannerStore.moveTemplate}
-          >
-            {#if archivedDayTemplates.length > 0}
-              <button
-                type="button"
-                class="rail-chip"
-                aria-expanded={archivedDayTemplatesOpen}
-                on:click={() => (archivedDayTemplatesOpen = !archivedDayTemplatesOpen)}
-              >
-                Archived ({archivedDayTemplates.length})
-              </button>
-              {#if archivedDayTemplatesOpen}
-                {#each archivedDayTemplates as template (template.id)}
-                  <button
-                    type="button"
-                    class="rail-chip"
-                    class:active={selectedTemplate?.id === template.id}
-                    aria-current={selectedTemplate?.id === template.id}
-                    data-archived-day-template-tab-id={template.id}
-                    on:click={() => selectDayTemplate(template.id)}
-                  >
-                    {template.name || 'Untitled day'}
-                  </button>
-                {/each}
-              {/if}
-            {/if}
-          </TemplateTabs>
-        </nav>
+        <TemplateCards
+          label="Select day template"
+          templates={dayTemplateCards}
+          archived={archivedDayTemplateCards}
+          bind:archivedOpen={archivedDayTemplatesOpen}
+          selectedId={selectedTemplate?.id ?? ''}
+          kind="day"
+          untitledLabel="Untitled day"
+          newLabel="New day"
+          onSelect={selectDayTemplate}
+          onCreate={createDayTemplateAndSelect}
+          onMove={plannerStore.moveTemplate}
+        />
       {/if}
 
+      <div class="template-pane">
       {#if selectedTemplate}
         {@const selectedTemplateArchived = archivedDayTemplateIds.has(selectedTemplate.id)}
         {#if selectedTemplateArchived}
@@ -7874,6 +7873,8 @@ return rows`
           <button class="primary" type="button" on:click={createDayTemplateAndSelect}>+ New day template</button>
         </div>
       {/if}
+      </div>
+      </div>
     </RecentPage>
 
     <RecentPage retained={$recentPages.includes('listTemplates')} active={view === 'listTemplates'}>
@@ -7900,20 +7901,54 @@ return rows`
         </div>
       </header>
 
+      <div class="template-layout" class:with-cards={activeListTemplates.length > 0}>
       {#if activeListTemplates.length > 0}
-        <nav class="template-rail list-template-rail" aria-label="Select list">
-          <TemplateTabs
-            templates={activeListTemplates}
-            selectedId={selectedListTemplate?.id ?? ''}
-            kind="list"
-            untitledLabel="Untitled list"
-            newLabel="New list"
-            onSelect={(templateId) => (selectedListTemplateId = templateId)}
-            onCreate={createListTemplateAndSelect}
-            onMove={plannerStore.moveListTemplate}
-          />
+        <TemplateCards
+          label="Select list"
+          templates={listTemplateCards}
+          selectedId={selectedListTemplate?.id ?? ''}
+          kind="list"
+          untitledLabel="Untitled list"
+          newLabel="New list"
+          onSelect={(templateId) => (selectedListTemplateId = templateId)}
+          onCreate={createListTemplateAndSelect}
+          onMove={plannerStore.moveListTemplate}
+        />
+      {/if}
 
-          {#if selectedListTemplate}
+      <div class="template-pane">
+      {#if selectedListTemplate}
+        <div class="template-panel">
+          <div class="list-timing-bar">
+            <label class="list-ideal-time">
+              Ideal time
+              <input
+                type="number"
+                min="0"
+                inputmode="numeric"
+                placeholder="—"
+                value={selectedListTemplate.idealMinutes || ''}
+                on:input={(event) =>
+                  plannerStore.setListTemplateIdealMinutes(selectedListTemplate.id, Number(event.currentTarget.value) || 0)}
+              />
+              min
+            </label>
+            <label class="list-shuffle">
+              <input
+                type="checkbox"
+                checked={selectedListTemplate.shuffle ?? false}
+                on:change={(event) => plannerStore.setListTemplateShuffle(selectedListTemplate.id, event.currentTarget.checked)}
+              />
+              Random order
+            </label>
+            {#if selectedListTiming?.expectedRunMs != null}
+              <span
+                class="list-typical-time"
+                class:over={exceedsIdealMinutes(selectedListTiming.expectedRunMs, selectedListTemplate.idealMinutes)}
+              >
+                Expected to take {formatDuration(selectedListTiming.expectedRunMs)}
+              </span>
+            {/if}
             <div class="word-cap-bar">
               <span
                 class="word-cap-count"
@@ -7955,42 +7990,6 @@ return rows`
                 </label>
               </div>
             </div>
-          {/if}
-        </nav>
-      {/if}
-
-      {#if selectedListTemplate}
-        <div class="template-panel">
-          <div class="list-timing-bar">
-            <label class="list-ideal-time">
-              Ideal time
-              <input
-                type="number"
-                min="0"
-                inputmode="numeric"
-                placeholder="—"
-                value={selectedListTemplate.idealMinutes || ''}
-                on:input={(event) =>
-                  plannerStore.setListTemplateIdealMinutes(selectedListTemplate.id, Number(event.currentTarget.value) || 0)}
-              />
-              min
-            </label>
-            <label class="list-shuffle">
-              <input
-                type="checkbox"
-                checked={selectedListTemplate.shuffle ?? false}
-                on:change={(event) => plannerStore.setListTemplateShuffle(selectedListTemplate.id, event.currentTarget.checked)}
-              />
-              Random order
-            </label>
-            {#if selectedListTiming?.expectedRunMs != null}
-              <span
-                class="list-typical-time"
-                class:over={exceedsIdealMinutes(selectedListTiming.expectedRunMs, selectedListTemplate.idealMinutes)}
-              >
-                Expected to take {formatDuration(selectedListTiming.expectedRunMs)}
-              </span>
-            {/if}
           </div>
 
           {#if showListTrimNudge && selectedListTiming?.expectedRunMs != null}
@@ -8126,6 +8125,8 @@ return rows`
           <button class="primary" type="button" on:click={createListTemplateAndSelect}>+ New list</button>
         </div>
       {/if}
+      </div>
+      </div>
     </RecentPage>
 
     <RecentPage retained={$recentPages.includes('lists')} active={view === 'lists'}>

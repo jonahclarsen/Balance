@@ -228,7 +228,7 @@ test('Mac System 1 typography and selection readability across the app', async (
         for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0
       })
       // Relative contrast protects readable selected labels without fixing RGB values.
-      const contrast = await page.locator('.rail-chip.active, .sidebar nav button.active').evaluateAll(elements => {
+      const contrast = await page.locator('.rail-chip.active, .template-card.active, .sidebar nav button.active').evaluateAll(elements => {
         const rgb = (color: string) => (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
         const lum = (color: number[]) => color.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0)
         return elements.filter(el => (el as HTMLElement).offsetWidth > 0).map(el => {

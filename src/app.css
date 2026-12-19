@@ -876,7 +876,7 @@
 
 :root[data-theme='iridescent'] :is(
   .sidebar nav button.active,
-  .list-template-tabs .rail-chip.active
+  .template-cards .template-card.active
 ) {
   background-position: 0% 50%, 0% 50%;
   background-size: 220% 100%, 180% 180%;
@@ -916,7 +916,7 @@
 
   :root[data-theme='iridescent'] :is(
     .sidebar nav button.active,
-    .list-template-tabs .rail-chip.active
+    .template-cards .template-card.active
   ) {
     background-position: 50% 50%, 50% 50%;
     animation: none;
@@ -4314,7 +4314,8 @@ time[data-balance-time]:not(.note-time) {
 
   .workspace.list-template-workspace {
     overflow-y: visible;
-    --list-template-rail-top: var(--mobile-header-height, 0px);
+    --template-cards-top: var(--mobile-header-height, 0px);
+    --template-cards-bleed: 12px;
   }
 
   /* Pinned task parents need the document to scroll too. Clipping keeps the
@@ -4323,11 +4324,6 @@ time[data-balance-time]:not(.note-time) {
     overflow-x: clip;
     overflow-y: visible;
     --tree-sticky-base: var(--mobile-header-height, 0px);
-  }
-
-  .list-template-rail {
-    margin-inline: -12px;
-    padding-inline: 12px;
   }
 
   .content-shell {
@@ -4519,55 +4515,33 @@ time[data-balance-time]:not(.note-time) {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Keep the list-template tabs and word-cap controls within reach while moving
-   through a long list. The tabs scroll independently so the controls stay
-   pinned to the right edge of the rail. */
-.list-template-workspace {
-  --tree-sticky-base: calc(var(--list-template-rail-top, -28px) + 56px);
-}
-
-.list-template-rail {
-  position: sticky;
-  top: var(--list-template-rail-top, -28px);
-  z-index: 10;
-  height: 56px;
+/* Days and Lists: template cards beside the open template. */
+.template-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  /* Bleed only across the workspace's side padding; more makes it scroll sideways. */
-  margin: 0 -22px 18px;
-  padding: 10px 22px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
-  box-shadow: 0 8px 16px rgba(38, 35, 27, 0.06);
+  align-items: start;
 }
 
-.list-template-tabs {
-  display: flex;
-  flex: 1 1 auto;
+.template-layout.with-cards {
+  grid-template-columns: 230px minmax(0, 1fr);
+}
+
+.template-pane {
   min-width: 0;
-  gap: 8px;
-  padding-bottom: 1px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  -webkit-overflow-scrolling: touch;
 }
 
-.template-tab {
-  cursor: grab;
-  user-select: none;
-}
+@media (max-width: 1200px) {
+  .template-layout.with-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-.template-tab.dragging {
-  cursor: grabbing;
-  opacity: 0.55;
-}
-
-.template-tab.drop-before {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.template-tab.drop-after {
-  box-shadow: inset -3px 0 0 var(--accent);
+  /* Pinned parents stop below the strip of cards. */
+  .list-template-workspace {
+    --template-cards-top: -28px;
+    --template-cards-bleed: 22px;
+    --tree-sticky-base: calc(var(--template-cards-top) + 56px);
+  }
 }
 
 .rail-chip {
@@ -4842,14 +4816,11 @@ a[href^="balance://page/settings"] {
   color: var(--accent-strong);
 }
 
-/* Word-cap controls occupy the fixed right side of the list-template rail. */
 .word-cap-bar {
   display: flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-left: auto;
-  white-space: nowrap;
+  gap: 8px 12px;
 }
 
 .word-cap-count {
@@ -4889,60 +4860,6 @@ a[href^="balance://page/settings"] {
   height: 34px;
   width: 72px;
   padding-block: 5px;
-}
-
-@media (max-width: 760px) {
-  .list-template-rail {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-    gap: 6px;
-    margin-inline: -12px;
-    padding-inline: 12px;
-  }
-
-  .list-template-tabs {
-    width: 100%;
-    flex-basis: auto;
-    gap: 4px;
-  }
-
-  .list-template-tabs .rail-chip {
-    max-width: 84px;
-    padding: 5px 7px;
-    font-size: 10px;
-  }
-
-  .word-cap-bar {
-    width: 100%;
-    gap: 4px;
-    justify-content: space-between;
-    margin-left: 0;
-    font-size: 10px;
-  }
-
-  .word-cap-count {
-    letter-spacing: -0.25px;
-  }
-
-  .word-cap-edit {
-    gap: 3px;
-    font-size: 10px;
-  }
-
-  .word-cap-edit .icon-button {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    font-size: 12px;
-  }
-
-  .word-cap-edit input {
-    width: 42px;
-    height: 28px;
-    padding: 3px 4px;
-    font-size: 10px;
-  }
 }
 
 /* Metrics view */

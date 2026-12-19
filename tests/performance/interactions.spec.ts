@@ -68,7 +68,7 @@ const IRIDESCENT_MOTION_STYLES: Record<string, string> = {
   'only-active-nav': `
     :root[data-theme='iridescent'] :is(
       .sidebar nav button.active,
-      .list-template-tabs .rail-chip.active
+      .template-cards .template-card.active
     ) {
       animation: iridescent-active-nav-breathe 12s ease-in-out infinite alternate !important;
     }
@@ -92,7 +92,7 @@ const DISABLE_IRIDESCENT_MOTION = `
 
   :root[data-theme='iridescent'] :is(
     .sidebar nav button.active,
-    .list-template-tabs .rail-chip.active
+    .template-cards .template-card.active
   ),
   :root[data-theme='iridescent'] :is(
     .sidebar-brand-heading h1,

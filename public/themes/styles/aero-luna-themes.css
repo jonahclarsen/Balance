@@ -465,7 +465,7 @@
      bitmaps arrive through variables. Parts do nothing in other themes, where the
      ::-webkit-scrollbar rule that turns custom scrollbars on doesn't match. macOS
      browsers never draw scrollbar buttons, so the arrows are painted on the bar. */
-  :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.list-template-tabs, .template-rail) {
+  :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .template-rail {
     scrollbar-width: auto;
   }
   :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) ::-webkit-scrollbar {
@@ -520,7 +520,7 @@
 
 /* ---------- Push buttons: the real nine-grid bevels ---------- */
 
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .template-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)) {
   border: 1px solid transparent;
   border-radius: 0;
   border-image: var(--win-button) var(--win-button-slice) fill / var(--win-button-edge) stretch;
@@ -533,17 +533,17 @@
   image-rendering: pixelated;
   transition: none;
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):hover:not(:disabled) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .template-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):hover:not(:disabled) {
   border-color: transparent;
   border-image-source: var(--win-button-hot);
   background: none;
   box-shadow: none;
   color: #000;
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):active:not(:disabled) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .template-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):active:not(:disabled) {
   border-image-source: var(--win-button-pressed);
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):disabled {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .template-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):disabled {
   border-image-source: var(--win-button-disabled);
   color: var(--win-gray-text);
   opacity: 1;
@@ -551,13 +551,13 @@
 /* A toggled push button (BS_PUSHLIKE) stays drawn pressed. Components paint their
    own pressed state with an accent fill and paper text; on these faces that fill
    would show square through the bitmap's rounded corners and the text would vanish. */
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button[aria-pressed='true']:not(:disabled):where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button[aria-pressed='true']:not(:disabled):where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .template-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)) {
   border-color: transparent;
   border-image-source: var(--win-button-pressed);
   background: none;
   color: #000;
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):focus-visible {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) button:where(:not(.ghost, .check, .time-part, .mobile-time-summary, .daily-reminder-button, .quiet, .select-handle, .drag-handle, .search-result, .search-section-header, .caption-button, .overlay-caption-close, .note-card, .rail-chip, .swatch, .path-link, .menu-toggle, .notes-back-link, .situate-pill, .theme-option-select, .color-scheme-option, .idea-group-card, .template-card, .imax-click-handoff, .whole-row-selection-target, .search-result-target, .children-toggle, .day-template-option, .mobile-menu-button, .mobile-search-button, .mobile-drawer-backdrop, .primary-nav button, .sidebar-active-projects button, .sidebar-quick-actions > button, .sidebar-footer .generate-day-button, .control-panel-task, .celebration-title-toggle, .note-format-group button, .segmented button, .link-context-menu button, .page-header button, .note-empty-editor, .note-version-add, .range-switcher button, .choice button, .menu button, .document-find button)):focus-visible {
   border-image-source: var(--win-button-default);
   outline: 1px dotted #000;
   outline-offset: -4px;
@@ -875,13 +875,16 @@
 }
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .workspace {
   --tree-sticky-base: -12px;
-  --list-template-rail-top: -12px;
+  --template-cards-top: -12px;
+  --template-cards-bleed: 14px;
   border-inline-width: 0;
   background: var(--paper);
   padding: 12px 14px;
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .workspace.list-template-workspace {
-  --tree-sticky-base: calc(var(--list-template-rail-top) + 56px);
+@media (max-width: 1200px) {
+  :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .workspace.list-template-workspace {
+    --tree-sticky-base: calc(var(--template-cards-top) + 56px);
+  }
 }
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .workspace.before-current-day-workspace { border-right-width: 6px; }
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .workspace.after-current-day-workspace { border-left-width: 6px; }
@@ -1116,7 +1119,7 @@
 }
 
 /* List items select the way Explorer does. Luna fills flat; Aero uses its frames. */
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card) {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card, .template-card) {
   border: 1px solid transparent;
   border-radius: 0;
   background: transparent;
@@ -1128,50 +1131,50 @@
   background: transparent;
   color: inherit;
 }
-:root[data-theme='windowsxp'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card):hover {
+:root[data-theme='windowsxp'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card, .template-card):hover {
   border-color: transparent;
   background: #e8eefa;
 }
-:root[data-color-scheme='dark'][data-theme='windowsxp'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card):hover {
+:root[data-color-scheme='dark'][data-theme='windowsxp'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card, .template-card):hover {
   background: #2c3b55;
 }
-:root[data-theme='windowsxp'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active),
-:root[data-theme='windowsxp'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active):hover {
+:root[data-theme='windowsxp'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active),
+:root[data-theme='windowsxp'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active):hover {
   border-color: transparent;
   background: var(--win-select);
   box-shadow: none;
   color: var(--win-select-text);
 }
-:root[data-theme='windowsxp'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active) :is(strong, small, span, p) {
+:root[data-theme='windowsxp'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active) :is(strong, small, span, p) {
   color: inherit;
 }
 :root[data-theme='windowsxp'] .day-template-option.selected .nav-shortcut {
   color: inherit;
   opacity: 1;
 }
-:root[data-theme='windowsvista'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card):hover {
+:root[data-theme='windowsvista'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card, .template-card):hover {
   border-color: transparent;
   border-image: url('/themes/windowsvista/ui/select-hot.png') 3 fill / 3px stretch;
   background: transparent;
 }
-:root[data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active),
-:root[data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active):hover {
+:root[data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active),
+:root[data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active):hover {
   border-color: transparent;
   border-image: url('/themes/windowsvista/ui/select.png') 3 fill / 3px stretch;
   background: transparent;
   box-shadow: none;
   color: #000;
 }
-:root[data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active) :is(strong, small, span, p) {
+:root[data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active) :is(strong, small, span, p) {
   color: inherit;
 }
-:root[data-color-scheme='dark'][data-theme='windowsvista'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card):hover {
+:root[data-color-scheme='dark'][data-theme='windowsvista'] :is(.theme-option, .color-scheme-option, .note-card, .day-template-option, .idea-group-card, .template-card):hover {
   border-color: #3d7896;
   border-image: none;
   background: linear-gradient(#22465a, #1a3646);
 }
-:root[data-color-scheme='dark'][data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active),
-:root[data-color-scheme='dark'][data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active):hover {
+:root[data-color-scheme='dark'][data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active),
+:root[data-color-scheme='dark'][data-theme='windowsvista'] :is(.theme-option.active, .color-scheme-option.active, .note-card.active, .note-card.selected, .day-template-option.selected, .idea-group-card.active, .template-card.active):hover {
   border-color: #4f9cc4;
   border-image: none;
   background: linear-gradient(#2b5d78, #1d4559);
@@ -1714,14 +1717,11 @@
   :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .workspace {
     padding: 8px;
     --tree-sticky-base: var(--mobile-header-height, 0px);
-    --list-template-rail-top: var(--mobile-header-height, 0px);
+    --template-cards-top: var(--mobile-header-height, 0px);
+    /* Bleed only as far as the thinner workspace padding, or the page scrolls sideways. */
+    --template-cards-bleed: 8px;
   }
   :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .page-header {
     margin: -8px -8px 8px;
-  }
-  /* Bleed only as far as the thinner workspace padding, or the page scrolls sideways. */
-  :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .list-template-rail {
-    margin-inline: -8px;
-    padding-inline: 8px;
   }
 }

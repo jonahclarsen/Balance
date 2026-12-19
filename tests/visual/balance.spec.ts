@@ -466,7 +466,7 @@ test('macOS window dragging is limited to the top strip without covering sticky 
   }
   expect(await page.evaluate(({ x, y }) => {
     const target = document.elementFromPoint(x, y)
-    return target?.closest('[data-list-template-tab-id]')?.textContent?.trim()
+    return target?.closest('[data-list-template-tab-id]')?.getAttribute('aria-label')
   }, tabCenter)).toBe('First list')
 
   await page.mouse.click(tabCenter.x, tabCenter.y)
@@ -821,7 +821,7 @@ test('an archived day leaves the tabs and generation until it is unarchived', as
   await page.getByLabel('Template name').fill('Weekend')
   await archive.click()
 
-  const tabs = page.locator('[data-day-template-tab-id]')
+  const tabs = page.locator('[data-day-template-tab-id] strong')
   await expect(tabs).toHaveText(['Default day'])
   await expect(page.getByLabel('Template name')).toHaveValue('Default day')
   await expect(archive).toBeDisabled()
@@ -6270,26 +6270,18 @@ test('list template tabs stay pinned and selection and scroll positions survive 
   await setScrollTop(620)
   await expect.poll(currentScrollTop).toBe(620)
 
-  const templateRail = page.getByRole('navigation', { name: 'Select list' })
-  const wordCapBar = page.locator('.word-cap-bar')
-  await expect(templateRail).toBeVisible()
-  await expect(wordCapBar).toBeVisible()
+  // The cards stay pinned beside the template, or above it in narrow windows.
+  const cards = page.getByRole('navigation', { name: 'Select list' })
+  await expect(cards).toContainText('/ 100 words')
   await expect
     .poll(async () => {
-      const railBox = await templateRail.boundingBox()
-      const wordCapBox = await wordCapBar.boundingBox()
+      const cardsBox = await cards.boundingBox()
       const mobileHeader = page.locator('.mobile-app-header')
       const headerBox = await mobileHeader.isVisible() ? await mobileHeader.boundingBox() : null
       const pinnedTop = headerBox ? headerBox.y + headerBox.height : 0
-      return railBox && wordCapBox
-        ? {
-            railPinnedToViewport: Math.abs(railBox.y - pinnedTop) <= 1,
-            wordCapInRail: wordCapBox.y >= railBox.y && wordCapBox.y + wordCapBox.height <= railBox.y + railBox.height,
-          }
-        : null
+      return cardsBox ? Math.abs(cardsBox.y - pinnedTop) : null
     })
-    .toEqual({ railPinnedToViewport: true, wordCapInRail: true })
-  await expect(page.locator('.word-cap-edit')).toHaveCSS('opacity', '1')
+    .toBeLessThanOrEqual(16)
 
   const alphaTab = page.getByRole('button', { name: 'Alpha', exact: true })
   const betaTab = page.getByRole('button', { name: 'Beta', exact: true })
@@ -6328,7 +6320,7 @@ test('list template tabs stay pinned and selection and scroll positions survive 
 })
 
 test('list template tabs can be dragged to persist a new order without changing the selection', async ({ page }, testInfo) => {
-  // Keep both tabs visible alongside the word cap while testing the reorder.
+  // Keep both cards visible in the strip while testing the reorder.
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 650, height: 851 })
   await page.goto('/')
   await page.evaluate(() => {
@@ -6363,7 +6355,7 @@ test('list template tabs can be dragged to persist a new order without changing 
 
   const alphaTab = page.getByRole('button', { name: 'Alpha', exact: true })
   const betaTab = page.getByRole('button', { name: 'Beta', exact: true })
-  await horizontalPointerDrag(page, alphaTab, betaTab, 'after')
+  await templateCardDrag(page, alphaTab, betaTab, 'after')
 
   await expect(alphaTab).toHaveAttribute('aria-current', 'true')
   await expect
@@ -6374,7 +6366,7 @@ test('list template tabs can be dragged to persist a new order without changing 
       }),
     )
     .toEqual(['Beta', 'Alpha', 'Gamma'])
-  await expect(page.locator('[data-list-template-tab-id]')).toHaveText(['Beta', 'Alpha', 'Gamma'])
+  await expect(page.locator('[data-list-template-tab-id] strong')).toHaveText(['Beta', 'Alpha', 'Gamma'])
 })
 
 test('archiving a list hides it from Lists and it can be unarchived from List History', async ({ page }) => {
@@ -6386,7 +6378,7 @@ test('archiving a list hides it from Lists and it can be unarchived from List Hi
   await page.getByLabel('List name').fill('Errands')
 
   await page.getByRole('button', { name: 'Archive list' }).click()
-  await expect(page.locator('[data-list-template-tab-id]')).toHaveText(['Daily reading'])
+  await expect(page.locator('[data-list-template-tab-id] strong')).toHaveText(['Daily reading'])
 
   await page.getByRole('button', { name: 'View List History', exact: true }).click()
   const historyChip = page.locator('.rail-chip:visible', { hasText: 'Errands' })
@@ -6396,7 +6388,7 @@ test('archiving a list hides it from Lists and it can be unarchived from List Hi
   await expect(historyChip).not.toContainText('Archived')
 
   await page.getByRole('button', { name: '← Back to Lists' }).click()
-  await expect(page.locator('[data-list-template-tab-id]')).toHaveText(['Daily reading', 'Errands'])
+  await expect(page.locator('[data-list-template-tab-id] strong')).toHaveText(['Daily reading', 'Errands'])
 })
 
 async function topLevelPlanItemTexts(page: import('@playwright/test').Page) {
@@ -6952,7 +6944,7 @@ async function pointerDrag(
   await page.mouse.up()
 }
 
-async function horizontalPointerDrag(
+async function templateCardDrag(
   page: import('@playwright/test').Page,
   source: import('@playwright/test').Locator,
   target: import('@playwright/test').Locator,
@@ -6962,12 +6954,14 @@ async function horizontalPointerDrag(
   await target.scrollIntoViewIfNeeded()
   const sourceBox = await source.boundingBox()
   const targetBox = await target.boundingBox()
-  if (!sourceBox || !targetBox) throw new Error('Missing tab drag geometry')
+  if (!sourceBox || !targetBox) throw new Error('Missing card drag geometry')
 
+  // Aim at the corner, which works for a column or a sideways strip.
   const targetX = placement === 'before' ? targetBox.x + 3 : targetBox.x + targetBox.width - 3
+  const targetY = placement === 'before' ? targetBox.y + 3 : targetBox.y + targetBox.height - 3
   await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2)
   await page.mouse.down()
-  await page.mouse.move(targetX, targetBox.y + targetBox.height / 2, { steps: 8 })
+  await page.mouse.move(targetX, targetY, { steps: 8 })
   await page.mouse.up()
 }
 

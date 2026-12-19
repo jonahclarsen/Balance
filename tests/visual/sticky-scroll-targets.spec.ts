@@ -105,14 +105,15 @@ test('moving up from a child to its pinned parent in the list overlay shows the 
 })
 
 // How far the caret in the focused template row sits outside the visible part
-// of the page: behind the sticky rail or pinned parents, or below the bottom.
+// of the page: behind the pinned cards or parents, or below the bottom.
 async function caretHidden(page: Page) {
   return page.evaluate(() => {
     const editor = document.activeElement as HTMLElement
     const range = document.getSelection()?.getRangeAt(0)
     const caret = range?.getBoundingClientRect()
     const rect = caret && caret.height > 0 ? caret : editor.getBoundingClientRect()
-    let top = editor.closest('.workspace')?.querySelector('.list-template-rail')?.getBoundingClientRect().bottom ?? 0
+    const cards = editor.closest('.workspace')?.querySelector('.recent-page:not([hidden]) .template-cards')?.getBoundingClientRect()
+    let top = cards && cards.right > rect.left ? cards.bottom : 0
     for (let shell = editor.closest('.template-item')?.parentElement?.closest('.template-item'); shell; shell = shell.parentElement?.closest('.template-item')) {
       const parent = shell.firstElementChild as HTMLElement | null
       if (!parent?.classList.contains('sticky-parent')) continue
