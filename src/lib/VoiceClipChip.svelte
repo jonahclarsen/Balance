@@ -40,4 +40,22 @@
   }
   .voice-clip-chip svg { width: 56px; height: 14px; fill: currentColor; }
   .voice-clip-chip span { color: var(--muted); }
+
+  /* On a phone the idea's text needs the width, so a shorter waveform with
+     every fourth bar sits above the duration. */
+  @container task-row (max-width: 480px) {
+    .voice-clip-chip {
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
+      min-height: 36px;
+      padding: 2px 4px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.2;
+    }
+    .voice-clip-chip svg { width: 28px; height: 12px; }
+    .voice-clip-chip rect { width: 2.6px; }
+    .voice-clip-chip rect:not(:nth-child(4n + 1)) { display: none; }
+  }
 </style>

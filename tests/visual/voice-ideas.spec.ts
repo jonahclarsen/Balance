@@ -598,6 +598,17 @@ test('on a phone, a sorted voice idea heads its card so its text runs the full w
   await expect(sorter.getByRole('button', { name: 'Yes', exact: true })).toBeInViewport()
 })
 
+test('on a phone, a recording leaves most of the row to its idea', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 839 })
+  await open(page)
+  await storeCall(page, "plannerStore.addVoiceIdea({ dataURL: 'data:audio/webm;base64,', durationMs: 754000, peaks: Array(60).fill(120) })")
+  const row = proposition(page).locator('.plan-row')
+  const chip = row.locator('.voice-clip-chip')
+  await expect(chip).toContainText('12:34')
+  const [text, recording] = [(await row.locator('.item-text').boundingBox())!, (await chip.boundingBox())!]
+  expect(text.width).toBeGreaterThan(recording.width * 3)
+})
+
 test('undo passes a transcript by', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Store behavior is covered on desktop')
   await open(page)
