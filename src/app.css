@@ -1703,9 +1703,14 @@ nav button.active {
 }
 
 .today-date-input {
-  width: 126px;
+  width: auto;
   padding-inline: 6px;
   font-size: 13px;
+}
+
+/* Chromium reserves a wide gap before its calendar icon. */
+.today-date-input::-webkit-calendar-picker-indicator {
+  margin-inline-start: -16px;
 }
 
 .date-nav-button {
@@ -4457,9 +4462,8 @@ time[data-balance-time]:not(.note-time) {
   }
 
   .today-date-input {
-    width: 126px;
     min-width: 0;
-    flex: 0 1 126px;
+    flex: 0 1 auto;
   }
 
   .recovery-actions {
