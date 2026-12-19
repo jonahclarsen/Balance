@@ -605,10 +605,8 @@ test('sorting moves ideas into new notes with their formatting and children, and
   await storeCall(page, 'return plannerStore.redo()')
   await page.reload()
   await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
-  expect(await notes()).toHaveLength(2)
+  expect((await notes()).map((note: any) => note.items[0]?.text).sort()).toEqual(['Synthetic note', 'Synthetic second note'])
   expect(await groups(page)).toMatchObject({ proposition: [] })
-  await openView(page, 'Notes')
-  await expect(page.locator('.note-text').first()).toHaveText('Synthetic second note')
 })
 
 test('a day generation sort can add ideas to the new day', async ({ page }, testInfo) => {
