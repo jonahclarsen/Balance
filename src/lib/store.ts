@@ -29,6 +29,7 @@ import {
   createPlanItem,
   createTemplateItem,
   createTemplateOption,
+  findTemplateItem,
   DEFAULT_DAILY_REMINDER,
   backspacePlanItemAtStart as backspacePlanItemAtStartInTree,
   backspaceTemplateOptionAtStart as backspaceTemplateOptionAtStartInTree,
@@ -602,6 +603,23 @@ function persistLocalState(state: AppState): void {
 
 function splitPlacementForBeforeText(before: { html?: string; text?: string }): SplitPlacement {
   return (before.html ?? '') === '' && (before.text ?? '') === '' ? 'before' : 'after'
+}
+
+// Patches the entry being split and puts the new one on the given side of it.
+function insertBeside<T extends { id: Id }>(entries: T[], id: Id, patch: Partial<T>, added: T, placement: SplitPlacement): T[] {
+  return entries.flatMap((entry) => {
+    if (entry.id !== id) return [entry]
+    const patched = { ...entry, ...patch }
+    return placement === 'before' ? [added, patched] : [patched, added]
+  })
+}
+
+// Splits the item's appearances evenly between its wordings, which is the usual
+// reason to add one (e.g. alternating between two durations). The item's own
+// text keeps the remainder; how often it appears is unchanged.
+function withEvenShares(alternatives: ListTemplateItemAlternative[]): ListTemplateItemAlternative[] {
+  const probability = Math.floor(100 / (alternatives.length + 1) / 5) * 5
+  return alternatives.map((alternative) => alternative.probability === probability ? alternative : { ...alternative, probability })
 }
 
 function shouldMoveChildrenToSplitItem(before: { text?: string }, after: { text?: string }): boolean {
@@ -2091,6 +2109,39 @@ function createPlannerStore() {
       )
     },
 
+    // Enter in an alternative adds another beside it. The batch reuses existing
+    // option primitives so older clients replay it unchanged; options only append,
+    // so the ones that follow are re-added after the new one.
+    splitTemplateOption(
+      templateId: Id,
+      itemId: Id,
+      optionId: Id,
+      before: { html: string; text: string },
+      after: { html: string; text: string },
+    ) {
+      const template = get(store).templates.find((candidate) => candidate.id === templateId)
+      const item = template ? findTemplateItem(template.items, itemId) : null
+      if (!item?.options.some(({ id }) => id === optionId)) return null
+      const placement = splitPlacementForBeforeText(before)
+      const patch = placement === 'before' ? after : before
+      const option = { ...createTemplateOption('', 0), ...(placement === 'before' ? before : after) }
+      const options = insertBeside(item.options, optionId, patch, option, placement)
+      const following = options.slice(options.indexOf(option) + 1)
+      const operations = [
+        { type: 'patch_template_option', payload: { templateId, itemId, optionId, patch } },
+        ...following.map(({ id }) => ({ type: 'delete_template_option', payload: { templateId, itemId, optionId: id } })),
+        ...[option, ...following].map((added) => ({ type: 'add_template_option', payload: { templateId, itemId, option: added } })),
+      ]
+      commit('batch', { action: 'split_template_option', operations }, (state) =>
+        updateTemplate(state, templateId, (template) => ({
+          ...template,
+          updatedAt: nowISO(),
+          items: updateTemplateItem(template.items, itemId, (current) => ({ ...current, options })),
+        })),
+      )
+      return option.id
+    },
+
     patchTemplateOption(
       templateId: Id,
       itemId: Id,
@@ -3122,21 +3173,37 @@ function createPlannerStore() {
       const template = get(store).listTemplates.find((candidate) => candidate.id === templateId)
       const item = template ? findListTemplateItemLocation(template.items, itemId)?.item : undefined
       if (!item) return null
-      // Split the item's appearances evenly between its wordings, which is the
-      // usual reason to add one (e.g. alternating between two durations). The
-      // item's own text keeps the remainder; how often it appears is unchanged.
-      const variants = 2 + (item.alternatives?.length ?? 0)
-      const probability = Math.floor(100 / variants / 5) * 5
-      const alternative = createListTemplateItemAlternative('', probability)
-      const rebalanced = (item.alternatives ?? []).map((existing) => existing.probability === probability ? existing : { ...existing, probability })
+      const alternative = createListTemplateItemAlternative()
+      const alternatives = withEvenShares([...(item.alternatives ?? []), alternative])
       commitEntities('add_list_template_item_alternative', { templateId, itemId, alternative }, (state) =>
         updateListTemplate(state, templateId, (template) => ({
           ...template,
           updatedAt: nowISO(),
-          items: updateListTemplateItem(template.items, itemId, (current) => ({
-            ...current,
-            alternatives: [...rebalanced, alternative],
-          })),
+          items: updateListTemplateItem(template.items, itemId, (current) => ({ ...current, alternatives })),
+        })),
+      )
+      return alternative.id
+    },
+
+    splitListTemplateItemAlternative(
+      templateId: Id,
+      itemId: Id,
+      alternativeId: Id,
+      before: { html: string; text: string },
+      after: { html: string; text: string },
+    ) {
+      const template = get(store).listTemplates.find((candidate) => candidate.id === templateId)
+      const existing = template ? findListTemplateItemLocation(template.items, itemId)?.item.alternatives ?? [] : []
+      if (!existing.some(({ id }) => id === alternativeId)) return null
+      const placement = splitPlacementForBeforeText(before)
+      const patch = placement === 'before' ? after : before
+      const alternative = { ...createListTemplateItemAlternative(), ...(placement === 'before' ? before : after) }
+      const alternatives = withEvenShares(insertBeside(existing, alternativeId, patch, alternative, placement))
+      commitEntities('split_list_template_item_alternative', { templateId, itemId, alternativeId, alternative }, (state) =>
+        updateListTemplate(state, templateId, (template) => ({
+          ...template,
+          updatedAt: nowISO(),
+          items: updateListTemplateItem(template.items, itemId, (current) => ({ ...current, alternatives })),
         })),
       )
       return alternative.id

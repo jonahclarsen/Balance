@@ -46,6 +46,13 @@
   export let moveItemWithinLevel: (templateId: Id, itemId: Id, direction: MoveDirection) => void
   export let outdentItem: (templateId: Id, itemId: Id) => void
   export let addAlternative: (templateId: Id, itemId: Id) => Id | null = () => null
+  export let splitAlternative: (
+    templateId: Id,
+    itemId: Id,
+    alternativeId: Id,
+    before: { html: string; text: string },
+    after: { html: string; text: string },
+  ) => Id | null = () => null
   export let patchAlternative: (
     templateId: Id,
     itemId: Id,
@@ -226,6 +233,12 @@
     const alternativeId = addAlternative(templateId, item.id)
     await tick()
     focusListItemInput(alternativeId ?? undefined)
+  }
+
+  async function handleAlternativeSplit(alternativeId: Id, before: { html: string; text: string }, after: { html: string; text: string }) {
+    const newAlternativeId = splitAlternative(templateId, item.id, alternativeId, before, after)
+    await tick()
+    focusListItemInput(newAlternativeId ?? undefined, 'start')
   }
 
   async function handleDeleteAlternative(alternative: ListTemplateItemAlternative, current?: HTMLDivElement) {
@@ -562,6 +575,7 @@
           onBeforeInput={(editor, event) => handleBeforeTextInput(editor, event, alternative.id)}
           onArrowKey={handleAlternativeArrowKey}
           interceptShiftArrowAtBoundary
+          onSplit={(before, after) => handleAlternativeSplit(alternative.id, before, after)}
           onBackspaceEmpty={(editor) => handleDeleteAlternative(alternative, editor)}
           onHorizontalBoundaryKey={handleHorizontalBoundaryKey}
           internalLinkSegments={linkifyItemText(alternative.text, listTemplates, metrics, notes)}
@@ -614,6 +628,7 @@
             {moveItemWithinLevel}
             {outdentItem}
             {addAlternative}
+            {splitAlternative}
             {patchAlternative}
             {deleteAlternative}
             {templateQuestions}

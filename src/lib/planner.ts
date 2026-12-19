@@ -1377,7 +1377,7 @@ export function defaultTemplateItemTimeRange(items: TemplateItem[], itemId: Id):
   return defaultTimeRangeFromNearbyTimedItem(items, itemId)
 }
 
-function findTemplateItem(items: TemplateItem[], itemId: Id): TemplateItem | null {
+export function findTemplateItem(items: TemplateItem[], itemId: Id): TemplateItem | null {
   for (const item of items) {
     if (item.id === itemId) return item
     const child = findTemplateItem(item.children, itemId)

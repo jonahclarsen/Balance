@@ -7772,6 +7772,7 @@ return rows`
                 moveItemWithinLevel={plannerStore.moveTemplateItemWithinLevel}
                 outdentItem={plannerStore.outdentTemplateItem}
                 addOption={plannerStore.addTemplateOption}
+                splitOption={plannerStore.splitTemplateOption}
                 patchOption={plannerStore.patchTemplateOption}
                 deleteOption={plannerStore.deleteTemplateOption}
                 historyRevision={$plannerStore.historyRevision}
@@ -7970,6 +7971,7 @@ return rows`
                 moveItemWithinLevel={plannerStore.moveListTemplateItemWithinLevel}
                 outdentItem={plannerStore.outdentListTemplateItem}
                 addAlternative={plannerStore.addListTemplateItemAlternative}
+                splitAlternative={plannerStore.splitListTemplateItemAlternative}
                 patchAlternative={plannerStore.patchListTemplateItemAlternative}
                 deleteAlternative={plannerStore.deleteListTemplateItemAlternative}
                 templateQuestions={$plannerStore.templateQuestions}

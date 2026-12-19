@@ -47,6 +47,13 @@
   export let moveItemWithinLevel: (templateId: Id, itemId: Id, direction: MoveDirection) => void
   export let outdentItem: (templateId: Id, itemId: Id) => void
   export let addOption: (templateId: Id, itemId: Id) => void
+  export let splitOption: (
+    templateId: Id,
+    itemId: Id,
+    optionId: Id,
+    before: { html: string; text: string },
+    after: { html: string; text: string },
+  ) => Id | null
   export let patchOption: (
     templateId: Id,
     itemId: Id,
@@ -200,12 +207,14 @@
 
   async function handleTextSplit(
     optionId: Id,
+    index: number,
     before: { html: string; text: string },
     after: { html: string; text: string },
   ) {
-    const newOptionId = splitItem(templateId, item.id, optionId, before, after)
+    // Enter in the first option starts a new item; in an alternative, another alternative.
+    const newOptionId = (index === 0 ? splitItem : splitOption)(templateId, item.id, optionId, before, after)
     await tick()
-    focusTemplateOptionTextInput(newOptionId, 'start')
+    focusTemplateOptionTextInput(newOptionId ?? undefined, 'start')
   }
 
   async function handleTextArrowKey(optionId: Id, direction: MoveDirection, current: HTMLDivElement, event: KeyboardEvent) {
@@ -487,7 +496,7 @@
               onChange={(html, text, options) => patchOption(templateId, item.id, option.id, { html, text }, options)}
               onArrowKey={(direction, editor, event) => handleTextArrowKey(option.id, direction, editor, event)}
               interceptShiftArrowAtBoundary
-              onSplit={(before, after) => handleTextSplit(option.id, before, after)}
+              onSplit={(before, after) => handleTextSplit(option.id, index, before, after)}
               onTabKey={handleTextTab}
               onBackspaceEmpty={(editor) => handleBackspaceEmpty(option, index, editor)}
               onBackspaceStart={(editor) => handleBackspaceStart(option, index, editor)}
@@ -581,6 +590,7 @@
             {moveItemWithinLevel}
             {outdentItem}
             {addOption}
+            {splitOption}
             {patchOption}
             {deleteOption}
             {historyRevision}
