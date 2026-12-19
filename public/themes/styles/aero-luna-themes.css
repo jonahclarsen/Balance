@@ -911,7 +911,8 @@
   font-family: var(--font-interface);
   letter-spacing: 0;
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .page-header button {
+/* The daily reminder is a button that reads as part of the title, so it takes no toolbar chrome. */
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .page-header button:where(:not(.daily-reminder-button)) {
   min-height: 25px;
   border: 1px solid transparent;
   border-radius: 0;
@@ -921,7 +922,7 @@
   image-rendering: pixelated;
   transition: none;
 }
-:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .page-header button:focus-visible {
+:root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .page-header button:where(:not(.daily-reminder-button)):focus-visible {
   outline: 1px dotted currentcolor;
   outline-offset: -4px;
 }
@@ -1342,16 +1343,16 @@
   border-bottom: 1px solid var(--line);
   color: var(--ink);
 }
-:root[data-theme='windowsxp'] .page-header button {
+:root[data-theme='windowsxp'] .page-header button:where(:not(.daily-reminder-button)) {
   color: var(--ink);
 }
-:root[data-theme='windowsxp'] .page-header button:hover:not(:disabled) {
+:root[data-theme='windowsxp'] .page-header button:where(:not(.daily-reminder-button)):hover:not(:disabled) {
   border-color: transparent;
   border-image: var(--win-toolbar-hot) 4 fill / 4px stretch;
   background: transparent;
   color: #000;
 }
-:root[data-theme='windowsxp'] .page-header button:active:not(:disabled) {
+:root[data-theme='windowsxp'] .page-header button:where(:not(.daily-reminder-button)):active:not(:disabled) {
   border-image: var(--win-toolbar-pressed) 4 fill / 4px stretch;
 }
 
@@ -1499,7 +1500,7 @@
   font-weight: 400;
   text-shadow: 0 1px 1px #00000080;
 }
-:root[data-theme='windowsvista'] .page-header button {
+:root[data-theme='windowsvista'] .page-header button:where(:not(.daily-reminder-button)) {
   color: #fff;
   text-shadow: 0 1px 1px #00000080;
 }
@@ -1509,13 +1510,13 @@
 :root[data-theme='windowsvista'] .page-header button .nav-shortcut {
   color: inherit;
 }
-:root[data-theme='windowsvista'] .page-header button:hover:not(:disabled) {
+:root[data-theme='windowsvista'] .page-header button:where(:not(.daily-reminder-button)):hover:not(:disabled) {
   border-color: transparent;
   border-image: url('/themes/windowsvista/ui/command-hot.png') 13 3 6 3 fill / 13px 3px 6px 3px stretch;
   background: transparent;
   color: #fff;
 }
-:root[data-theme='windowsvista'] .page-header button:active:not(:disabled) {
+:root[data-theme='windowsvista'] .page-header button:where(:not(.daily-reminder-button)):active:not(:disabled) {
   border-image: url('/themes/windowsvista/ui/command-pressed.png') 13 3 6 3 fill / 13px 3px 6px 3px stretch;
 }
 

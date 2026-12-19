@@ -7574,7 +7574,8 @@ return rows`
         <header class="page-header imax-page-header">
           <div class="day-pane-heading">
             <h2>
-              {activePlan?.title ?? formatPlanTitle(displayedPlanDate)}
+              <!-- The space before the dash is in the reminder's type so it matches the one after it. -->
+              {activePlan?.title ?? formatPlanTitle(displayedPlanDate)}<span class="daily-reminder-prefix">{' '}</span>
               {#if editingReminderPlanId && activePlan && editingReminderPlanId === activePlan.id}
                 <span class="daily-reminder-prefix">—</span>
                 <input
