@@ -266,11 +266,14 @@ test('mobile task dragging auto-scrolls near both viewport edges', async ({ page
   if (!lowerHandleBox) throw new Error('Missing lower drag handle geometry')
   const startingScrollY = await page.evaluate(() => window.scrollY)
   expect(startingScrollY).toBeGreaterThan(100)
+  // A touch right after the page moves counts as stopping the scroll.
+  await page.waitForTimeout(200)
 
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
     touchPoints: [{ x: lowerHandleBox.x + lowerHandleBox.width / 2, y: lowerHandleBox.y + lowerHandleBox.height / 2 }],
   })
+  await expect(lowerHandle).toHaveClass(/dragging/)
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchMove',
     touchPoints: [{ x: lowerHandleBox.x + lowerHandleBox.width / 2, y: 4 }],

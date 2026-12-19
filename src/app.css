@@ -1862,7 +1862,8 @@ nav button.active {
   background: transparent;
   cursor: grab;
   padding: 0;
-  touch-action: none;
+  /* A finger scrolls past the handle unless it holds first. */
+  touch-action: pan-y;
 }
 
 .select-handle {

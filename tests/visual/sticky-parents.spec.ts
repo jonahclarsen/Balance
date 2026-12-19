@@ -134,6 +134,8 @@ test('dragging a task just below the pinned parents scrolls up', async ({ page }
   const startScroll = await page.evaluate(() => document.scrollingElement!.scrollTop)
 
   const cdp = await page.context().newCDPSession(page)
+  // A touch right after the page moves counts as stopping the scroll.
+  await page.waitForTimeout(200)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: box.y + box.height / 2 }] })
   await expect(handle).toHaveClass(/dragging/)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: inner.bottom + 8 }] })

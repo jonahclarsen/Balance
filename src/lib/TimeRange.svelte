@@ -11,6 +11,7 @@
   import { beginHapticDrag, endHapticDrag, vibrateSteps } from './haptics'
   import { installHeldModifiers, modifiersFor, type HeldModifiers } from './heldModifiers'
   import { formatMinutes } from './planner'
+  import { claimTouch, isTouchPress, waitForTouchHold } from './touchIntent'
   import { draggedTimeRange, timeDragDelta, timeDragStepMinutes } from './timeRangeDrag'
 
   export let startMinutes: number
@@ -52,18 +53,33 @@
       }
     | null = null
 
-  function beginDrag(mode: 'start' | 'end', event: PointerEvent) {
+  let abandonHold: (() => void) | null = null
+
+  function pressTime(mode: 'start' | 'end', event: PointerEvent) {
     event.preventDefault()
-    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    const part = event.currentTarget as HTMLElement
+    const { pointerId } = event
+    const modifiers = modifiersFor(event)
+    // The expanded range has its own dialog, with no page to scroll past it.
+    if (expanded || !isTouchPress(event)) {
+      beginDrag(mode, part, pointerId, event.clientY, modifiers)
+      return
+    }
+    abandonHold?.()
+    abandonHold = waitForTouchHold(event, (_x, y) => beginDrag(mode, part, pointerId, y, modifiers))
+  }
+
+  function beginDrag(mode: 'start' | 'end', part: HTMLElement, pointerId: number, clientY: number, modifiers: DragModifiers) {
+    part.setPointerCapture(pointerId)
     dragState = {
       mode,
-      originY: event.clientY,
+      originY: clientY,
       originStart: startMinutes,
       originEnd: endMinutes,
       shiftTargets: getShiftTargets?.() ?? null,
       shiftingTargets: false,
-      clientY: event.clientY,
-      modifiers: modifiersFor(event),
+      clientY,
+      modifiers,
       lastSteps: 0,
     }
     // Modifiers are read live, so pressing or releasing Alt or Shift
@@ -129,7 +145,10 @@
     endHapticDrag()
   }
 
-  onDestroy(endDrag)
+  onDestroy(() => {
+    abandonHold?.()
+    endDrag()
+  })
 </script>
 
 <span
@@ -147,10 +166,12 @@
       type="button"
       aria-label={`Start time ${formatMinutes(startMinutes)}. Drag up or down to move the scheduled block.`}
       title="Drag up or down to move the whole time range. Hold Alt to change only the start time. Hold Shift for 5-minute increments."
-      on:pointerdown={(event) => beginDrag('start', event)}
+      use:claimTouch={() => dragState !== null}
+      on:pointerdown={(event) => pressTime('start', event)}
       on:pointermove={continueDrag}
       on:pointerup={endDrag}
       on:pointercancel={endDrag}
+      on:contextmenu|preventDefault
     >
       {formatMinutes(startMinutes)}
     </button>
@@ -163,10 +184,12 @@
       type="button"
       aria-label={`End time ${formatMinutes(endMinutes)}. Drag up or down to change the end time.`}
       title="Drag up or down to change only the end time. Hold Shift for 5-minute increments."
-      on:pointerdown={(event) => beginDrag('end', event)}
+      use:claimTouch={() => dragState !== null}
+      on:pointerdown={(event) => pressTime('end', event)}
       on:pointermove={continueDrag}
       on:pointerup={endDrag}
       on:pointercancel={endDrag}
+      on:contextmenu|preventDefault
     >
       {formatMinutes(endMinutes)}
     </button>
@@ -175,3 +198,8 @@
     {/if}
   </span>
 </span>
+
+<style>
+  /* A finger scrolls past these unless it holds first. */
+  .time-range:not(.expanded) .time-part { touch-action: pan-y; }
+</style>

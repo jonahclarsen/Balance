@@ -13,6 +13,7 @@
   import { dragAutoScroll } from './dragAutoScroll'
   import { trackStickyParentRow } from './stickyParentRows'
   import { vibrateSteps } from './haptics'
+  import { claimTouch, isTouchPress, waitForTouchHold } from './touchIntent'
   import { captureTreeEditorSelection, restoreTreeEditorSelection, type TreeEditorSelection } from './treeEditorSelection'
   import type { Id, MovePlacement } from './types'
 
@@ -139,28 +140,40 @@
     target.element.classList.add(`drop-${target.placement}`)
   }
 
-  function startPointerDrag(event: PointerEvent) {
+  let abandonHold: (() => void) | null = null
+
+  function pressDragHandle(event: PointerEvent) {
     event.preventDefault()
     event.stopPropagation()
     if (dragging) return
-    dragSelection = captureTreeEditorSelection((event.currentTarget as HTMLElement).closest('.item-shell, .template-item'))
+    const handle = event.currentTarget as HTMLElement
+    const { pointerId } = event
+    if (!isTouchPress(event)) {
+      startPointerDrag(handle, pointerId, event.clientX, event.clientY, false)
+      return
+    }
+    abandonHold?.()
+    abandonHold = waitForTouchHold(event, (x, y) => startPointerDrag(handle, pointerId, x, y, true))
+  }
+
+  function startPointerDrag(handle: HTMLElement, pointerId: number, clientX: number, clientY: number, touch: boolean) {
+    dragSelection = captureTreeEditorSelection(handle.closest('.item-shell, .template-item'))
     const focusedElement = document.activeElement
-    if ((event.pointerType === 'touch' || usesMobileLayout()) && focusedElement instanceof HTMLElement) {
+    if ((touch || usesMobileLayout()) && focusedElement instanceof HTMLElement) {
       // Preventing the drag handle's default focus change can otherwise leave a
       // contenteditable focused, keeping Android's soft keyboard on screen.
       document.getSelection()?.removeAllRanges()
       focusedElement.blur()
     }
-    // Buzz on contact so the handle feels grabbed immediately instead of
-    // waiting for the platform's long-press haptic.
-    if (event.pointerType === 'touch') vibrateSteps()
+    // Buzz as the hold completes, so the finger knows the row is picked up.
+    if (touch) vibrateSteps()
     dragging = true
     activeExternalDrop = externalDrop && (externalDrop.accepts?.(itemId) ?? true) ? externalDrop : undefined
     activeExternalDrop?.onDraggingChange(true)
-    dragPointerId = event.pointerId
-    dragPointer = { x: event.clientX, y: event.clientY }
-    if (usesMobileLayout()) autoScroller.start(event.currentTarget as HTMLElement, event.clientX, event.clientY)
-    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    dragPointerId = pointerId
+    dragPointer = { x: clientX, y: clientY }
+    if (usesMobileLayout()) autoScroller.start(handle, clientX, clientY)
+    handle.setPointerCapture(pointerId)
     window.addEventListener('pointermove', continuePointerDrag)
     window.addEventListener('pointerup', endPointerDrag)
     window.addEventListener('pointercancel', cancelPointerDrag)
@@ -236,6 +249,7 @@
 
   onDestroy(() => {
     stopStickyRow?.()
+    abandonHold?.()
     removeDragListeners()
     stopAutoScroll()
     clearDropMarker()
@@ -310,7 +324,8 @@
         type="button"
         title={dragLabel}
         aria-label={dragLabel}
-        on:pointerdown={startPointerDrag}
+        use:claimTouch={() => dragging}
+        on:pointerdown={pressDragHandle}
         on:contextmenu|preventDefault
       >
         <span class="handle-dots" aria-hidden="true"></span>

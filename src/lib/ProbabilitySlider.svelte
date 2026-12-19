@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { beginHapticDrag, endHapticDrag, vibrateSteps } from './haptics'
+  import { claimTouch, isTouchPress, touchStopsScroll } from './touchIntent'
 
   export let value: number
   export let min = 0
@@ -26,12 +27,71 @@
   }
 
   function handleInput(event: Event) {
-    const next = Number((event.currentTarget as HTMLInputElement).value)
+    const input = event.currentTarget as HTMLInputElement
+    // The browser moves its own thumb as soon as a finger lands; the gesture
+    // below decides what a touch means instead.
+    if (fingerDown) {
+      input.value = String(value)
+      return
+    }
+    const next = Number(input.value)
     onChange(Number.isFinite(next) ? clampToStep(next) : min)
   }
 
   let activePointerId: number | null = null
   let lastPointerValue: number | null = null
+
+  // A finger on the slider may only be scrolling the page. Moving sideways
+  // slides the thumb from where it was, a tap sets the value, and anything
+  // else belongs to the page.
+  const TOUCH_SLOP = 8
+  let fingerDown = false
+  let touch: { pointerId: number; startX: number; startY: number; startValue: number; sliding: boolean } | null = null
+
+  function trackFinger(event: TouchEvent) {
+    fingerDown = event.targetTouches.length > 0
+  }
+
+  function beginTouch(event: PointerEvent) {
+    if (!event.isPrimary || touchStopsScroll()) return
+    touch = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startValue: value, sliding: false }
+  }
+
+  function moveTouch(event: PointerEvent) {
+    if (!touch || event.pointerId !== touch.pointerId) return
+    const input = event.currentTarget as HTMLInputElement
+    const dx = event.clientX - touch.startX
+    const dy = event.clientY - touch.startY
+    if (!touch.sliding) {
+      if (Math.hypot(dx, dy) <= TOUCH_SLOP) return
+      if (Math.abs(dx) <= Math.abs(dy)) {
+        touch = null
+        return
+      }
+      touch.sliding = true
+      touch.startX += Math.sign(dx) * TOUCH_SLOP
+      input.focus({ preventScroll: true })
+      lastPointerValue = value
+      beginHapticDrag()
+    }
+    const width = input.getBoundingClientRect().width
+    if (width > 0) setFromPointer(touch.startValue + ((event.clientX - touch.startX) / width) * (max - min))
+  }
+
+  function endTouch(event: PointerEvent) {
+    if (!touch || event.pointerId !== touch.pointerId) return
+    const { sliding } = touch
+    touch = null
+    if (sliding) {
+      endHapticDrag()
+    } else if (event.type === 'pointerup') {
+      const input = event.currentTarget as HTMLInputElement
+      input.focus({ preventScroll: true })
+      lastPointerValue = value
+      updateFromPointer(input, event.clientX)
+    }
+    lastPointerValue = null
+  }
 
   // Native range controls keep their thumb center inset from both ends. That
   // makes their effective drag track narrower than our edge-to-edge custom
@@ -43,7 +103,11 @@
     if (bounds.width <= 0) return
 
     const ratio = Math.min(1, Math.max(0, (clientX - bounds.left) / bounds.width))
-    const next = clampToStep(min + ratio * (max - min))
+    setFromPointer(min + ratio * (max - min))
+  }
+
+  function setFromPointer(target: number) {
+    const next = clampToStep(target)
     if (next === lastPointerValue) return
     lastPointerValue = next
     vibrateSteps()
@@ -55,6 +119,10 @@
 
     const input = event.currentTarget as HTMLInputElement
     event.preventDefault()
+    if (isTouchPress(event)) {
+      beginTouch(event)
+      return
+    }
     input.focus({ preventScroll: true })
     activePointerId = event.pointerId
     lastPointerValue = value
@@ -64,12 +132,14 @@
   }
 
   function handlePointerMove(event: PointerEvent) {
+    moveTouch(event)
     if (event.pointerId !== activePointerId) return
     event.preventDefault()
     updateFromPointer(event.currentTarget as HTMLInputElement, event.clientX)
   }
 
   function finishPointer(event: PointerEvent) {
+    endTouch(event)
     if (event.pointerId !== activePointerId) return
 
     const input = event.currentTarget as HTMLInputElement
@@ -81,6 +151,7 @@
   }
 
   function cancelPointer(event: PointerEvent) {
+    endTouch(event)
     if (event.pointerId === activePointerId) {
       activePointerId = null
       lastPointerValue = null
@@ -89,7 +160,7 @@
   }
 
   onDestroy(() => {
-    if (activePointerId !== null) endHapticDrag()
+    if (activePointerId !== null || touch?.sliding) endHapticDrag()
   })
 
   // Commit the typed value on change/blur so intermediate keystrokes aren't
@@ -123,6 +194,10 @@
       value={value}
       aria-label={ariaLabel}
       aria-valuetext={unset ? 'Not set' : undefined}
+      use:claimTouch={() => touch?.sliding ?? false}
+      on:touchstart|passive={trackFinger}
+      on:touchend={trackFinger}
+      on:touchcancel={trackFinger}
       on:input={handleInput}
       on:pointerdown={handlePointerDown}
       on:pointermove={handlePointerMove}
@@ -212,6 +287,7 @@
     padding: 0;
     opacity: 0;
     cursor: pointer;
+    touch-action: pan-y;
   }
 
   .probability-readout {
