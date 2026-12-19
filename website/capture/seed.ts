@@ -224,6 +224,7 @@ export function createScreenshotState(today: string): AppState {
 
   const ideas = (texts: string[]) => texts.map((text) => ({ ...createPlanItem(text), bucketedAt: new Date().toISOString() }))
   state.ideaBuckets = [
+    { id: 'bucket_backlog', kind: 'backlog', items: ideas(['Digitize old photos', 'Try indoor climbing', 'Write to a pen pal']) },
     { id: 'bucket_proposition', kind: 'proposition', items: ideas(['Learn to bake sourdough', 'Start a book club', 'Build a bird feeder']) },
     { id: 'bucket_genuine', kind: 'genuine', items: ideas(['Plan a camping weekend', 'Take a pottery class']) },
     { id: 'bucket_possible', kind: 'possible', items: ideas(['Learn Spanish', 'Run a half marathon']) },

@@ -1,43 +1,47 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { beginHapticDrag, endHapticDrag, vibrateSteps } from './haptics'
-  import { ideaReviewDays, IDEA_REVIEW_MAX_DAYS, type ScheduledIdeaReviewKind } from './ideas'
+  import { backlogPerDay, BACKLOG_PER_DAY_MAX, ideaReviewDays, IDEA_REVIEW_MAX_DAYS, type ScheduledIdeaReviewKind } from './ideas'
   import { plannerStore } from './store'
   import type { IdeaGroup } from './types'
 
-  export let kind: ScheduledIdeaReviewKind
+  // Scheduled groups set days between reviews; Backlog sets ideas per day.
+  export let kind: ScheduledIdeaReviewKind | 'backlog'
   export let groups: IdeaGroup[]
   export let label: string
   // A press that never drags counts as a press on whatever holds the value.
   export let onTap: (() => void) | undefined = undefined
 
-  // Dragged like Today's times: one day per step of the pointer.
-  const PX_PER_DAY = 8
+  // Dragged like Today's times: one per step of the pointer.
+  const PX_PER_STEP = 8
   let preview: number | null = null
   let drag: { originY: number; origin: number; steps: number; moved: boolean } | null = null
 
-  $: days = ideaReviewDays(groups, kind)
-  $: shown = preview ?? days
-  $: text = `Every ${shown} ${shown === 1 ? 'day' : 'days'}`
+  $: max = kind === 'backlog' ? BACKLOG_PER_DAY_MAX : IDEA_REVIEW_MAX_DAYS
+  $: value = kind === 'backlog' ? backlogPerDay(groups) : ideaReviewDays(groups, kind)
+  $: shown = preview ?? value
+  $: text = kind === 'backlog' ? `${shown} per day` : `Every ${shown} ${shown === 1 ? 'day' : 'days'}`
 
-  function clamp(value: number) {
-    return Math.min(IDEA_REVIEW_MAX_DAYS, Math.max(1, value))
+  function clamp(next: number) {
+    return Math.min(max, Math.max(1, next))
   }
 
   function save(next: number) {
-    if (next !== days) plannerStore.setIdeaReviewDays(kind, next)
+    if (next === value) return
+    if (kind === 'backlog') plannerStore.setBacklogPerDay(next)
+    else plannerStore.setIdeaReviewDays(kind, next)
   }
 
   function begin(event: PointerEvent) {
     event.preventDefault()
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-    drag = { originY: event.clientY, origin: days, steps: 0, moved: false }
+    drag = { originY: event.clientY, origin: value, steps: 0, moved: false }
     beginHapticDrag()
   }
 
   function move(event: PointerEvent) {
     if (!drag) return
-    const steps = Math.round((drag.originY - event.clientY) / PX_PER_DAY)
+    const steps = Math.round((drag.originY - event.clientY) / PX_PER_STEP)
     if (steps !== drag.steps) {
       vibrateSteps(Math.abs(steps - drag.steps))
       drag.steps = steps
@@ -61,7 +65,7 @@
     if (!delta) return
     event.preventDefault()
     event.stopPropagation()
-    save(clamp(days + delta * (event.shiftKey ? 7 : 1)))
+    save(clamp(value + delta * (event.shiftKey ? 7 : 1)))
   }
 
   onDestroy(() => end())
@@ -72,10 +76,10 @@
     class="time-part"
     type="button"
     role="spinbutton"
-    aria-label={`${label} review days`}
+    aria-label={kind === 'backlog' ? `${label} ideas per day` : `${label} review days`}
     aria-valuenow={shown}
     aria-valuemin={1}
-    aria-valuemax={IDEA_REVIEW_MAX_DAYS}
+    aria-valuemax={max}
     aria-valuetext={text}
     title="Drag up or down, or use the arrow keys"
     on:pointerdown={begin}

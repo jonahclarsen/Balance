@@ -64,7 +64,7 @@
   import CalendarCheckModal from './lib/CalendarCheckModal.svelte'
   import { calendarTaskAddedYesterday, createCalendarTask } from './lib/calendarCheck'
   import { projectRootTask, projectTasks } from './lib/projectTasks'
-  import { countIdeas, dueIdeaReviews, ideaGroupItems, findIdea, IDEA_GROUPS, readActiveIdeaGroup, saveActiveIdeaGroup, noteIdeasSeen, ideasSeenRecently } from './lib/ideas'
+  import { countIdeas, dueBacklogIdeas, dueIdeaReviews, ideaGroupItems, findIdea, IDEA_GROUPS, readActiveIdeaGroup, saveActiveIdeaGroup, noteIdeasSeen, ideasSeenRecently } from './lib/ideas'
   import { canTranscribe, transcribeClips, transcriptionStatus } from './lib/voiceTranscription'
   import { IDEA_REVIEW_LABELS, type IdeaReviewKind } from './lib/ideaLinks'
   import NotesPanel from './lib/NotesPanel.svelte'
@@ -3424,13 +3424,24 @@ return rows`
     if (queue.length > 0) await askIdeaSort(queue, IDEA_REVIEW_LABELS[kind])
   }
 
-  function sortPropositions() {
+  function sortOpenIdeaGroup() {
+    if (activeIdeaGroup === 'backlog') {
+      // Backlog is worked through from the top.
+      const queue = [...ideaGroupItems($plannerStore.ideaBuckets, 'backlog')].reverse()
+      if (queue.length > 0) void askIdeaSort(queue, 'Sort Backlog')
+      return
+    }
     const queue = ideaGroupItems($plannerStore.ideaBuckets, 'proposition')
     if (queue.length > 0) void askIdeaSort(queue, 'Sort Proposition Party', { onNewIdea: () => {} })
   }
 
   function importIdeas(items: PlanItem[]) {
     ideaImportOpen = false
+    // Backlog takes imports as they are; its daily sorts get to them.
+    if (activeIdeaGroup === 'backlog') {
+      plannerStore.importIdeas(items, 'backlog')
+      return
+    }
     showIdeaGroup('proposition')
     const ids = new Set(plannerStore.importIdeas(items))
     const queue = ideaGroupItems($plannerStore.ideaBuckets, 'proposition').filter((item) => ids.has(item.id))
@@ -3811,6 +3822,12 @@ return rows`
       sortedBefore: plannerStore.showDayGenerationIdeas(date, propositions.map(({ id }) => id)),
       onNewIdea: (itemId) => plannerStore.showDayGenerationIdeas(date, [itemId]),
     }))) return false
+    // Then the day's share of Backlog, from the top.
+    const backlog = dueBacklogIdeas($plannerStore.ideaBuckets, date)
+    if (backlog.items.length > 0) {
+      plannerStore.showBacklogIdeas(date, backlog.items.map(({ id }) => id))
+      if (!(await askIdeaSort([...backlog.items].reverse(), 'Sort Backlog', { addToDay, date, sortedBefore: backlog.sorted }))) return false
+    }
     // Scheduled reviews block generation like new ideas do. Each decision
     // restamps its idea, so closing midway resumes with the rest.
     for (const review of dueIdeaReviews($plannerStore.ideaBuckets)) {
@@ -8423,7 +8440,7 @@ return rows`
         onOpenLink={(link, itemId) => openLink(link, null)}
         onImport={() => (ideaImportOpen = true)}
         onReview={() => { void startIdeaReview(activeIdeaGroup === 'possible' ? 'possible' : 'genuine') }}
-        onSortPropositions={sortPropositions}
+        onSort={sortOpenIdeaGroup}
         onCopyItem={(groupId, itemId) => copyIdeas(groupId, [itemId])}
         onCutItem={(groupId, itemId) => copyIdeas(groupId, [itemId], true)}
         onCopyItems={copyIdeas}

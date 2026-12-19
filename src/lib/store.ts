@@ -158,7 +158,7 @@ import { dayThemePreferenceKey, normalizeReplicatedPreferences } from './prefere
 import { isNoteTrashExpired } from './noteTrash'
 import { copyNoteItemsWithNewIds, noteVersionGroupId } from './noteVersions'
 import { scheduleResurfacing } from './noteResurfacing'
-import { findIdea, ideaGroupId, IDEA_GROUP_KINDS, isIdeaTrashExpired, parseIdeaReviewDays, type ScheduledIdeaReviewKind } from './ideas'
+import { findIdea, ideaGroupId, IDEA_GROUP_KINDS, isIdeaTrashExpired, parseBacklogPerDay, parseIdeaReviewDays, type ScheduledIdeaReviewKind } from './ideas'
 import { reconcileTaskNotifications } from './taskNotifications'
 import { reconcileVoiceClips } from './voiceClips'
 import { audioHTML, reconcileAudio, rememberAudio } from './audioMarkup'
@@ -2548,7 +2548,7 @@ function createPlannerStore() {
       }, { undoable: false })
     },
 
-    // ---- Idea groups (plan-item trees inside five fixed group records) ----
+    // ---- Idea groups (plan-item trees inside fixed group records) ----
 
     addIdea(text: string, kind: IdeaGroupKind = 'proposition', html?: string) {
       const trimmed = text.trim()
@@ -2689,6 +2689,24 @@ function createPlannerStore() {
       commitEntities('set_idea_review_days', { kind, days }, (state) =>
         updateIdeaGroup(state, kind, (group) => group.reviewDays === days ? group : { ...group, reviewDays: days }))
       return true
+    },
+
+    setBacklogPerDay(value: number) {
+      const perDay = parseBacklogPerDay(value)
+      if (perDay === null) return false
+      commitEntities('set_backlog_per_day', { perDay }, (state) =>
+        updateIdeaGroup(state, 'backlog', (group) => group.perDay === perDay ? group : { ...group, perDay }))
+      return true
+    },
+
+    // Remembers which Backlog ideas a date's generation showed.
+    showBacklogIdeas(date: string, ideaIds: Id[]) {
+      commitEntities('show_backlog_ideas', { date }, (state) =>
+        updateIdeaGroup(state, 'backlog', (group) => {
+          const before = group.daySort?.date === date ? group.daySort.shownIdeaIds : []
+          if (ideaIds.every((id) => before.includes(id))) return group
+          return { ...group, daySort: { date, shownIdeaIds: [...new Set([...before, ...ideaIds])] } }
+        }), { undoable: false })
     },
 
     purgeExpiredIdeas(now = Date.now()) {

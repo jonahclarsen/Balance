@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import {
   ideaUnlockDelay,
   ideaGroupKindForKey,
+  dueBacklogIdeas,
   dueIdeaReviews,
   parseIdeaReviewDays,
   isIdeaTrashExpired,
@@ -13,17 +14,19 @@ import { createPlanItem } from '../../src/lib/planner'
 import type { IdeaGroup, IdeaGroupKind } from '../../src/lib/types'
 
 test('groups have unique move keys and a fixed order', () => {
-  expect(IDEA_GROUPS.map((group) => group.kind)).toEqual(['proposition', 'genuine', 'possible', 'afterlife', 'trash'])
+  expect(IDEA_GROUPS.map((group) => group.kind)).toEqual(['backlog', 'proposition', 'genuine', 'possible', 'afterlife', 'trash'])
   expect(new Set(IDEA_GROUPS.map((group) => group.key)).size).toBe(IDEA_GROUPS.length)
   expect(ideaGroupKindForKey('G')).toBe('genuine')
   expect(ideaGroupKindForKey('x')).toBeNull()
 })
 
-test('leaving Proposition Party unlocks each group later the higher it sits', () => {
+test('leaving Proposition Party or Backlog unlocks each group later the higher it sits', () => {
   expect(ideaUnlockDelay('proposition', 'trash')).toBe(0)
   expect(ideaUnlockDelay('proposition', 'afterlife')).toBeLessThan(ideaUnlockDelay('proposition', 'possible'))
   expect(ideaUnlockDelay('proposition', 'possible')).toBeLessThan(ideaUnlockDelay('proposition', 'genuine'))
   expect(ideaUnlockDelay('proposition', 'genuine')).toBe(3000)
+  expect(ideaUnlockDelay('backlog', 'genuine')).toBe(3000)
+  expect(ideaUnlockDelay('proposition', 'backlog')).toBe(0)
   for (const from of ['genuine', 'possible', 'afterlife', 'trash', null] as const) {
     expect(ideaUnlockDelay(from, 'genuine')).toBe(0)
   }
@@ -102,4 +105,25 @@ test('undated ideas are due for review at once and empty groups never are', () =
   expect(due(ideaGroups({ genuine: [idea('Synthetic undated'), idea('Synthetic today', '2026-10-11T12:00:00')] }), '2026-10-11'))
     .toEqual([['genuine', ['Synthetic undated']]])
   expect(due(ideaGroups({ genuine: [], possible: [] }), '2027-01-01')).toEqual([])
+})
+
+test('each day takes the next Backlog ideas from the top, counting those already sorted for it', () => {
+  const items = ['one', 'two', 'three', 'four'].map((text) => ({ ...idea(`Synthetic ${text}`), id: text }))
+  const backlog = (patch: Partial<IdeaGroup> = {}): IdeaGroup[] => [{ id: 'b', kind: 'backlog', items, perDay: 2, ...patch }]
+  const dueIds = (groups: IdeaGroup[], date = '2026-10-08') => {
+    const { sorted, items } = dueBacklogIdeas(groups, date)
+    return [sorted, items.map(({ id }) => id)]
+  }
+  const daySort = { date: '2026-10-08', shownIdeaIds: ['one', 'two'] }
+  expect(dueIds([])).toEqual([0, []])
+  expect(dueIds(backlog())).toEqual([0, ['one', 'two']])
+  expect(dueIds(backlog({ perDay: undefined }))).toEqual([0, ['one', 'two', 'three', 'four']])
+  // Closed midway: one is left for the day, then none, and the next day starts over.
+  expect(dueIds(backlog({ items: items.slice(1), daySort }))).toEqual([1, ['two']])
+  expect(dueIds(backlog({ items: items.slice(2), daySort }))).toEqual([2, []])
+  expect(dueIds(backlog({ items: items.slice(2), daySort }), '2026-10-09')).toEqual([0, ['three', 'four']])
+  // Reserving an idea for the day sorts it; lowering the number never goes negative.
+  const reserved = [{ ...items[0]!, dayAssignmentDate: '2026-10-08' }, ...items.slice(1)]
+  expect(dueIds(backlog({ items: reserved, daySort }))).toEqual([1, ['two']])
+  expect(dueIds(backlog({ items: items.slice(2), daySort, perDay: 1 }))).toEqual([2, []])
 })

@@ -55,7 +55,8 @@ test('group cards stay visible and each opens only its own ideas', async ({ page
     plannerStore.addIdea('Synthetic possible two', 'possible')
   `)
   await openView(page, 'Ideas')
-  await expect(page.locator('.idea-group-card')).toHaveCount(5)
+  await expect(page.locator('.idea-group-card')).toHaveCount(6)
+  await expect(page.locator('.idea-group-card').first()).toContainText('Backlog')
   await expect(card(page, 'proposition')).toHaveAttribute('aria-current', 'true')
   await expect(rows(page, 'proposition')).toHaveText(['Synthetic proposition'])
   await expect(card(page, 'possible').locator('.idea-group-count')).toHaveText('2')
@@ -934,6 +935,65 @@ test('each scheduled group sets its review cadence from its card', async ({ page
   await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
   await generateDay(page)
   await expect(sorter(page).locator('.idea-sort-intro')).toContainText('Every 3 days')
+})
+
+test('generating a day sorts the set number of Backlog ideas after new ones', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await storeCall(page, `
+    for (const name of ['one', 'two', 'three', 'four']) plannerStore.addIdea('Synthetic ' + name, 'backlog')
+    plannerStore.addIdea('Synthetic new')
+  `)
+  await openView(page, 'Ideas')
+  const perDay = page.getByRole('spinbutton', { name: 'Backlog ideas per day' })
+  await expect(perDay).toHaveText('5 per day')
+  const box = (await perDay.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 24, { steps: 3 })
+  await page.mouse.up()
+  await expect(perDay).toHaveText('2 per day')
+
+  const ideaCard = sorter(page).locator('.idea-sort-card')
+  const trash = async () => {
+    await page.keyboard.press('n')
+    await page.keyboard.press('t')
+  }
+  await openView(page, 'Today')
+  await generateDay(page)
+  await expect(ideaCard).toContainText('Synthetic new')
+  await trash()
+  await expect(sorter(page)).toContainText('Sort Backlog')
+  await expectIdea(page, 1, 2)
+  await expect(ideaCard).toContainText('Synthetic one')
+  await trash()
+  await expect(ideaCard).toContainText('Synthetic two')
+  await page.keyboard.press('Escape')
+  await expect(sorter(page)).toBeHidden()
+
+  // Closing midway leaves only the rest of the day's share.
+  await generateDay(page)
+  await expectIdea(page, 2, 2)
+  await expect(ideaCard).toContainText('Synthetic two')
+  await page.keyboard.press('y')
+  await page.keyboard.press('d')
+  await expect(sorter(page)).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Daily plan' }).locator('[data-plan-text-input]').first()).toHaveText('Synthetic two')
+  expect(await groups(page)).toMatchObject({ backlog: ['Synthetic three', 'Synthetic four'] })
+})
+
+test('importing with Backlog open adds to it without sorting', async ({ page }) => {
+  await open(page)
+  await openView(page, 'Ideas')
+  await card(page, 'backlog').click()
+  await page.locator('.ideas-panel').getByRole('button', { name: 'Import', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import ideas' })
+  await dialog.getByRole('textbox').fill('Synthetic one\nSynthetic two')
+  await dialog.locator('button[type="submit"]').click()
+  await expect(rows(page, 'backlog')).toHaveText(['Synthetic one', 'Synthetic two'])
+  await expect(sorter(page)).toHaveCount(0)
+  await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic one')
 })
 
 test('a due review blocks day generation until every older idea is sorted', async ({ page }, testInfo) => {

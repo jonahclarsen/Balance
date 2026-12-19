@@ -30,7 +30,8 @@
   export let onOpenLink: (link: ItemLink, itemId: Id) => void = () => {}
   export let onImport: () => void
   export let onReview: () => void
-  export let onSortPropositions: () => void
+  // Sorts every idea in Proposition Party or Backlog, whichever is open.
+  export let onSort: () => void
   export let onCopyItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onCutItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onPasteItem: (groupId: Id, itemId: Id) => void | Promise<void> = () => {}
@@ -48,7 +49,7 @@
   let textDragOrigin: { itemId: Id; input: HTMLElement } | null = null
   // Focus from the press that ended a drag must not drop the selection.
   let keepSelectionUntil = 0
-  // Leaving Proposition Party unlocks each destination on its own delay,
+  // Leaving Proposition Party or Backlog unlocks each destination on its own delay,
   // counted from when the latest row was added to the selection.
   let selectedAt = 0
   let unlockTimers: number[] = []
@@ -75,9 +76,10 @@
     meta.kind, groups.find((group) => group.kind === meta.kind) ?? { id: ideaGroupId(meta.kind), kind: meta.kind, items: [] },
   ])) as Record<IdeaGroupKind, IdeaGroup>
   $: activeMeta = ideaGroupMeta(activeGroup)
-  $: activeScheduled = scheduledKind(activeGroup)
+  $: activeCadence = cadenceKind(activeGroup)
 
-  function scheduledKind(kind: IdeaGroupKind): ScheduledIdeaReviewKind | null {
+  function cadenceKind(kind: IdeaGroupKind): ScheduledIdeaReviewKind | 'backlog' | null {
+    if (kind === 'backlog') return kind
     return scheduledIdeaReviewDefault(kind) === null ? null : kind as ScheduledIdeaReviewKind
   }
   $: activeItems = groupsByKind[activeGroup].items
@@ -654,10 +656,10 @@
   <header class="page-header">
     <h2>Ideas</h2>
     <div class="page-actions">
-      {#if activeGroup === 'proposition'}
-        <button class="page-action" type="button" disabled={activeItems.length === 0} on:click={onSortPropositions}>Sort</button>
-      {:else if activeScheduled}
-        {#if mobile}<IdeaReviewCadence kind={activeScheduled} {groups} label={activeMeta.label} />{/if}
+      {#if mobile && activeCadence}<IdeaReviewCadence kind={activeCadence} {groups} label={activeMeta.label} />{/if}
+      {#if activeGroup === 'proposition' || activeGroup === 'backlog'}
+        <button class="page-action" type="button" disabled={activeItems.length === 0} on:click={onSort}>Sort</button>
+      {:else if activeCadence}
         <button class="page-action" type="button" on:click={onReview}>Review</button>
       {:else if activeGroup === 'trash'}
         <span class="idea-group-note">clears after {IDEA_TRASH_RETENTION_DAYS} days</span>
@@ -682,12 +684,12 @@
       {#each IDEA_GROUPS as meta (meta.kind)}
         {@const items = groupsByKind[meta.kind].items}
         {@const preview = items.find((item) => item.text.trim())?.text}
-        {@const scheduled = mobile ? null : scheduledKind(meta.kind)}
+        {@const cadence = mobile ? null : cadenceKind(meta.kind)}
         <div class="idea-group-slot">
         <button
           type="button"
           class="idea-group-card"
-          class:scheduled
+          class:has-cadence={cadence}
           class:active={meta.kind === activeGroup}
           class:drag-locked={draggingIdea && meta.kind !== activeGroup && dragLocked(meta.kind, unlockTick)}
           class:shaking={shaking === meta.kind}
@@ -703,8 +705,8 @@
         </button>
         <!-- A sibling, since inputs can't sit inside the card button; it
              occupies the card's reserved bottom padding. -->
-        {#if scheduled}
-          <div class="idea-group-card-cadence"><IdeaReviewCadence kind={scheduled} {groups} label={meta.label} onTap={() => onSelectGroup(meta.kind)} /></div>
+        {#if cadence}
+          <div class="idea-group-card-cadence"><IdeaReviewCadence kind={cadence} {groups} label={meta.label} onTap={() => onSelectGroup(meta.kind)} /></div>
         {/if}
         </div>
       {/each}
@@ -786,7 +788,7 @@
   }
   .idea-group-slot { position: relative; }
   /* Reserves room for the cadence below the card's text, clear of its middle. */
-  .idea-group-card.scheduled { padding-bottom: 38px; }
+  .idea-group-card.has-cadence { padding-bottom: 38px; }
   .idea-group-card-cadence {
     position: absolute;
     left: 11px;

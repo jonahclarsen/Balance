@@ -355,7 +355,7 @@ export type ProjectCheckIn = {
   createdAt: string
 }
 
-export type IdeaGroupKind = 'proposition' | 'genuine' | 'possible' | 'afterlife' | 'trash'
+export type IdeaGroupKind = 'backlog' | 'proposition' | 'genuine' | 'possible' | 'afterlife' | 'trash'
 
 // Ideas reuse the plan-item tree so the Today row editor renders them.
 export type IdeaItem = PlanItem & {
@@ -391,6 +391,11 @@ export type IdeaGroup = {
   items: IdeaItem[]
   // Days between scheduled reviews; absent uses the group's default.
   reviewDays?: number
+  // Backlog only: ideas to sort for each generated day; absent uses the default.
+  perDay?: number
+  // Backlog only: the last day it was sorted for and the ideas shown then, so
+  // resuming or regenerating that day doesn't ask for more.
+  daySort?: { date: string; shownIdeaIds: Id[] }
 }
 
 // A day's generation, keyed by its date: the template chosen for it and how

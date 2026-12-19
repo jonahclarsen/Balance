@@ -8,6 +8,7 @@ export type IdeaGroupMeta = { kind: IdeaGroupKind; id: Id; label: string; key: s
 
 // Display order. `key` is the plain letter that moves a selected idea here.
 export const IDEA_GROUPS: readonly IdeaGroupMeta[] = [
+  { kind: 'backlog', id: 'bucket_backlog', label: 'Backlog', key: 'b' },
   { kind: 'proposition', id: 'bucket_proposition', label: 'Proposition Party', key: 'u' },
   { kind: 'genuine', id: 'bucket_genuine', label: 'Genuinely Worth Doing', key: 'g' },
   { kind: 'possible', id: 'bucket_possible', label: 'Possibly Worth Doing', key: 'p' },
@@ -72,8 +73,9 @@ export function ideasSeenRecently(now = Date.now()): boolean {
 
 // Committing an idea takes progressively longer the higher it lands, so the
 // buttons unlock on a delay instead of being explained. The Ideas page applies
-// it only to ideas leaving Proposition Party; the sorter applies it after every answer.
+// it only to unsorted ideas, in Backlog or Proposition Party; the sorter applies it after every answer.
 export const IDEA_UNLOCK_MS: Record<IdeaGroupKind, number> = {
+  backlog: 0,
   proposition: 0,
   trash: 0,
   afterlife: 1000,
@@ -82,7 +84,7 @@ export const IDEA_UNLOCK_MS: Record<IdeaGroupKind, number> = {
 }
 
 export function ideaUnlockDelay(from: IdeaGroupKind | null, to: IdeaGroupKind): number {
-  return from === 'proposition' ? IDEA_UNLOCK_MS[to] : 0
+  return from === 'proposition' || from === 'backlog' ? IDEA_UNLOCK_MS[to] : 0
 }
 
 export const IDEA_TRASH_RETENTION_DAYS = 30
@@ -158,6 +160,33 @@ export function dueIdeaReviews(groups: IdeaGroup[], today = todayISO()): DueIdea
     if (today < dueDay) return []
     return [{ kind, days, items: items.filter((_, index) => stampDays[index]! < today) }]
   })
+}
+
+// ---- Backlog ---------------------------------------------------------------
+
+export const BACKLOG_PER_DAY_DEFAULT = 5
+export const BACKLOG_PER_DAY_MAX = 100
+
+// Whole numbers from 1 to the maximum, or null for anything else.
+export function parseBacklogPerDay(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= BACKLOG_PER_DAY_MAX ? value : null
+}
+
+export function backlogPerDay(groups: IdeaGroup[]): number {
+  return parseBacklogPerDay(groups.find((group) => group.kind === 'backlog')?.perDay) ?? BACKLOG_PER_DAY_DEFAULT
+}
+
+// The Backlog ideas still to sort before a date generates, next first. Ideas
+// shown for that date that have since left Backlog, or were reserved for the
+// day, count toward its number.
+export function dueBacklogIdeas(groups: IdeaGroup[], date: string): { sorted: number; items: IdeaItem[] } {
+  const group = groups.find((candidate) => candidate.kind === 'backlog')
+  if (!group) return { sorted: 0, items: [] }
+  const waiting = group.items.filter((item) => item.dayAssignmentDate !== date)
+  const waitingIds = new Set(waiting.map((item) => item.id))
+  const shown = group.daySort?.date === date ? group.daySort.shownIdeaIds : []
+  const sorted = shown.filter((id) => !waitingIds.has(id)).length
+  return { sorted, items: waiting.slice(0, Math.max(0, backlogPerDay(groups) - sorted)) }
 }
 
 // ---- Import ----------------------------------------------------------------
