@@ -1,5 +1,5 @@
-import { listItemAppearanceChance, listItemVariants, listRowSourceItemId } from './planner'
-import type { Id, ListInstance, ListTemplateItem, PlanItem } from './types'
+import { expandedTemplateLists, listItemAppearanceChance, listItemVariants, listRowSourceItemId } from './planner'
+import type { Id, ListInstance, ListTemplate, ListTemplateItem, PlanItem, TemplateListExpansion } from './types'
 
 // A gap this long between check-offs means the list was left unattended, so
 // that task and that run aren't timed.
@@ -219,9 +219,15 @@ export function listPace(lists: ListInstance[], listTemplateId: Id): ListPace {
 
 // Each wording's typical time is weighted by its current appearance chance,
 // so changes to the template still update the estimate immediately.
-export function summarizeListTiming(lists: ListInstance[], listTemplateId: Id, templateItems: ListTemplateItem[]): ListTimingSummary {
+export function summarizeListTiming(
+  lists: ListInstance[],
+  listTemplateId: Id,
+  templateItems: ListTemplateItem[],
+  listTemplates: ListTemplate[] = [],
+  listExpansions: TemplateListExpansion[] = [],
+): ListTimingSummary {
   const { runCount, typicalItemMs } = historicalTiming(lists, listTemplateId)
-  const expected = expectedItemsMs(templateItems, 1, typicalItemMs)
+  const expected = expectedItemsMs(templateItems, 1, typicalItemMs, listTemplates, listExpansions, [listTemplateId])
   return {
     runCount,
     expectedRunMs: expected.timed ? expected.ms : null,
@@ -233,17 +239,27 @@ function expectedItemsMs(
   items: ListTemplateItem[],
   ancestorChance: number,
   typicalItemMs: Map<Id, number>,
+  listTemplates: ListTemplate[],
+  listExpansions: TemplateListExpansion[],
+  openListIds: Id[],
 ): { ms: number; timed: boolean } {
   let ms = 0
   let timed = false
   for (const item of items) {
     for (const variant of listItemVariants(item)) {
+      const expandedLists = expandedTemplateLists(variant, listTemplates, listExpansions, openListIds)
+      for (const list of expandedLists) {
+        const nested = expectedItemsMs(list.items, variant.chance * ancestorChance, typicalItemMs, listTemplates, listExpansions, [...openListIds, list.id])
+        ms += nested.ms
+        timed ||= nested.timed
+      }
+      if (expandedLists.length > 0) continue
       const typical = typicalItemMs.get(variant.id)
       if (typical === undefined) continue
       ms += typical * variant.chance * ancestorChance
       timed = true
     }
-    const children = expectedItemsMs(item.children, ancestorChance * listItemAppearanceChance(item), typicalItemMs)
+    const children = expectedItemsMs(item.children, ancestorChance * listItemAppearanceChance(item), typicalItemMs, listTemplates, listExpansions, openListIds)
     ms += children.ms
     timed ||= children.timed
   }

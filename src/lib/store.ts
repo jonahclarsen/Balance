@@ -3413,17 +3413,24 @@ function createPlannerStore() {
       itemsToPaste: ListTemplateItem[],
       targetId: Id | null,
       placement: 'after' | 'replace',
+      listExpansions: TemplateListExpansion[] = [],
       questions: TemplateQuestion[] = [],
     ) {
       if (itemsToPaste.length === 0) return []
       const pastedItems = cloneListTemplateItemsForPaste(itemsToPaste)
+      const copiedExpansions: TemplateListExpansion[] = []
       const copiedQuestions: TemplateQuestion[] = []
-      const copyQuestions = (source: ListTemplateItem[], pasted: ListTemplateItem[]) => source.forEach((item, index) => {
+      const copyChoices = (source: ListTemplateItem[], pasted: ListTemplateItem[]) => source.forEach((item, index) => {
         const question = questions.find(({ id }) => id === item.id)
         if (question) copiedQuestions.push({ ...question, id: pasted[index].id })
-        copyQuestions(item.children, pasted[index].children)
+        const pastedWordings = [pasted[index], ...(pasted[index].alternatives ?? [])]
+        ;[item, ...(item.alternatives ?? [])].forEach((wording, wordingIndex) => {
+          const choice = listExpansions.find(({ id }) => id === wording.id)
+          if (choice) copiedExpansions.push({ ...choice, id: pastedWordings[wordingIndex].id, listTemplateIds: [...choice.listTemplateIds] })
+        })
+        copyChoices(item.children, pasted[index].children)
       })
-      copyQuestions(itemsToPaste, pastedItems)
+      copyChoices(itemsToPaste, pastedItems)
       const archivedAt = nowISO()
       const archivedDate = calendarDateISO()
       const archiveId = createId('archived_list_item')
@@ -3438,7 +3445,12 @@ function createPlannerStore() {
             items: pasteListTemplateItemsIntoTree(template.items, pastedItems, targetId, placement),
           }
         })
-        return next === state || copiedQuestions.length === 0 ? next : { ...next, templateQuestions: [...next.templateQuestions, ...copiedQuestions] }
+        if (next === state) return next
+        return {
+          ...next,
+          templateListExpansions: copiedExpansions.length === 0 ? next.templateListExpansions : [...next.templateListExpansions, ...copiedExpansions],
+          templateQuestions: copiedQuestions.length === 0 ? next.templateQuestions : [...next.templateQuestions, ...copiedQuestions],
+        }
       })
       return pastedItems.map((item) => item.id)
     },
@@ -3568,7 +3580,14 @@ function createPlannerStore() {
       if (!template) return null
 
       const notifications: TaskNotification[] = []
-      const generated = generateListFromTemplate(template, date, notifications, quizAnswers)
+      const generated = generateListFromTemplate(
+        template,
+        date,
+        notifications,
+        quizAnswers,
+        current.listTemplates,
+        current.templateListExpansions,
+      )
       commitEntities('generate_list', { listTemplateId, date, generated }, (state) => {
         if (state.lists.some((list) => list.listTemplateId === listTemplateId && list.date === date)) return state
         return { ...state, lists: [...state.lists, generated], taskNotifications: [...state.taskNotifications, ...notifications] }

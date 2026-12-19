@@ -1,6 +1,6 @@
 import { createListTemplateItem, createListTemplateItemAlternative, createTemplateItem, createTemplateOption, escapeHTML, htmlToClipboardText, htmlToPlainText, sanitizeInlineHTML } from './planner'
 import { codeSpan, readCodeSpan } from './inlineCode'
-import type { Id, ListTemplateItem, NoteItemKind, PlanItem, TemplateItem } from './types'
+import type { Id, ListTemplateItem, NoteItemKind, PlanItem, TemplateItem, TemplateListExpansion } from './types'
 
 // A marked block avoids interpreting ordinary multiline prose as planner rows.
 // Newlines inside a task stay real newlines (continuation lines indented past
@@ -273,7 +273,8 @@ export function planItemsToListTemplateItems(items: PlanItem[]): ListTemplateIte
 
 // List rows have one choice; day alternatives become individual list rows.
 // A question row instead becomes one item answering with its wordings, keeping
-// the row's ID so its question can follow it.
+// the row's ID so its question can follow it. Wordings keep their option's ID
+// so list expansion choices can follow them; pasting assigns fresh IDs.
 export function templateItemsToListTemplateItems(items: TemplateItem[], questionIds: ReadonlySet<Id> = new Set()): ListTemplateItem[] {
   return items.flatMap((item) => {
     if (questionIds.has(item.id)) {
@@ -281,27 +282,44 @@ export function templateItemsToListTemplateItems(items: TemplateItem[], question
       const share = Math.floor(100 / item.options.length)
       return [{
         ...createListTemplateItem(), id: item.id, text: first?.text ?? '', html: first?.html ?? '',
-        ...(rest.length > 0 ? { alternatives: rest.map(({ text, html }) => ({ ...createListTemplateItemAlternative(text, share), html })) } : {}),
+        ...(rest.length > 0 ? { alternatives: rest.map(({ id, text, html }) => ({ ...createListTemplateItemAlternative(text, share), id, html })) } : {}),
         children: templateItemsToListTemplateItems(item.children, questionIds),
       }]
     }
     return item.options.map((option) => ({
-      ...createListTemplateItem(), text: option.text, html: option.html,
+      ...createListTemplateItem(), id: option.id, text: option.text, html: option.html,
       probability: option.probability, children: templateItemsToListTemplateItems(item.children, questionIds),
     }))
   })
 }
 
-// A question item's wordings become the day row's answers.
+// A question row's first answer becomes its item's own wording, so that
+// answer's expansion choice moves to the item's ID.
+export function dayListExpansionsToListItems(
+  items: TemplateItem[],
+  questionIds: ReadonlySet<Id>,
+  expansions: TemplateListExpansion[],
+): TemplateListExpansion[] {
+  const itemIds = new Map<Id, Id>()
+  const visit = (rows: TemplateItem[]) => rows.forEach((item) => {
+    if (questionIds.has(item.id) && item.options[0]) itemIds.set(item.options[0].id, item.id)
+    visit(item.children)
+  })
+  visit(items)
+  return expansions.map((record) => ({ ...record, id: itemIds.get(record.id) ?? record.id }))
+}
+
+// A question item's wordings become the day row's answers. Options keep their
+// wording's ID for list expansion choices.
 export function listTemplateItemsToTemplateItems(items: ListTemplateItem[], questionIds: ReadonlySet<Id> = new Set()): TemplateItem[] {
   return items.map((item) => {
     const row = createTemplateItem()
     const children = listTemplateItemsToTemplateItems(item.children, questionIds)
     if (questionIds.has(item.id)) {
-      const options = [item, ...(item.alternatives ?? [])].map(({ text, html }) => ({ ...createTemplateOption(text, 0), html }))
+      const options = [item, ...(item.alternatives ?? [])].map(({ id, text, html }) => ({ ...createTemplateOption(text, 0), id, html }))
       return { ...row, id: item.id, options, children }
     }
-    Object.assign(row.options[0]!, { text: item.text, html: item.html, probability: item.probability })
+    Object.assign(row.options[0]!, { id: item.id, text: item.text, html: item.html, probability: item.probability })
     return { ...row, children }
   })
 }

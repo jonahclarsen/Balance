@@ -468,9 +468,9 @@ export type TemplateQuizStep = {
   // Questions nested under another question row are asked only when an
   // answer to every such ancestor keeps the row in the day.
   questionAncestorIds: Id[]
-  // Set on a list's questions asked for a day whose question row places that
-  // list: answering the row with an option that doesn't place it skips them.
-  placedBy: { itemId: Id; optionIds: Id[] } | null
+  // The question rows that place this question's list in the day or list being
+  // generated: answering one with an option that doesn't place it skips this.
+  placedBy: { itemId: Id; optionIds: Id[] }[]
   // Set when the row's only answer is blank: the typed answer is appended to
   // this, the question plus a space unless the question already ends in one.
   typedAnswerPrefix: string | null
@@ -478,9 +478,11 @@ export type TemplateQuizStep = {
 
 export function isTemplateQuizStepAsked(step: TemplateQuizStep, answers: TemplateQuizAnswers): boolean {
   if (!step.questionAncestorIds.every((id) => answers[id] !== null)) return false
-  if (!step.placedBy || !(step.placedBy.itemId in answers)) return true
-  const answer = answers[step.placedBy.itemId]
-  return typeof answer === 'string' && step.placedBy.optionIds.includes(answer)
+  return step.placedBy.every(({ itemId, optionIds }) => {
+    if (!(itemId in answers)) return true
+    const answer = answers[itemId]
+    return typeof answer === 'string' && optionIds.includes(answer)
+  })
 }
 
 function questionsByItem(questions: TemplateQuestion[]): Map<Id, string> {
@@ -513,27 +515,15 @@ export function templateQuizSteps(
   listTemplates: ListTemplate[] = [],
   listExpansions: TemplateListExpansion[] = [],
 ): TemplateQuizStep[] {
-  const byItem = questionsByItem(questions)
-  const askedListIds = new Set<Id>()
+  const context: ListQuizContext = { byItem: questionsByItem(questions), listTemplates, listExpansions, askedListIds: new Set() }
+  const { byItem } = context
   const steps: TemplateQuizStep[] = []
   function visit(items: TemplateItem[], ancestors: Id[]) {
     for (const item of items) {
       const question = byItem.get(item.id)
-      if (question !== undefined) steps.push(templateQuizStep(item.id, question, item.options, ancestors, null))
+      if (question !== undefined) steps.push(templateQuizStep(item.id, question, item.options, ancestors, []))
       const childAncestors = question === undefined ? ancestors : [...ancestors, item.id]
-      const placingOptionIds = new Map<Id, Id[]>()
-      for (const option of item.options) {
-        const expansion = listExpansions.find(({ id }) => id === option.id)
-        for (const list of detectedTemplateLists(option.text, listTemplates)) {
-          if (expansion?.listTemplateIds.includes(list.id)) placingOptionIds.set(list.id, [...(placingOptionIds.get(list.id) ?? []), option.id])
-        }
-      }
-      for (const [listId, optionIds] of placingOptionIds) {
-        const list = listTemplates.find(({ id }) => id === listId)
-        if (!list || askedListIds.has(listId)) continue
-        askedListIds.add(listId)
-        steps.push(...listTemplateQuizSteps(list, questions, childAncestors, question === undefined ? null : { itemId: item.id, optionIds }))
-      }
+      steps.push(...placedListQuizSteps(item.id, item.options, question !== undefined, context, childAncestors, []))
       visit(item.children, childAncestors)
     }
   }
@@ -541,24 +531,62 @@ export function templateQuizSteps(
   return steps
 }
 
+type ListQuizContext = {
+  byItem: Map<Id, string>
+  listTemplates: ListTemplate[]
+  listExpansions: TemplateListExpansion[]
+  askedListIds: Set<Id>
+}
+
+// Questions of the lists a row's wordings expand into.
+function placedListQuizSteps(
+  itemId: Id,
+  wordings: { id: Id; text: string }[],
+  asked: boolean,
+  context: ListQuizContext,
+  questionAncestorIds: Id[],
+  placedBy: TemplateQuizStep['placedBy'],
+): TemplateQuizStep[] {
+  const placing = new Map<ListTemplate, Id[]>()
+  for (const wording of wordings) {
+    for (const list of expandedTemplateLists(wording, context.listTemplates, context.listExpansions)) {
+      placing.set(list, [...(placing.get(list) ?? []), wording.id])
+    }
+  }
+  return [...placing].flatMap(([list, optionIds]) => context.askedListIds.has(list.id)
+    ? []
+    : listQuizSteps(list, context, questionAncestorIds, asked ? [...placedBy, { itemId, optionIds }] : placedBy))
+}
+
 // A list question's answers are the item's wordings; picking one places it
 // regardless of its odds.
 export function listTemplateQuizSteps(
   template: ListTemplate,
   questions: TemplateQuestion[],
-  questionAncestorIds: Id[] = [],
-  placedBy: TemplateQuizStep['placedBy'] = null,
+  listTemplates: ListTemplate[] = [],
+  listExpansions: TemplateListExpansion[] = [],
 ): TemplateQuizStep[] {
-  const byItem = questionsByItem(questions)
+  return listQuizSteps(template, { byItem: questionsByItem(questions), listTemplates, listExpansions, askedListIds: new Set() }, [], [])
+}
+
+function listQuizSteps(
+  template: ListTemplate,
+  context: ListQuizContext,
+  questionAncestorIds: Id[],
+  placedBy: TemplateQuizStep['placedBy'],
+): TemplateQuizStep[] {
+  context.askedListIds.add(template.id)
   const steps: TemplateQuizStep[] = []
   function visit(items: ListTemplateItem[], ancestors: Id[]) {
     for (const item of items) {
-      const question = byItem.get(item.id)
+      const question = context.byItem.get(item.id)
       if (question !== undefined) {
         const options = listItemVariants(item).map(({ chance, ...variant }) => ({ ...variant, probability: Math.round(chance * 100) }))
         steps.push(templateQuizStep(item.id, question, options, ancestors, placedBy))
       }
-      visit(item.children, question === undefined ? ancestors : [...ancestors, item.id])
+      const childAncestors = question === undefined ? ancestors : [...ancestors, item.id]
+      steps.push(...placedListQuizSteps(item.id, [item, ...(item.alternatives ?? [])], question !== undefined, context, childAncestors, placedBy))
+      visit(item.children, childAncestors)
     }
   }
   visit(template.items, questionAncestorIds)
@@ -587,14 +615,12 @@ function generatePlanItems(
       return []
     }
 
-    const expansion = listExpansions.find(({ id }) => id === option.id)
-    const linkedLists = detectedTemplateLists(option.text, listTemplates)
-      .filter((list) => expansion?.listTemplateIds.includes(list.id))
+    const linkedLists = expandedTemplateLists(option, listTemplates, listExpansions)
     if (linkedLists.length > 0) {
       // Fresh planner IDs keep repeated references independent of list instances.
       const expanded = linkedLists.flatMap((list) => {
         const listNotifications: TaskNotification[] = []
-        const generatedList = generateListFromTemplate(list, date, listNotifications, quizAnswers)
+        const generatedList = generateListFromTemplate(list, date, listNotifications, quizAnswers, listTemplates, listExpansions)
         const ids = new Map<Id, Id>()
         const copy = (items: PlanItem[]): PlanItem[] => items.map((entry) => {
           const id = createId('item')
@@ -2438,24 +2464,17 @@ export function generateListFromTemplate(
   date: string,
   notifications: TaskNotification[] = [],
   quizAnswers: TemplateQuizAnswers = {},
+  listTemplates: ListTemplate[] = [],
+  listExpansions: TemplateListExpansion[] = [],
 ): ListInstance {
   const id = createId('list')
-  const items = generateListItems(template.items, Math.random().toString(36).slice(2, 10), date, id, notifications, quizAnswers)
   return {
     id,
     date,
     listTemplateId: template.id,
     createdAt: nowISO(),
-    items: template.shuffle ? shuffledTree(items) : items,
+    items: generateListItems(template, [], { date, listId: id, notifications, quizAnswers, listTemplates, listExpansions }),
   }
-}
-
-// Random order applies at every level: siblings are shuffled, each staying with
-// its own children.
-function shuffledTree(items: PlanItem[]): PlanItem[] {
-  return shuffled(items).map((item) =>
-    item.children.length > 1 ? { ...item, children: shuffledTree(item.children) } : item,
-  )
 }
 
 function shuffled<T>(items: T[]): T[] {
@@ -2556,17 +2575,33 @@ function answeredListItemVariant(item: ListTemplateItem, answer: TemplateQuizAns
   return variant && !isListItemVariantEmpty(variant) ? variant : null
 }
 
-function generateListItems(
-  items: ListTemplateItem[],
-  suffix: string,
-  date: string,
-  listId: Id,
-  notifications: TaskNotification[],
-  quizAnswers: TemplateQuizAnswers,
-): PlanItem[] {
-  return items.flatMap((item) => {
+type ListGeneration = {
+  date: string
+  listId: Id
+  notifications: TaskNotification[]
+  quizAnswers: TemplateQuizAnswers
+  listTemplates: ListTemplate[]
+  listExpansions: TemplateListExpansion[]
+}
+
+function generateListItems(template: ListTemplate, ancestorListIds: Id[], generation: ListGeneration): PlanItem[] {
+  const { date, listId, notifications, quizAnswers, listTemplates, listExpansions } = generation
+  // Each expansion gets its own suffix, so a list placed twice has distinct rows.
+  const suffix = Math.random().toString(36).slice(2, 10)
+  const openListIds = [...ancestorListIds, template.id]
+  // Random order applies at every level: siblings are shuffled, each staying
+  // with its own children. An expanded list moves as one block in its own order.
+  const generateRows = (items: ListTemplateItem[]): PlanItem[] => {
+    const blocks = items.map(generateBlock)
+    return (template.shuffle ? shuffled(blocks) : blocks).flat()
+  }
+  const generateBlock = (item: ListTemplateItem): PlanItem[] => {
     const variant = item.id in quizAnswers ? answeredListItemVariant(item, quizAnswers[item.id]) : pickListItemVariant(item)
     if (!variant) return []
+    const linkedLists = expandedTemplateLists(variant, listTemplates, listExpansions, openListIds)
+    if (linkedLists.length > 0) {
+      return [...linkedLists.flatMap((list) => generateListItems(list, openListIds, generation)), ...generateRows(item.children)]
+    }
     const expanded = expandTemplateTimes(variant.text, variant.html || escapeHTML(variant.text), date)
     // Rows keep the picked wording's id so task timing stays separate per wording.
     const id = `${variant.id}${LIST_ROW_SOURCE_SEPARATOR}${suffix}`
@@ -2576,10 +2611,11 @@ function generateListItems(
         ...createPlanItem(expanded.text),
         id,
         html: expanded.html,
-        children: generateListItems(item.children, suffix, date, listId, notifications, quizAnswers),
+        children: generateRows(item.children),
       },
     ]
-  })
+  }
+  return generateRows(template.items)
 }
 
 // ---------------------------------------------------------------------------
@@ -2627,24 +2663,56 @@ export function listItemWordCount(text: string, metrics: Metric[] = []): number 
   }, 0)
 }
 
+// A wording that expands into lists is replaced by their tasks, so it counts
+// their expected words instead of its own.
+export function listWordingWordCount(
+  wording: Pick<ListTemplateItemAlternative, 'id' | 'text' | 'html'>,
+  metrics: Metric[] = [],
+  listTemplates: ListTemplate[] = [],
+  listExpansions: TemplateListExpansion[] = [],
+  openListIds: Id[] = [],
+): number {
+  const lists = expandedTemplateLists(wording, listTemplates, listExpansions, openListIds)
+  if (lists.length === 0) return listItemWordCount(cachedPlainText(wording.html) || wording.text, metrics)
+  return lists.reduce((sum, list) =>
+    sum + expectedWordCount(list.items, 1, metrics, listTemplates, listExpansions, [...openListIds, list.id]), 0)
+}
+
 // A child only appears when every ancestor appears. Quiz words follow the same
 // effective probability as the item that links to them.
-export function expectedWordCount(items: ListTemplateItem[], ancestorProbability = 1, metrics: Metric[] = []): number {
+export function expectedWordCount(
+  items: ListTemplateItem[],
+  ancestorProbability = 1,
+  metrics: Metric[] = [],
+  listTemplates: ListTemplate[] = [],
+  listExpansions: TemplateListExpansion[] = [],
+  openListIds: Id[] = [],
+): number {
   return items.reduce((sum, item) => {
     const itemWords = listItemVariants(item).reduce((words, variant) =>
-      words + listItemWordCount(cachedPlainText(variant.html) || variant.text, metrics) * variant.chance, 0) *
+      words + listWordingWordCount(variant, metrics, listTemplates, listExpansions, openListIds) * variant.chance, 0) *
       ancestorProbability
     const childProbability = ancestorProbability * listItemAppearanceChance(item)
-    return sum + itemWords + expectedWordCount(item.children, childProbability, metrics)
+    return sum + itemWords + expectedWordCount(item.children, childProbability, metrics, listTemplates, listExpansions, openListIds)
   }, 0)
 }
 
-// Unweighted word count of every item, alternative and linked quiz.
-export function totalWordCount(items: ListTemplateItem[], metrics: Metric[] = []): number {
+// Unweighted word count of every item, alternative, linked quiz and expanded list.
+export function totalWordCount(
+  items: ListTemplateItem[],
+  metrics: Metric[] = [],
+  listTemplates: ListTemplate[] = [],
+  listExpansions: TemplateListExpansion[] = [],
+  openListIds: Id[] = [],
+): number {
   return items.reduce((sum, item) => {
-    const itemWords = [item, ...(item.alternatives ?? [])].reduce((words, variant) =>
-      words + listItemWordCount(cachedPlainText(variant.html) || variant.text, metrics), 0)
-    return sum + itemWords + totalWordCount(item.children, metrics)
+    const itemWords = [item, ...(item.alternatives ?? [])].reduce((words, variant) => {
+      const lists = expandedTemplateLists(variant, listTemplates, listExpansions, openListIds)
+      if (lists.length === 0) return words + listItemWordCount(cachedPlainText(variant.html) || variant.text, metrics)
+      return lists.reduce((nested, list) =>
+        nested + totalWordCount(list.items, metrics, listTemplates, listExpansions, [...openListIds, list.id]), words)
+    }, 0)
+    return sum + itemWords + totalWordCount(item.children, metrics, listTemplates, listExpansions, openListIds)
   }, 0)
 }
 
@@ -2803,8 +2871,26 @@ export function linkifyItemText(text: string, listTemplates: ListTemplate[], met
 
 // Use the same non-overlapping matches as the underlined editor links.
 export function detectedTemplateLists(text: string, listTemplates: ListTemplate[], metrics: Metric[] = [], notes: import('./types').Note[] = []): ListTemplate[] {
-  const ids = new Set(linkifyItemText(text, listTemplates, metrics, notes).flatMap(({ link }) => link?.kind === 'list' ? [link.listTemplateId] : []))
+  return linkedTemplateLists(linkifyItemText(text, listTemplates, metrics, notes), listTemplates)
+}
+
+export function linkedTemplateLists(segments: ItemTextSegment[], listTemplates: ListTemplate[]): ListTemplate[] {
+  const ids = new Set(segments.flatMap(({ link }) => link?.kind === 'list' ? [link.listTemplateId] : []))
   return [...ids].flatMap((id) => listTemplates.filter((list) => list.id === id))
+}
+
+// The linked lists a day option or list wording is set to expand into.
+// Lists already being expanded stay ordinary links, so loops end.
+export function expandedTemplateLists(
+  wording: { id: Id; text: string },
+  listTemplates: ListTemplate[],
+  listExpansions: TemplateListExpansion[],
+  openListIds: Id[] = [],
+): ListTemplate[] {
+  const expansion = listExpansions.find(({ id }) => id === wording.id)
+  if (!expansion || expansion.listTemplateIds.length === 0) return []
+  return detectedTemplateLists(wording.text, listTemplates)
+    .filter((list) => expansion.listTemplateIds.includes(list.id) && !openListIds.includes(list.id))
 }
 
 export function internalLinkId(link: ItemLink): string {

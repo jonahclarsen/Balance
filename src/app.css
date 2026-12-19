@@ -4405,12 +4405,6 @@ time[data-balance-time]:not(.note-time) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .template-main .option-row > .template-text {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    width: 100%;
-  }
-
   .template-main .option-row > .probability-slider {
     grid-column: 1;
     grid-row: 2;
@@ -4427,10 +4421,6 @@ time[data-balance-time]:not(.note-time) {
   .template-main[data-list-template-item-id] .option-row {
     display: flex;
     flex-wrap: wrap;
-  }
-
-  .template-main[data-list-template-item-id] .option-row > .template-text {
-    flex: 1 0 100%;
   }
 
   .template-main[data-list-template-item-id] .option-row > .probability-slider {

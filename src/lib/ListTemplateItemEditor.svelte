@@ -1,12 +1,13 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { htmlToPlainText, linkifyItemText, listItemAppearanceChance, listItemPrimaryShare, listItemVariants, MIN_LIST_ITEM_PROBABILITY, type ItemLink, listItemWordCount } from './planner'
+  import { htmlToPlainText, linkifyItemText, listItemAppearanceChance, listItemPrimaryShare, listItemVariants, MIN_LIST_ITEM_PROBABILITY, type ItemLink, listWordingWordCount } from './planner'
   import { revealCaret, scrollMovedItemsIntoView } from './itemScroll'
   import { formatDuration } from './listTiming'
+  import ListExpansionField from './ListExpansionField.svelte'
   import ProbabilitySlider from './ProbabilitySlider.svelte'
   import RichTextEditor from './RichTextEditor.svelte'
   import TreeItemRow from './TreeItemRow.svelte'
-  import type { Id, ListTemplate, ListTemplateItem, ListTemplateItemAlternative, Metric, MoveDirection, MovePlacement, Note, TemplateQuestion } from './types'
+  import type { Id, ListTemplate, ListTemplateItem, ListTemplateItemAlternative, Metric, MoveDirection, MovePlacement, Note, TemplateListExpansion, TemplateQuestion } from './types'
 
   type TextChangeOptions = {
     imageEdit?: boolean
@@ -74,6 +75,8 @@
   export let metrics: Metric[] = []
   export let notes: Note[] = []
   export let onOpenLink: (link: ItemLink) => void = () => {}
+  export let listExpansions: TemplateListExpansion[] = []
+  export let setListExpansion: (wordingId: Id, listTemplateId: Id, enabled: boolean) => void = () => {}
   // Typical time each item takes in finished runs, outliers excluded.
   export let typicalItemMs: Map<Id, number> = new Map()
 
@@ -89,6 +92,7 @@
   $: selected = selectedItemIds.has(item.id)
   $: alternatives = item.alternatives ?? []
   $: primaryShare = listItemPrimaryShare(item)
+  $: segments = linkifyItemText(item.text, listTemplates, metrics, notes)
   $: question = templateQuestions.find(({ id }) => id === item.id)?.question
 
   let questionInput: HTMLInputElement | null = null
@@ -110,8 +114,10 @@
     const wording = wordingId === item.id ? item : alternatives.find(({ id }) => id === wordingId)
     if (!wording) return false
     const probability = ancestorProbability * (variantChances.get(wordingId) ?? 0)
-    const base = currentExpected - listItemWordCount(htmlToPlainText(wording.html) || wording.text, metrics) * probability
-    const next = base + listItemWordCount(text, metrics) * probability
+    const words = (value: { id: Id; text: string; html: string }) =>
+      listWordingWordCount(value, metrics, listTemplates, listExpansions, [templateId])
+    const base = currentExpected - words(wording) * probability
+    const next = base + words({ id: wordingId, text, html: '' }) * probability
     // A lowered cap or a probability change can leave an existing template over
     // its limit. Keep rejecting edits that make that state worse, but allow
     // formatting-only changes and text edits that preserve or reduce its size.
@@ -491,30 +497,32 @@
       </div>
     {/if}
     <div class="option-row">
-      <RichTextEditor
-        className="template-text"
-        kind="list-template-item"
-        inputId={item.id}
-        html={item.html}
-        text={item.text}
-        placeholder={question === undefined ? 'List item' : alternatives.length === 0 ? 'Added when you answer yes; leave blank to type the answer' : 'Answer'}
-        ariaLabel="List item"
-        {revision}
-        onChange={handleTextChange}
-        onBeforeInput={handleBeforeTextInput}
-        onFocusChange={handleFocusChange}
-        onKeyDown={handlePendingDeletionKeydown}
-        onArrowKey={(direction, editor, event) => handleTextArrowKey(direction, editor, event)}
-        interceptShiftArrowAtBoundary
-        onSplit={(before, after) => handleTextSplit(before, after)}
-        onTabKey={handleTextTab}
-        onBackspaceEmpty={handleBackspaceEmpty}
-        onBackspaceStart={handleBackspaceStart}
-        onMetaBackspaceEnd={handleMetaBackspaceEnd}
-        onHorizontalBoundaryKey={handleHorizontalBoundaryKey}
-        internalLinkSegments={linkifyItemText(item.text, listTemplates, metrics, notes)}
-        onInternalLinkClick={(link) => onOpenLink(link)}
-      />
+      <ListExpansionField wordingId={item.id} {segments} {listTemplates} {listExpansions} {setListExpansion} generating="list" openListId={templateId}>
+        <RichTextEditor
+          className="template-text"
+          kind="list-template-item"
+          inputId={item.id}
+          html={item.html}
+          text={item.text}
+          placeholder={question === undefined ? 'List item' : alternatives.length === 0 ? 'Added when you answer yes; leave blank to type the answer' : 'Answer'}
+          ariaLabel="List item"
+          {revision}
+          onChange={handleTextChange}
+          onBeforeInput={handleBeforeTextInput}
+          onFocusChange={handleFocusChange}
+          onKeyDown={handlePendingDeletionKeydown}
+          onArrowKey={(direction, editor, event) => handleTextArrowKey(direction, editor, event)}
+          interceptShiftArrowAtBoundary
+          onSplit={(before, after) => handleTextSplit(before, after)}
+          onTabKey={handleTextTab}
+          onBackspaceEmpty={handleBackspaceEmpty}
+          onBackspaceStart={handleBackspaceStart}
+          onMetaBackspaceEnd={handleMetaBackspaceEnd}
+          onHorizontalBoundaryKey={handleHorizontalBoundaryKey}
+          internalLinkSegments={segments}
+          onInternalLinkClick={(link) => onOpenLink(link)}
+        />
+      </ListExpansionField>
       {#if alternatives.length > 0 || typicalItemMs.has(item.id)}
         <span class="wording-stats">
           {#if alternatives.length > 0}
@@ -559,28 +567,31 @@
       </button>
     </div>
     {#each alternatives as alternative (alternative.id)}
+      {@const alternativeSegments = linkifyItemText(alternative.text, listTemplates, metrics, notes)}
       <div class="option-row alternative-row">
         <span class="alternative-label" aria-hidden="true">or</span>
-        <RichTextEditor
-          className="template-text"
-          kind="list-template-item"
-          inputId={alternative.id}
-          html={alternative.html}
-          text={alternative.text}
-          placeholder={question === undefined ? 'Alternative' : 'Answer'}
-          ariaLabel="List item alternative"
-          singleLine
-          {revision}
-          onChange={(html, text, options) => handleAlternativeTextChange(alternative, html, text, options)}
-          onBeforeInput={(editor, event) => handleBeforeTextInput(editor, event, alternative.id)}
-          onArrowKey={handleAlternativeArrowKey}
-          interceptShiftArrowAtBoundary
-          onSplit={(before, after) => handleAlternativeSplit(alternative.id, before, after)}
-          onBackspaceEmpty={(editor) => handleDeleteAlternative(alternative, editor)}
-          onHorizontalBoundaryKey={handleHorizontalBoundaryKey}
-          internalLinkSegments={linkifyItemText(alternative.text, listTemplates, metrics, notes)}
-          onInternalLinkClick={(link) => onOpenLink(link)}
-        />
+        <ListExpansionField wordingId={alternative.id} segments={alternativeSegments} {listTemplates} {listExpansions} {setListExpansion} generating="list" openListId={templateId}>
+          <RichTextEditor
+            className="template-text"
+            kind="list-template-item"
+            inputId={alternative.id}
+            html={alternative.html}
+            text={alternative.text}
+            placeholder={question === undefined ? 'Alternative' : 'Answer'}
+            ariaLabel="List item alternative"
+            singleLine
+            {revision}
+            onChange={(html, text, options) => handleAlternativeTextChange(alternative, html, text, options)}
+            onBeforeInput={(editor, event) => handleBeforeTextInput(editor, event, alternative.id)}
+            onArrowKey={handleAlternativeArrowKey}
+            interceptShiftArrowAtBoundary
+            onSplit={(before, after) => handleAlternativeSplit(alternative.id, before, after)}
+            onBackspaceEmpty={(editor) => handleDeleteAlternative(alternative, editor)}
+            onHorizontalBoundaryKey={handleHorizontalBoundaryKey}
+            internalLinkSegments={alternativeSegments}
+            onInternalLinkClick={(link) => onOpenLink(link)}
+          />
+        </ListExpansionField>
         {#if typicalItemMs.has(alternative.id)}
           <span class="typical-duration" title="Typical time for this task, ignoring interrupted runs">
             ~{formatDuration(typicalItemMs.get(alternative.id) ?? 0)}
@@ -644,6 +655,8 @@
             {metrics}
             {notes}
             {onOpenLink}
+            {listExpansions}
+            {setListExpansion}
             {typicalItemMs}
           />
         {/each}
@@ -653,7 +666,6 @@
 </TreeItemRow>
 
 <style>
-  .alternative-row :global(.template-text) { flex: 1; min-width: 0; }
   .wording-stats { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
   .alternative-label,
   .wording-share {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { itemRowsHTML, templateItemsToListTemplateItems, listTemplateItemsToTemplateItems, planItemsClipboardText, parsePlainTaskClipboard, planItemsToListTemplateItems, planItemsToTemplateItems } from './lib/taskClipboard'
+  import { dayListExpansionsToListItems, itemRowsHTML, templateItemsToListTemplateItems, listTemplateItemsToTemplateItems, planItemsClipboardText, parsePlainTaskClipboard, planItemsToListTemplateItems, planItemsToTemplateItems } from './lib/taskClipboard'
   import ImageLayer from './lib/ImageLayer.svelte'
   import { installAudioChips } from './lib/audioChips'
   import BackupBrowser from './lib/BackupBrowser.svelte'
@@ -124,7 +124,7 @@
   import { keepBelowPinnedParents, scrollMovedItemsIntoView, type ItemRowKind } from './lib/itemScroll'
   import { focusTaskBelow, focusTaskById, TASK_COMPLETION_FOCUS_EVENT, type TaskCaretOffsets, type TaskCompletionFocusDetail } from './lib/taskCompletionFocus'
   import { rememberFocusReturn, type FocusReturn } from './lib/focusReturn'
-  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
+  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listRowSourceItemId, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
   import { hexToPickerColor, pickerColorToHex, type PickerColor } from './lib/colors'
   import { automaticSyncStatus, requestSync, startAutomaticSync } from './lib/syncScheduler'
   import { DEFAULT_DATABASE_LOADING_MESSAGES, replicatedDayTheme } from './lib/preferences'
@@ -672,7 +672,13 @@ return rows`
       questions?: import('./lib/types').TemplateQuestion[]
       conditions?: import('./lib/types').TemplateItemCondition[]
     }
-    | { kind: 'list-template'; items: ListTemplateItem[]; cut: boolean; questions?: import('./lib/types').TemplateQuestion[] }
+    | {
+      kind: 'list-template'
+      items: ListTemplateItem[]
+      cut: boolean
+      listExpansions?: import('./lib/types').TemplateListExpansion[]
+      questions?: import('./lib/types').TemplateQuestion[]
+    }
   type ItemClipboard = PlanItemClipboard | TemplateItemClipboard
   type ClipboardContents = { imageDataURL?: string | null; structuredPayload: string | null; plainText: string | null; html: string | null }
   // Browser-only fallback for Vite/Playwright, where native pasteboard commands do
@@ -773,14 +779,20 @@ return rows`
   $: if (listTemplatesViewStateReady) persistListTemplatesViewState(selectedListTemplateId)
   $: if (!listViewTemplateId && listTemplates[0]) listViewTemplateId = (activeListTemplates[0] ?? listTemplates[0]).id
   $: listViewTemplate = listTemplates.find((template) => template.id === listViewTemplateId)
-  $: selectedListExpectedWordCount = selectedListTemplate ? expectedWordCount(selectedListTemplate.items, 1, metrics) : 0
+  $: selectedListExpectedWordCount = selectedListTemplate ? expectedWordCount(
+    selectedListTemplate.items, 1, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
+  ) : 0
   $: selectedListWordCount = Math.round(selectedListExpectedWordCount)
-  $: selectedListTotalWordCount = selectedListTemplate ? totalWordCount(selectedListTemplate.items, metrics) : 0
+  $: selectedListTotalWordCount = selectedListTemplate ? totalWordCount(
+    selectedListTemplate.items, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
+  ) : 0
   $: selectedArchivedListItems = [...(selectedListTemplate?.archivedItems ?? [])]
     .sort((left, right) => right.archivedAt.localeCompare(left.archivedAt))
   // Only the list-template page shows these stats, so skip the work elsewhere.
   $: selectedListTiming =
-    view === 'listTemplates' && selectedListTemplate ? summarizeListTiming(lists, selectedListTemplate.id, selectedListTemplate.items) : null
+    view === 'listTemplates' && selectedListTemplate ? summarizeListTiming(
+      lists, selectedListTemplate.id, selectedListTemplate.items, listTemplates, $plannerStore.templateListExpansions,
+    ) : null
   $: showListTrimNudge =
     selectedListTemplate !== undefined &&
     selectedListTiming !== null &&
@@ -1815,6 +1827,15 @@ return rows`
     }
   }
 
+  // While authoring a day or list, a list link edits the list instead of opening today's.
+  // Archived lists have no editing page, so they still open.
+  function openTemplateLink(link: ItemLink) {
+    if (link.kind === 'list' && activeListTemplates.some(({ id }) => id === link.listTemplateId)) {
+      selectedListTemplateId = link.listTemplateId
+      openLists()
+    } else openLink(link, null)
+  }
+
   function openProjectDetailsLink(link: ItemLink) {
     const fromView = view
     openLink(link, null)
@@ -2012,11 +2033,18 @@ return rows`
 
     const template = $plannerStore.listTemplates.find((candidate) => candidate.id === instance.listTemplateId)
     const templateInputId = template ? findListTemplateInputIdByContent(template.items, listItem) : null
+    // A row an expanded list placed is edited in that list.
+    const sourceId = templateInputId ? null : listRowSourceItemId(itemId)
+    const sourceTemplate = sourceId
+      ? activeListTemplates.find(({ items }) =>
+        findListTemplateItem(items, (item) => [item, ...(item.alternatives ?? [])].some(({ id }) => id === sourceId)))
+      : undefined
+    const inputId = templateInputId ?? (sourceTemplate ? sourceId : null)
 
     openLists()
-    selectedListTemplateId = instance.listTemplateId
+    selectedListTemplateId = sourceTemplate?.id ?? instance.listTemplateId
 
-    if (templateInputId) void focusListTemplateItem(templateInputId)
+    if (inputId) void focusListTemplateItem(inputId)
   }
 
   function flattenListTemplateItems(items: ListTemplateItem[]): ListTemplateItem[] {
@@ -3987,7 +4015,9 @@ return rows`
   function ensureListForDate(listTemplateId: Id, date: string, onReady: (listId: Id) => void = () => {}) {
     const template = $plannerStore.listTemplates.find(({ id }) => id === listTemplateId)
     const exists = $plannerStore.lists.some((list) => list.listTemplateId === listTemplateId && list.date === date)
-    const steps = template && !exists ? listTemplateQuizSteps(template, $plannerStore.templateQuestions) : []
+    const steps = template && !exists ? listTemplateQuizSteps(
+      template, $plannerStore.templateQuestions, $plannerStore.listTemplates, $plannerStore.templateListExpansions,
+    ) : []
     const generate = (quizAnswers: TemplateQuizAnswers | null) => {
       const listId = quizAnswers && plannerStore.ensureListForDate(listTemplateId, date, quizAnswers)
       if (listId) onReady(listId)
@@ -6093,9 +6123,15 @@ return rows`
     // Questions follow rows between day and list templates.
     const questionIds = new Set(source?.questions?.map(({ id }) => id))
     const structured: TemplateItemClipboard | null = source && surface === 'list-template' && source.kind === 'day-template'
-      ? { kind: 'list-template', items: templateItemsToListTemplateItems(source.items, questionIds), cut: source.cut, questions: source.questions }
+      ? {
+        kind: 'list-template',
+        items: templateItemsToListTemplateItems(source.items, questionIds),
+        cut: source.cut,
+        listExpansions: dayListExpansionsToListItems(source.items, questionIds, source.listExpansions ?? []),
+        questions: source.questions,
+      }
       : source && surface === 'day-template' && source.kind === 'list-template'
-        ? { kind: 'day-template', items: listTemplateItemsToTemplateItems(source.items, questionIds), cut: source.cut, questions: source.questions }
+        ? { kind: 'day-template', items: listTemplateItemsToTemplateItems(source.items, questionIds), cut: source.cut, listExpansions: source.listExpansions, questions: source.questions }
         : source ?? templateClipboardFromPlanItems(clipboard, surface)
     if (!structured || structured.kind !== surface || !containerId) {
       pastePlainClipboardIntoActiveEditor(clipboard)
@@ -6108,7 +6144,7 @@ return rows`
     const placement = targetId && isEmptyTemplateLeaf(structured.kind, targetId) ? 'replace' : 'after'
     const pastedIds = structured.kind === 'day-template'
       ? plannerStore.pasteTemplateItems(containerId, structured.items, targetId, placement, structured.listExpansions, structured.questions, structured.conditions)
-      : plannerStore.pasteListTemplateItems(containerId, structured.items, targetId, placement, structured.questions)
+      : plannerStore.pasteListTemplateItems(containerId, structured.items, targetId, placement, structured.listExpansions, structured.questions)
     if (pastedIds.length === 0) return
 
     selectedItemIds = pastedIds
@@ -6713,14 +6749,22 @@ return rows`
   }
 
   function writeTemplateItemsToSystemClipboard(clipboard: TemplateItemClipboard) {
-    if (clipboard.kind === 'list-template' && !clipboard.questions) {
+    if (clipboard.kind === 'list-template' && (!clipboard.listExpansions || !clipboard.questions)) {
       const itemIds = new Set<Id>()
+      const wordingIds = new Set<Id>()
       const visit = (items: ListTemplateItem[]) => items.forEach((item) => {
         itemIds.add(item.id)
+        for (const wording of [item, ...(item.alternatives ?? [])]) wordingIds.add(wording.id)
         visit(item.children)
       })
       visit(clipboard.items)
-      clipboard = { ...clipboard, questions: $plannerStore.templateQuestions.filter(({ id }) => itemIds.has(id)).map((record) => ({ ...record })) }
+      clipboard = {
+        ...clipboard,
+        listExpansions: clipboard.listExpansions ?? $plannerStore.templateListExpansions
+          .filter(({ id }) => wordingIds.has(id)).map((record) => ({ ...record, listTemplateIds: [...record.listTemplateIds] })),
+        questions: clipboard.questions ?? $plannerStore.templateQuestions
+          .filter(({ id }) => itemIds.has(id)).map((record) => ({ ...record })),
+      }
     }
     if (clipboard.kind === 'day-template' && (!clipboard.listExpansions || !clipboard.questions || !clipboard.conditions)) {
       const itemIds = new Set<Id>()
@@ -7801,7 +7845,7 @@ return rows`
                 {listTemplates}
                 {metrics}
                 {notes}
-                onOpenLink={(link) => openLink(link, null)}
+                onOpenLink={openTemplateLink}
                 listExpansions={$plannerStore.templateListExpansions}
                 setListExpansion={plannerStore.setTemplateListExpansion}
                 templateQuestions={$plannerStore.templateQuestions}
@@ -8002,7 +8046,9 @@ return rows`
                 {listTemplates}
                 {metrics}
                 {notes}
-                onOpenLink={(link) => openLink(link, null)}
+                onOpenLink={openTemplateLink}
+                listExpansions={$plannerStore.templateListExpansions}
+                setListExpansion={plannerStore.setTemplateListExpansion}
               />
             {/each}
           </div>

@@ -44,6 +44,117 @@ test('list expansion checkbox persists, supports undo and generates separate tas
   await expect(tasks.filter({ hasText: 'Synthetic routine' })).toHaveCount(0)
 })
 
+test('a list linked from a list item expands into its tasks', async ({ page }) => {
+  const ids = await page.evaluate(async () => {
+    // @ts-expect-error Served by Vite.
+    const { plannerStore: store } = await import('/src/lib/store.ts')
+    let state: any
+    const unsubscribe = store.subscribe((value: any) => { state = value })
+    const items = (id: string) => state.listTemplates.find((value: any) => value.id === id).items
+    const inner = store.addListTemplate()
+    store.renameListTemplate(inner, 'Synthetic routine')
+    store.patchListTemplateItem(inner, items(inner)[0].id, { text: 'Nested task', html: 'Nested task' })
+    const outer = store.addListTemplate()
+    store.renameListTemplate(outer, 'Synthetic evening')
+    store.patchListTemplateItem(outer, items(outer)[0].id, { text: 'Synthetic routine', html: 'Synthetic routine' })
+    unsubscribe()
+    return { inner, outer }
+  })
+  await openView(page, 'Lists')
+  await page.locator(`[data-list-template-tab-id="${ids.inner}"]`).click()
+  const editor = page.locator('[data-list-template-text-input]').first()
+  await expect(editor).toHaveText('Nested task')
+  // A list never offers to expand into itself.
+  await editor.fill('Nested task of Synthetic routine')
+  await expect(page.getByRole('checkbox', { name: 'Expand Synthetic routine into tasks' })).toHaveCount(0)
+  await editor.fill('Nested task')
+
+  await page.locator(`[data-list-template-tab-id="${ids.outer}"]`).click()
+  const expand = page.getByRole('checkbox', { name: 'Expand Synthetic routine into tasks' })
+  await expect(expand).not.toBeChecked()
+  await expand.check()
+  await page.reload()
+  await openView(page, 'Lists')
+  await page.locator(`[data-list-template-tab-id="${ids.outer}"]`).click()
+  await expect(expand).toBeChecked()
+  const rows = await page.evaluate(async (outer) => {
+    // @ts-expect-error Served by Vite.
+    const { plannerStore: store } = await import('/src/lib/store.ts')
+    let state: any
+    store.subscribe((value: any) => { state = value })()
+    const listId = store.ensureListForDate(outer, '2026-10-02')
+    store.subscribe((value: any) => { state = value })()
+    return state.lists.find((list: any) => list.id === listId).items.map((item: any) => item.text)
+  }, ids.outer)
+  expect(rows).toEqual(['Nested task'])
+})
+
+test('pasted list items keep the expansion choice of each wording', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    // @ts-expect-error Served by Vite.
+    const { plannerStore: store } = await import('/src/lib/store.ts')
+    let state: any
+    const unsubscribe = store.subscribe((value: any) => { state = value })
+    const inner = store.addListTemplate()
+    const outer = store.addListTemplate()
+    const items = () => state.listTemplates.find((value: any) => value.id === outer).items
+    const source = items()[0].id
+    store.addListTemplateItemAlternative(outer, source)
+    const alternative = items()[0].alternatives[0].id
+    store.setTemplateListExpansion(alternative, inner, true)
+    const copied = store.copyListTemplateItems(outer, [source])
+    store.pasteListTemplateItems(outer, copied, source, 'after', structuredClone(state.templateListExpansions))
+    const pasted = items()[1]
+    const choice = (id: string) => state.templateListExpansions.find((value: any) => value.id === id)?.listTemplateIds ?? []
+    unsubscribe()
+    return { inner, fresh: pasted.alternatives[0].id !== alternative, own: choice(pasted.id), alternative: choice(pasted.alternatives[0].id) }
+  })
+  expect(result).toEqual({ inner: result.inner, fresh: true, own: [], alternative: [result.inner] })
+})
+
+test('a list link on the Days page opens the list for editing', async ({ page }) => {
+  await page.evaluate(async () => {
+    // @ts-expect-error Served by Vite.
+    const { plannerStore: store } = await import('/src/lib/store.ts')
+    let state: any
+    const unsubscribe = store.subscribe((value: any) => { state = value })
+    const id = store.addListTemplate()
+    store.renameListTemplate(id, 'Synthetic routine')
+    store.addListTemplate()
+    const day = state.templates[0]
+    store.patchTemplateOption(day.id, day.items[0].id, day.items[0].options[0].id, { text: 'Synthetic routine', html: 'Synthetic routine' })
+    unsubscribe()
+  })
+  await openView(page, 'Days')
+  await page.locator('[data-template-option-text-input]').first().getByText('Synthetic routine').click()
+  await expect(page.getByRole('textbox', { name: 'List name', exact: true })).toHaveValue('Synthetic routine')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+
+test('a list link on the Lists page opens that list for editing', async ({ page }) => {
+  const outer = await page.evaluate(async () => {
+    // @ts-expect-error Served by Vite.
+    const { plannerStore: store } = await import('/src/lib/store.ts')
+    let state: any
+    const unsubscribe = store.subscribe((value: any) => { state = value })
+    const inner = store.addListTemplate()
+    store.renameListTemplate(inner, 'Synthetic routine')
+    const outer = store.addListTemplate()
+    store.renameListTemplate(outer, 'Synthetic outer')
+    const item = state.listTemplates.find(({ id }: any) => id === outer).items[0]
+    store.patchListTemplateItem(outer, item.id, { text: 'Synthetic routine', html: 'Synthetic routine' })
+    unsubscribe()
+    return outer
+  })
+  await openView(page, 'Lists')
+  await page.locator(`[data-list-template-tab-id="${outer}"]`).click()
+  const name = page.getByRole('textbox', { name: 'List name', exact: true })
+  await expect(name).toHaveValue('Synthetic outer')
+  await page.locator('[data-list-template-text-input]').first().getByText('Synthetic routine').click()
+  await expect(name).toHaveValue('Synthetic routine')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
 
 test('new lists open with an empty name and item, and focus ready for typing', async ({ page }) => {
   await openView(page, 'Lists')

@@ -42,7 +42,7 @@ export type DayTemplateArchive = {
   archivedAt: string
 }
 
-// Per-option choices live outside relational templates for older-client compatibility.
+// Per-option and per-list-wording choices live outside relational templates for older-client compatibility.
 export type TemplateListExpansion = {
   id: Id
   listTemplateIds: Id[]
