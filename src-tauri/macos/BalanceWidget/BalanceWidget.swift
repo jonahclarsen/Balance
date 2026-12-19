@@ -7,7 +7,7 @@ private let encryptedSnapshotKey = "balance.widget.encrypted-snapshot.v2"
 private let snapshotVisibleUntilKey = "balance.widget.snapshot-visible-until.v1"
 private let snapshotDomain = "app.balance.local"
 private let widgetKind = "BalanceToday"
-private let dayRolloverHour = 3
+private let dayRolloverHour = 5
 
 private enum WidgetSnapshotKey {
     static let tag = Data("app.balance.local.widget.snapshot-key.v2".utf8)
@@ -446,9 +446,10 @@ private struct BalanceWidgetView: View {
                 Text(snapshot.title)
                     .font(palette.font(.title, fallback: .headline))
                     .fontDesign(palette.textDesign)
-                    .foregroundStyle(palette.ink)
+                    .foregroundStyle(palette.chrome == .wiisports ? .white : palette.ink)
                     .lineLimit(family == .systemSmall ? 1 : 2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .wiiTitleBar(palette)
             }
 
             if family != .systemSmall && !snapshot.reminder.isEmpty {
@@ -567,7 +568,7 @@ private struct BalanceWidgetView: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(palette.timePillStyle(at: rowIndex), in: palette.controlShape)
-                    .overlay(palette.controlShape.stroke(palette.chrome.isWindow ? palette.line : .clear, lineWidth: 1))
+                    .overlay(palette.controlShape.stroke(palette.controlLine, lineWidth: 1))
                     .fixedSize(horizontal: true, vertical: false)
             }
             Text(item)
@@ -725,6 +726,8 @@ private struct WidgetPalette {
         case .system1:
             DitherPattern.image(dark: isDark)
                 .resizable(resizingMode: .tile)
+        case .wiisports:
+            WiiField(dark: isDark)
         case .none:
             if let backgroundColors {
                 LinearGradient(
@@ -747,6 +750,7 @@ private struct WidgetPalette {
         switch chrome {
         case .none: return AnyShape(RoundedRectangle(cornerRadius: 10))
         case .windowsvista: return AnyShape(RoundedRectangle(cornerRadius: 2))
+        case .wiisports: return AnyShape(RoundedRectangle(cornerRadius: 8))
         default: return AnyShape(Rectangle())
         }
     }
@@ -755,12 +759,24 @@ private struct WidgetPalette {
         switch chrome {
         case .none: return AnyShape(Capsule())
         case .windowsvista: return AnyShape(RoundedRectangle(cornerRadius: 2))
+        case .wiisports: return AnyShape(RoundedRectangle(cornerRadius: 6))
         default: return AnyShape(Rectangle())
         }
     }
 
+    var controlLine: Color {
+        switch chrome {
+        case .none: return .clear
+        case .wiisports: return Color(rgb: isDark ? 0x3C6C82 : 0x9FB9C1)
+        default: return line
+        }
+    }
+
     var markerShape: AnyShape {
-        chrome.isWindow ? AnyShape(Rectangle()) : AnyShape(Circle())
+        switch chrome {
+        case .none, .wiisports: return AnyShape(Circle())
+        default: return AnyShape(Rectangle())
+        }
     }
 
     /// `fontDesign` replaces custom faces, so retro themes must not set it.
@@ -831,7 +847,7 @@ private struct WidgetPalette {
             case "windowsvista":
                 return WidgetPalette(paper: 0x17242C, surface: 0x20343E, ink: 0xF1F7FA, muted: 0xBED0D9, line: 0x658B9E, accent: 0x99D9FA, taskAccent: 0x99D9FA, doneAccent: 0x94DAB0, timePill: 0x203E4F, timePillInk: 0xC5ECFF)
             case "wiisports":
-                return WidgetPalette(paper: 0x0E2334, surface: 0x132C40, ink: 0xEAF5F9, muted: 0xA3BFCB, line: 0x27465A, accent: 0x5FD3E6, taskAccent: 0x5FD3E6, doneAccent: 0x3FBF73, timePill: 0x16404F, timePillInk: 0xEAF7FA)
+                return WidgetPalette(paper: 0x132C40, surface: 0x0E2334, ink: 0xEAF5F9, muted: 0xA3BFCB, line: 0x27465A, accent: 0x5FD3E6, taskAccent: 0x5FD3E6, doneAccent: 0x3FBF73, timePill: 0x0C1E2D, timePillInk: 0xA4ECF6)
             case "system1":
                 return WidgetPalette(paper: 0x101010, surface: 0x181818, ink: 0xFFFFFF, muted: 0xBDBDBD, line: 0xBDBDBD, accent: 0xFFFFFF, taskAccent: 0xFFFFFF, doneAccent: 0xBDBDBD, timePill: 0x181818, timePillInk: 0xFFFFFF)
             case "graphite":
@@ -890,7 +906,7 @@ private struct WidgetPalette {
         case "windowsvista":
             return WidgetPalette(paper: 0xFFFFFF, surface: 0xEFF7FB, ink: 0x14232D, muted: 0x455E6D, line: 0x7E9DAD, accent: 0x176B98, taskAccent: 0x176B98, doneAccent: 0x277B50, timePill: 0xE4F1F9, timePillInk: 0x174F70)
         case "wiisports":
-            return WidgetPalette(paper: 0xF8F9F9, surface: 0xFFFFFF, ink: 0x101518, muted: 0x55636A, line: 0xCFD6D8, accent: 0x0A7890, taskAccent: 0x0A7890, doneAccent: 0x1F8A4C, timePill: 0xD5E7E7, timePillInk: 0x082639)
+            return WidgetPalette(paper: 0xFFFFFF, surface: 0xF8F9F9, ink: 0x101518, muted: 0x55636A, line: 0xCFD6D8, accent: 0x0A7890, taskAccent: 0x0A7890, doneAccent: 0x1F8A4C, timePill: 0xFFFFFF, timePillInk: 0x075E70)
         case "system1":
             return WidgetPalette(paper: 0xFFFFFF, surface: 0xFFFFFF, ink: 0x000000, muted: 0x404040, line: 0x000000, accent: 0x000000, taskAccent: 0x000000, doneAccent: 0x404040, timePill: 0xFFFFFF, timePillInk: 0x000000)
         case "graphite":
@@ -905,10 +921,11 @@ private enum WidgetTextRole {
     case caption, status, title, body, time
 }
 
-/// Retro themes draw the widget as a window from their operating system.
+/// Retro themes draw the widget as a window from their operating system, and
+/// Wii Sports as one of the game's menu screens.
 /// Every other theme keeps the card layout.
 private enum WidgetChrome {
-    case none, windows98, system1, windowsxp, windowsvista
+    case none, windows98, system1, windowsxp, windowsvista, wiisports
 
     init(themeId: String?) {
         switch themeId {
@@ -916,6 +933,7 @@ private enum WidgetChrome {
         case "system1": self = .system1
         case "windowsxp": self = .windowsxp
         case "windowsvista": self = .windowsvista
+        case "wiisports": self = .wiisports
         default: self = .none
         }
     }
@@ -945,6 +963,15 @@ private enum WidgetChrome {
             case .body: return ("Selawik-Regular", 13)
             case .time: return ("Selawik-Regular", 11)
             }
+        case .wiisports:
+            // The game sets everything in one weight.
+            let size: CGFloat
+            switch role {
+            case .caption, .status, .body: size = 12
+            case .title: size = 13
+            case .time: size = 10
+            }
+            return ("BalanceMPLUS1-Regular", size)
         case .windows98:
             switch role {
             case .caption, .title: return ("PixelatedMSSansSerif-Bold", 11)
@@ -1094,6 +1121,77 @@ private struct TopRoundedRectangle: Shape {
     }
 }
 
+/// The blue field behind the game's menus, with its swooshes drawn as rings.
+private struct WiiField: View {
+    let dark: Bool
+
+    var body: some View {
+        let ring = dark ? Color(rgb: 0x7FD0FF).opacity(0.09) : Color.white.opacity(0.18)
+        GeometryReader { geometry in
+            let size = max(geometry.size.width, geometry.size.height)
+            ZStack {
+                LinearGradient(
+                    colors: (dark ? [0x092541, 0x0F3A63, 0x0A2947] : [0x3EA5E0, 0x58B6EF, 0x4AA3DC]).map(Color.init(rgb:)),
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                ForEach([(0.94, 8.0), (1.28, 30.0), (1.72, 5.0)], id: \.0) { scale, width in
+                    Circle()
+                        .stroke(ring, lineWidth: width)
+                        .frame(width: size * scale, height: size * scale)
+                        .position(x: geometry.size.width * 0.74, y: geometry.size.height * 0.54)
+                }
+            }
+        }
+        .clipped()
+    }
+}
+
+/// The caption tab on the bar's lower edge, its right side cut at 45 degrees.
+private struct WiiCaptionTab: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - rect.height, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct Scanlines: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var y = rect.minY + 2
+        while y < rect.maxY {
+            path.addRect(CGRect(x: rect.minX, y: y, width: rect.width, height: 2))
+            y += 4
+        }
+        return path
+    }
+}
+
+private extension View {
+    /// The game's teal title bar.
+    @ViewBuilder
+    func wiiTitleBar(_ palette: WidgetPalette) -> some View {
+        if palette.chrome == .wiisports {
+            let shape = RoundedRectangle(cornerRadius: 8)
+            frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(
+                    LinearGradient(colors: [Color(rgb: 0x0A7F91), Color(rgb: 0x076C7D)], startPoint: .top, endPoint: .bottom),
+                    in: shape
+                )
+                .overlay(shape.strokeBorder(Color(rgb: palette.isDark ? 0x5ECFE0 : 0xC4F4FA), lineWidth: 1.5))
+        } else {
+            self
+        }
+    }
+}
+
 private struct WidgetWindow<Content: View>: View {
     let palette: WidgetPalette
     let status: String?
@@ -1180,6 +1278,28 @@ private struct WidgetWindow<Content: View>: View {
             }
             .overlay(Rectangle().stroke(palette.ink, lineWidth: 1))
             .padding(Self.desktopInset)
+        case .wiisports:
+            // The bar spans the widget, so the system's rounded clip shapes it.
+            let window = RoundedRectangle(cornerRadius: 10)
+            let dark = palette.isDark
+            VStack(spacing: 0) {
+                caption
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background {
+                        ZStack {
+                            palette.windowFace
+                            Scanlines().fill(Color(rgb: dark ? 0x10283A : 0xF1F3F3))
+                        }
+                    }
+                    .clipShape(window)
+                    .overlay(window.strokeBorder(Color(rgb: dark ? 0x1F6FC4 : 0xA3A8A8), lineWidth: 1))
+                    .padding(3)
+                    .background(Color(rgb: dark ? 0x0A1722 : 0xFFFFFF), in: RoundedRectangle(cornerRadius: 13))
+                    .compositingGroup()
+                    .shadow(color: Color(rgb: dark ? 0x000000 : 0x00285A).opacity(dark ? 0.5 : 0.28), radius: 3, y: 2)
+                    .padding(Self.desktopInset)
+            }
         case .none:
             content
         }
@@ -1253,6 +1373,32 @@ private struct WidgetWindow<Content: View>: View {
                 }
             }
             .frame(height: 19)
+        case .wiisports:
+            let dark = palette.isDark
+            HStack(alignment: .bottom, spacing: 0) {
+                title
+                    .foregroundStyle(.white)
+                    .frame(height: 20)
+                    .padding(.leading, 18)
+                    .padding(.trailing, 26)
+                    .background(Color(rgb: dark ? 0x5C6064 : 0x767676), in: WiiCaptionTab())
+                Spacer(minLength: 4)
+                statusText
+                    .foregroundStyle(Color(rgb: dark ? 0xEEF5F7 : 0x1A1A1A))
+                    .frame(height: 20)
+                    .padding(.trailing, 18)
+            }
+            .frame(height: 28, alignment: .bottom)
+            .background(Color(rgb: dark ? 0x11181E : 0xFFFFFF))
+            // The game's menuLine: a rule, a gap and a rule.
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    Color(rgb: dark ? 0x2B3338 : 0xFFFFFF).frame(height: 1)
+                    Color(rgb: dark ? 0x4A5054 : 0x7F7F7F).frame(height: 1)
+                }
+                .offset(y: 2)
+            }
+            .zIndex(1)
         case .none:
             EmptyView()
         }
@@ -1289,6 +1435,13 @@ private struct TaskMarker: View {
             palette.paper
                 .overlay(Rectangle().strokeBorder(palette.ink, lineWidth: 1))
                 .frame(width: 12, height: 12)
+        case .wiisports:
+            let shape = RoundedRectangle(cornerRadius: 4)
+            palette.paper
+                .overlay(alignment: .bottom) { Color(rgb: 0x082639).opacity(0.1).frame(height: 3) }
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color(rgb: palette.isDark ? 0x5ECFE0 : 0x082639), lineWidth: 1))
+                .frame(width: 13, height: 13)
         }
     }
 }
@@ -1342,6 +1495,16 @@ private struct WindowProgressBar: View {
                         .padding(2)
                 }
                 .bevel(topLeading: Color(rgb: 0x808080), bottomTrailing: Color(rgb: palette.isDark ? 0x737373 : 0xFFFFFF))
+            case .wiisports:
+                ZStack(alignment: .leading) {
+                    palette.paper
+                    LinearGradient(colors: [Color(rgb: 0x6FDBE6), Color(rgb: 0x55CBDB)], startPoint: .top, endPoint: .bottom)
+                        .frame(width: filled)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .padding(2)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.controlLine, lineWidth: 1))
             case .system1, .none:
                 ZStack(alignment: .leading) {
                     palette.paper

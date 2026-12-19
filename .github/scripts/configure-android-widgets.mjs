@@ -65,7 +65,7 @@ data class BalanceWidgetProject(
 object BalanceWidgets {
     const val ACTION_REDRAW = "app.balance.local.action.REDRAW_WIDGETS"
     private const val SELF_TEST_DELAY_MS = 15_000L
-    private const val DAY_ROLLOVER_HOUR = 3
+    private const val DAY_ROLLOVER_HOUR = 5
     private val executor = Executors.newSingleThreadExecutor()
 
     init { System.loadLibrary("balance_lib") }
@@ -576,7 +576,7 @@ const widgetThemes = [
   { id: 'system1', paper: '#FFFFFF', surface: '#FFFFFF', ink: '#000000', muted: '#404040', line: '#000000', accent: '#000000', taskAccent: '#000000', doneAccent: '#404040', timePill: '#FFFFFF', timePillInk: '#000000' },
   { id: 'windowsxp', paper: '#FFFFFF', surface: '#ECE9D8', ink: '#000000', muted: '#454339', line: '#ACA899', accent: '#0055B8', taskAccent: '#0055B8', doneAccent: '#347B2A', timePill: '#F5F3E9', timePillInk: '#003B82' },
   { id: 'windowsvista', paper: '#FFFFFF', surface: '#EFF7FB', ink: '#14232D', muted: '#455E6D', line: '#7E9DAD', accent: '#176B98', taskAccent: '#176B98', doneAccent: '#277B50', timePill: '#E4F1F9', timePillInk: '#174F70' },
-  { id: 'wiisports', paper: '#F8F9F9', surface: '#FFFFFF', ink: '#101518', muted: '#55636A', line: '#CFD6D8', accent: '#0A7890', taskAccent: '#0A7890', doneAccent: '#1F8A4C', timePill: '#D5E7E7', timePillInk: '#082639' },
+  { id: 'wiisports', paper: '#FFFFFF', surface: '#F8F9F9', ink: '#101518', muted: '#55636A', line: '#CFD6D8', accent: '#0A7890', taskAccent: '#0A7890', doneAccent: '#1F8A4C', timePill: '#FFFFFF', timePillInk: '#075E70' },
 ]
 
 const darkWidgetThemes = [
@@ -595,7 +595,7 @@ const darkWidgetThemes = [
   { id: 'system1', paper: '#101010', surface: '#181818', ink: '#FFFFFF', muted: '#BDBDBD', line: '#BDBDBD', accent: '#FFFFFF', taskAccent: '#FFFFFF', doneAccent: '#BDBDBD', timePill: '#181818', timePillInk: '#FFFFFF' },
   { id: 'windowsxp', paper: '#202631', surface: '#303846', ink: '#F4F4EF', muted: '#C1C7D2', line: '#727E91', accent: '#8ABEFF', taskAccent: '#8ABEFF', doneAccent: '#9ACB82', timePill: '#303846', timePillInk: '#C5DEFF' },
   { id: 'windowsvista', paper: '#17242C', surface: '#20343E', ink: '#F1F7FA', muted: '#BED0D9', line: '#658B9E', accent: '#99D9FA', taskAccent: '#99D9FA', doneAccent: '#94DAB0', timePill: '#203E4F', timePillInk: '#C5ECFF' },
-  { id: 'wiisports', paper: '#0E2334', surface: '#132C40', ink: '#EAF5F9', muted: '#A3BFCB', line: '#27465A', accent: '#5FD3E6', taskAccent: '#5FD3E6', doneAccent: '#3FBF73', timePill: '#16404F', timePillInk: '#EAF7FA' },
+  { id: 'wiisports', paper: '#132C40', surface: '#0E2334', ink: '#EAF5F9', muted: '#A3BFCB', line: '#27465A', accent: '#5FD3E6', taskAccent: '#5FD3E6', doneAccent: '#3FBF73', timePill: '#0C1E2D', timePillInk: '#A4ECF6' },
 ]
 
 const alphaColor = (hex, alpha) => `#${alpha}${hex.slice(1)}`
@@ -607,6 +607,7 @@ const alphaColor = (hex, alpha) => `#${alpha}${hex.slice(1)}`
 const widgetFontFiles = [
   'balance_chicago',
   'balance_geneva',
+  'balance_mplus',
   'balance_ms_sans',
   'balance_ms_sans_bold',
   'balance_selawik',
@@ -667,6 +668,35 @@ const retroWindows = {
     fonts: { caption: '@font/balance_chicago', status: '@font/balance_chicago', title: '@font/balance_chicago', body: '@font/balance_geneva', time: '@font/balance_geneva' },
     sizes: { caption: 16, status: 16, title: 16, body: 16, time: 14, marker: 12 },
   }),
+  // A menu screen rather than a window: the white bar with its grey caption tab,
+  // the blue field, and the white message window. Colors are the app theme's.
+  wiisports: (dark) => ({
+    corners: 20,
+    controlRadius: 7,
+    listRadius: 10,
+    clientInset: 8,
+    clientTop: 8,
+    captionInk: dark ? '#EEF5F7' : '#1A1A1A',
+    captionPaddingStart: 0,
+    field: dark ? ['#092541', '#0F3A63', '#0A2947'] : ['#3EA5E0', '#58B6EF', '#4AA3DC'],
+    bar: dark ? '#11181E' : '#FFFFFF',
+    barRules: dark ? ['#4A5054', '#2B3338'] : ['#7F7F7F', '#FFFFFF'],
+    captionTab: dark ? '#5C6064' : '#767676',
+    rim: dark ? '#0A1722' : '#FFFFFF',
+    rimLine: dark ? '#1F6FC4' : '#A3A8A8',
+    scanline: dark ? '#10283A' : '#F1F3F3',
+    titleBar: ['#0A7F91', '#076C7D'],
+    titleEdge: dark ? '#5ECFE0' : '#C4F4FA',
+    titleInk: '#FFFFFF',
+    controlLine: dark ? '#3C6C82' : '#9FB9C1',
+    markerBorder: dark ? '#5ECFE0' : '#082639',
+    markerRadius: 4,
+    roundDots: true,
+    progressRadius: 6,
+    progressFill: ['#6FDBE6', '#55CBDB'],
+    fonts: { caption: '@font/balance_mplus', status: '@font/balance_mplus', title: '@font/balance_mplus', body: '@font/balance_mplus', time: '@font/balance_mplus' },
+    sizes: { caption: 14, status: 14, title: 15, body: 13, time: 10, marker: 14 },
+  }),
 }
 const withRetroWindow = (theme, dark) => ({ ...theme, window: retroWindows[theme.id]?.(dark) })
 
@@ -707,6 +737,8 @@ function pngTile(width, height, pixel) {
 }
 
 // Physical-pixel tiles: 15px is about 5dp on a typical phone.
+const scanlineTile = (theme) =>
+  pngTile(4, 12, (_x, y) => (y < 6 ? theme.surface : theme.window.scanline))
 const pinstripeTile = (theme) =>
   pngTile(4, 15, (_x, y) => (y >= 6 && y < 9 ? theme.ink : theme.paper))
 function progressBlockTile(theme) {
@@ -894,6 +926,52 @@ function retroHomeLayout(theme) {
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1" />`
+  const brand = win.captionTab
+    ? `<TextView
+            android:id="@+id/widget_brand"
+            android:layout_width="wrap_content"
+            android:layout_height="25dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/balance_widget_${theme.id}_caption_tab"
+            android:fontFamily="${win.fonts.caption}"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:paddingEnd="4dp"
+            android:paddingStart="18dp"
+            android:text="Balance"
+            android:textColor="#FFFFFF"
+            android:textSize="${win.sizes.caption}sp" />
+        <ImageView
+            android:layout_width="25dp"
+            android:layout_height="25dp"
+            android:layout_gravity="bottom"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:src="@drawable/balance_widget_${theme.id}_caption_tab_end" />
+        ${spacer}`
+    : `${win.pinstripes ? spacer : ''}
+        <TextView
+            android:id="@+id/widget_brand"
+            android:layout_width="${win.pinstripes ? 'wrap_content' : '0dp'}"
+            android:layout_height="wrap_content"${win.pinstripes ? '' : '\n            android:layout_weight="1"'}${knockout}
+            android:fontFamily="${win.fonts.caption}"
+            android:maxLines="1"
+            android:paddingEnd="6dp"
+            android:paddingStart="${win.pinstripes ? 6 : 0}dp"${shadow}
+            android:text="Balance"
+            android:textColor="${captionInk(theme)}"
+            android:textSize="${win.sizes.caption}sp" />
+        ${win.pinstripes ? spacer : ''}`
+  const titleBar = win.titleBar
+    ? `
+        android:layout_marginBottom="5dp"
+        android:layout_marginTop="3dp"
+        android:background="@drawable/balance_widget_${theme.id}_title_bar"
+        android:paddingBottom="6dp"
+        android:paddingEnd="12dp"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"`
+    : ''
   return `<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -917,19 +995,7 @@ function retroHomeLayout(theme) {
         android:orientation="horizontal"
         android:paddingEnd="48dp"
         android:paddingStart="${win.captionPaddingStart}dp">
-        ${win.pinstripes ? spacer : ''}
-        <TextView
-            android:id="@+id/widget_brand"
-            android:layout_width="${win.pinstripes ? 'wrap_content' : '0dp'}"
-            android:layout_height="wrap_content"${win.pinstripes ? '' : '\n            android:layout_weight="1"'}${knockout}
-            android:fontFamily="${win.fonts.caption}"
-            android:maxLines="1"
-            android:paddingEnd="6dp"
-            android:paddingStart="${win.pinstripes ? 6 : 0}dp"${shadow}
-            android:text="Balance"
-            android:textColor="${captionInk(theme)}"
-            android:textSize="${win.sizes.caption}sp" />
-        ${win.pinstripes ? spacer : ''}
+        ${brand}
         <TextView
             android:id="@+id/widget_progress"
             android:layout_width="wrap_content"
@@ -955,6 +1021,7 @@ function retroHomeLayout(theme) {
         android:layout_marginBottom="${win.clientInset}dp"
         android:layout_marginEnd="${win.clientInset}dp"
         android:layout_marginStart="${win.clientInset}dp"
+        android:layout_marginTop="${win.clientTop ?? 0}dp"
         android:layout_weight="1"
         android:background="@drawable/balance_widget_${theme.id}_face"
         android:orientation="vertical"
@@ -972,12 +1039,12 @@ ${projectRows(theme)}
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="wrap_content"${titleBar}
         android:ellipsize="end"
         android:fontFamily="${win.fonts.title}"
         android:maxLines="2"
         android:text="Monday"
-        android:textColor="${theme.ink}"
+        android:textColor="${win.titleInk ?? theme.ink}"
         android:textSize="${win.sizes.title}sp" />
 
     ${situateRow(theme)}
@@ -1130,10 +1197,11 @@ const transparentShape = shapeFile('<solid android:color="@android:color/transpa
 
 function retroBackground(theme) {
   const win = theme.window
+  const colors = win.glass ?? win.field
   // Windows 98 and System 1 draw their square frame on the window surface.
-  if (!win.glass && !win.frame) return transparentShape
-  const fill = win.glass
-    ? `<gradient android:angle="315" android:startColor="${win.glass[0]}" android:centerColor="${win.glass[1]}" android:endColor="${win.glass[2]}" />`
+  if (!colors && !win.frame) return transparentShape
+  const fill = colors
+    ? `<gradient android:angle="315" android:startColor="${colors[0]}" android:centerColor="${colors[1]}" android:endColor="${colors[2]}" />`
     : `<solid android:color="${win.frame}" />`
   const bottom = win.bottomCorners ?? win.corners
   return shapeFile(`${fill}
@@ -1160,6 +1228,23 @@ function retroWindowSurface(theme) {
 
 function retroCaption(theme) {
   const win = theme.window
+  if (win.bar) {
+    // The bar's lower edge is the game's menuLine: a rule, a gap and a rule.
+    const rule = (color, bottom) =>
+      `<item android:bottom="${bottom}dp" android:gravity="bottom" android:height="1dp"><shape><solid android:color="${color}" /></shape></item>`
+    return `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="${win.bar}" />
+            <corners android:topLeftRadius="${win.corners}dp" android:topRightRadius="${win.corners}dp" />
+        </shape>
+    </item>
+    ${rule(win.barRules[1], 1)}
+    ${rule(win.barRules[0], 0)}
+</layer-list>
+`
+  }
   if (win.pinstripes) {
     return `<?xml version="1.0" encoding="utf-8"?>
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1187,7 +1272,47 @@ function retroCaption(theme) {
 `
 }
 
+const captionTab = (theme) => shapeFile(`<solid android:color="${theme.window.captionTab}" />
+    <corners android:topLeftRadius="8dp" />`)
+
+// The tab's right edge is cut at 45 degrees.
+const captionTabEnd = (theme) => `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="25dp"
+    android:height="25dp"
+    android:viewportWidth="25"
+    android:viewportHeight="25">
+    <path android:fillColor="${theme.window.captionTab}" android:pathData="M0,0L25,25L0,25Z" />
+</vector>
+`
+
+const titleBar = (theme) => shapeFile(`<gradient android:angle="270" android:startColor="${theme.window.titleBar[0]}" android:endColor="${theme.window.titleBar[1]}" />
+    <corners android:radius="10dp" />
+    <stroke android:width="1.5dp" android:color="${theme.window.titleEdge}" />`)
+
+// A thick rim, a thin line inside it, and faint scanlines. The scanline tile is
+// inset far enough that its square corners stay inside the rounded line.
+function messageWindow(theme) {
+  const win = theme.window
+  return `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="${win.rim}" /><corners android:radius="14dp" /></shape></item>
+    <item android:bottom="4dp" android:left="4dp" android:right="4dp" android:top="4dp">
+        <shape>
+            <solid android:color="${theme.surface}" />
+            <corners android:radius="10dp" />
+            <stroke android:width="1dp" android:color="${win.rimLine}" />
+        </shape>
+    </item>
+    <item android:bottom="8dp" android:left="8dp" android:right="8dp" android:top="8dp">
+        <bitmap android:src="@drawable/balance_widget_${theme.id}_scanlines" android:tileMode="repeat" />
+    </item>
+</layer-list>
+`
+}
+
 function retroFace(theme) {
+  if (theme.window.rim) return messageWindow(theme)
   const stroke = theme.window.glass ? `\n    <stroke android:width="1dp" android:color="${theme.line}" />` : ''
   return shapeFile(`<solid android:color="${theme.surface}" />${stroke}`)
 }
@@ -1198,14 +1323,16 @@ function retroProgress(theme) {
     ? `<bitmap android:src="@drawable/balance_widget_${theme.id}_progress_blocks" android:tileModeX="repeat" android:tileModeY="clamp" />`
     : win.glass
       ? `<shape><gradient android:angle="270" android:startColor="#CFF5CF" android:centerColor="#2AC92A" android:endColor="#8DEB8D" /></shape>`
-      : `<shape><solid android:color="${theme.ink}" /></shape>`
+      : win.progressFill
+        ? `<shape><corners android:radius="${win.progressRadius - 2}dp" /><gradient android:angle="270" android:startColor="${win.progressFill[0]}" android:endColor="${win.progressFill[1]}" /></shape>`
+        : `<shape><solid android:color="${theme.ink}" /></shape>`
   return `<?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
             <corners android:radius="${win.progressRadius}dp" />
             <solid android:color="${theme.paper}" />
-            <stroke android:width="1dp" android:color="${win.pinstripes ? theme.ink : theme.line}" />
+            <stroke android:width="1dp" android:color="${win.pinstripes ? theme.ink : win.controlLine ?? theme.line}" />
         </shape>
     </item>
     <item android:id="@android:id/progress" android:bottom="2dp" android:left="2dp" android:right="2dp" android:top="2dp">
@@ -1285,7 +1412,7 @@ function addPlus(theme) {
 function taskSurface(theme) {
   if (theme.window) {
     return shapeFile(`<solid android:color="${theme.paper}" />
-    <corners android:radius="${theme.window.controlRadius}dp" />
+    <corners android:radius="${theme.window.listRadius ?? theme.window.controlRadius}dp" />
     <stroke android:width="1dp" android:color="${theme.line}" />`)
   }
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -1305,7 +1432,7 @@ function timePill(theme, colors) {
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     ${fill}
     <corners android:radius="${theme.window?.controlRadius ?? 999}dp" />${theme.window ? `
-    <stroke android:width="1dp" android:color="${theme.line}" />` : ''}
+    <stroke android:width="1dp" android:color="${theme.window.controlLine ?? theme.line}" />` : ''}
 </shape>
 `
 }
@@ -1318,6 +1445,7 @@ function taskCircle(theme) {
     const border = theme.window.markerBorder ?? (theme.window.pinstripes ? theme.ink : theme.line)
     return shapeFile(`<size android:width="${theme.window.sizes.marker}dp" android:height="${theme.window.sizes.marker}dp" />
     ${face}
+    <corners android:radius="${theme.window.markerRadius ?? 0}dp" />
     <stroke android:width="1dp" android:color="${border}" />`)
   }
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -1331,7 +1459,7 @@ function taskCircle(theme) {
 
 function projectDot(theme) {
   return `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="${theme.window ? 'rectangle' : 'oval'}">
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="${theme.window && !theme.window.roundDots ? 'rectangle' : 'oval'}">
     <size android:width="7dp" android:height="7dp" />
     <solid android:color="${theme.accent}" />
 </shape>
@@ -1452,6 +1580,12 @@ function addThemeFiles(theme, layoutDirectory, drawableDirectory) {
   files.set(drawable('window'), retroWindowSurface(theme))
   files.set(drawable('caption'), retroCaption(theme))
   files.set(drawable('face'), retroFace(theme))
+  if (theme.window.captionTab) {
+    files.set(drawable('caption_tab'), captionTab(theme))
+    files.set(drawable('caption_tab_end'), captionTabEnd(theme))
+  }
+  if (theme.window.titleBar) files.set(drawable('title_bar'), titleBar(theme))
+  if (theme.window.scanline) files.set(tile('scanlines'), scanlineTile(theme))
   if (theme.window.pinstripes) files.set(tile('pinstripes'), pinstripeTile(theme))
   if (theme.window.progressBlocks) files.set(tile('progress_blocks'), progressBlockTile(theme))
 }

@@ -360,7 +360,7 @@ class BalanceSyncWorker {
     // Retro themes draw a window. The provider sets views by ID, so the window
     // layouts must keep every ID and only reference resources that are generated.
     const cardIds = new Set(graphiteLayout.match(/@\+id\/\w+/g))
-    for (const theme of ['windows98', 'system1', 'windowsxp', 'windowsvista']) {
+    for (const theme of ['windows98', 'system1', 'windowsxp', 'windowsvista', 'wiisports']) {
       for (const [layoutDirectory, drawableDirectory] of [['layout', 'drawable'], ['layout-night', 'drawable-night']]) {
         const layout = await readFile(join(root, `res/${layoutDirectory}/balance_home_widget_${theme}.xml`), 'utf8')
         assert.deepEqual(new Set(layout.match(/@\+id\/\w+/g)), cardIds)
@@ -378,7 +378,8 @@ class BalanceSyncWorker {
         const caption = await readFile(join(root, `res/${drawableDirectory}/balance_widget_${theme}_caption.xml`), 'utf8')
         const progressDrawable = await readFile(join(root, `res/${drawableDirectory}/balance_widget_${theme}_progress.xml`), 'utf8')
         const backgroundDrawable = await readFile(join(root, `res/${drawableDirectory}/balance_widget_${theme}_background.xml`), 'utf8')
-        for (const [, name] of `${caption}${progressDrawable}${backgroundDrawable}`.matchAll(/@drawable\/(\w+)/g)) {
+        const faceDrawable = await readFile(join(root, `res/${drawableDirectory}/balance_widget_${theme}_face.xml`), 'utf8')
+        for (const [, name] of `${caption}${progressDrawable}${backgroundDrawable}${faceDrawable}`.matchAll(/@drawable\/(\w+)/g)) {
           const tile = await readFile(join(root, `res/${drawableDirectory}-nodpi/${name}.png`))
           assert.equal(tile.subarray(1, 4).toString(), 'PNG')
         }

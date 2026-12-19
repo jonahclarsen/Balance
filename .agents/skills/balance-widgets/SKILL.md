@@ -89,7 +89,9 @@ tasks and descendants; the visible list contains incomplete tasks only. Depth
 comes from the nested `children` tree used by the app itself.
 
 Retro themes (`windows98`, `system1`, `windowsxp`, `windowsvista`) render as a
-window from their operating system rather than the card layout. Fonts live in
+window from their operating system rather than the card layout, and `wiisports`
+as one of the game's menu screens. In these, `surface` is the window's face and
+`paper` the list inside it, the reverse of the card themes. Fonts live in
 `src-tauri/widget-fonts`, shared by both platforms. `fontDesign` replaces custom
 faces, so never apply `.rounded` to retro text. To check macOS rendering, draw
 `BalanceWidgetView` with synthetic data through SwiftUI's `ImageRenderer`; the

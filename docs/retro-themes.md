@@ -54,7 +54,7 @@ Balance drawn as one of the game's menu screens (2006), from the disc's own file
 
 **Font.** The game's face is FOT-NewRodin Pro DB, drawn here from one weight for every weight as the game does. It isn't redistributed: a licensed local copy loads from the ignored `public/fonts/local/NewRodin-DB.woff2`, and the public build falls back to [M PLUS 1](https://github.com/coz-m/MPLUS_FONTS) at weight 560 under the SIL Open Font License (`public/fonts/MPLUS1-OFL.txt`). Rodin's line gap is a full em and its curly quotes, dashes and ellipsis are full-width Japanese forms, so the `@font-face` rules give both faces Latin line metrics, scale them to set about as wide as the faces Balance was laid out for, and restrict them to Latin letters.
 
-**Widgets.** The macOS and Android widgets use the theme's palette on the ordinary card, not a drawn frame.
+**Widgets.** The macOS and Android widgets are a small menu screen: the white bar with its grey caption tab, the blue field, and the white message window with a teal title bar over the tasks. Both use `src-tauri/widget-fonts/balance_mplus.ttf`, the public M PLUS 1 subset converted to TrueType with Latin line metrics and its own family name.
 
 [wii-sports-theme-assets.json](wii-sports-theme-assets.json) records every texture, its archive path, conversion and SHA-256. Wii Sports artwork remains Nintendo's; the application code license does not relicense it.
 
