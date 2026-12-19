@@ -138,10 +138,12 @@ PY
 ```
 
 Never run the full `pnpm test:visual` suite, the `mobile` or `webkit-*`
-projects, or any `*-performance` config or profile locally. Push the branch and
-let CI run them (`frontend-tests.yml` runs automatically; trigger profile
-workflows with `gh workflow run <workflow> --ref <branch>`), then check results
-with `gh run watch` or `gh run view`.
+projects, or any `*-performance` config or profile locally; CI runs them.
+
+Don't wait for CI before merging. Once the light local checks pass, merge to
+`main`, push, clean up and finish; `frontend-tests.yml` runs on `main` by itself.
+Wait for CI only when the user asks, when cutting a release, or when the change
+can't be checked locally at all (such as Android).
 
 ## Keep theme animation contained
 
