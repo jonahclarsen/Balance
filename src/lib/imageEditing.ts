@@ -2,6 +2,7 @@ import { plannerStore } from './store'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { get } from 'svelte/store'
 import { clipboardHasDirectImage, IMAGE_CLIPBOARD_TYPE, IMAGE_SELECTOR, imageHTML, sanitizeImage } from './imageMarkup'
+import { htmlToClipboardText } from './planner'
 import { imageSources, imageViewer, imageClipboardHTML, stageClipboardImages, importImage, reportImageError, selectedImage } from './imageService'
 
 type ImageDrag = { image: HTMLImageElement; commit: () => void }
@@ -133,7 +134,7 @@ export function imageEditing(editor: HTMLElement, commit: () => void, model?: Im
     const html = imageClipboardHTML(container.innerHTML)
     event.clipboardData.setData(IMAGE_CLIPBOARD_TYPE, html)
     event.clipboardData.setData('text/html', html)
-    event.clipboardData.setData('text/plain', container.textContent || '\uFFFC')
+    event.clipboardData.setData('text/plain', htmlToClipboardText(container.innerHTML).trim() || '\uFFFC')
     event.preventDefault(); event.stopPropagation()
     if (event.type === 'cut') {
       if (model) model.deleteSelection()

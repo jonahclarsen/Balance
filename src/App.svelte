@@ -5,6 +5,7 @@
   import BackupBrowser from './lib/BackupBrowser.svelte'
   import ListStorageDiagnostics from './lib/ListStorageDiagnostics.svelte'
   import { blobDataURL, selectedImage } from './lib/imageService'
+  import { copySelectedCode } from './lib/codeCopy'
   import { clipboardHasDirectImage, IMAGE_CLIPBOARD_TYPE } from './lib/imageMarkup'
   import { onBackButtonPress } from '@tauri-apps/api/app'
   import SituatePanel from './lib/SituatePanel.svelte'
@@ -122,7 +123,7 @@
   import { keepBelowPinnedParents, scrollMovedItemsIntoView, type ItemRowKind } from './lib/itemScroll'
   import { focusTaskBelow, focusTaskById, TASK_COMPLETION_FOCUS_EVENT, type TaskCaretOffsets, type TaskCompletionFocusDetail } from './lib/taskCompletionFocus'
   import { rememberFocusReturn, type FocusReturn } from './lib/focusReturn'
-  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
+  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
   import { hexToPickerColor, pickerColorToHex, type PickerColor } from './lib/colors'
   import { automaticSyncStatus, requestSync, startAutomaticSync } from './lib/syncScheduler'
   import { DEFAULT_DATABASE_LOADING_MESSAGES, replicatedDayTheme } from './lib/preferences'
@@ -6840,9 +6841,13 @@ return rows`
       : listTemplateItemsToPlainText(clipboard.items)
   }
 
+  function itemText(item: { html: string; text: string }): string {
+    return item.html ? htmlToClipboardText(item.html) : item.text
+  }
+
   function dayTemplateItemsToPlainText(items: TemplateItem[], depth = 0): string {
     return items.map((item) => {
-      const line = `${'  '.repeat(depth)}${item.options[0]?.text ?? ''}`
+      const line = `${'  '.repeat(depth)}${item.options[0] ? itemText(item.options[0]) : ''}`
       const children = dayTemplateItemsToPlainText(item.children, depth + 1)
       return children ? `${line}\n${children}` : line
     }).join('\n')
@@ -6850,7 +6855,7 @@ return rows`
 
   function listTemplateItemsToPlainText(items: ListTemplateItem[], depth = 0): string {
     return items.map((item) => {
-      const line = `${'  '.repeat(depth)}${item.text}`
+      const line = `${'  '.repeat(depth)}${itemText(item)}`
       const children = listTemplateItemsToPlainText(item.children, depth + 1)
       return children ? `${line}\n${children}` : line
     }).join('\n')
@@ -7129,6 +7134,8 @@ return rows`
 <svelte:window
   on:keydown|capture={handleGlobalKeydown}
   on:paste|capture={handleNativeEditorPaste}
+  on:copy={copySelectedCode}
+  on:cut={copySelectedCode}
   on:keyup|capture={handleGlobalKeyup}
   on:input|capture={noteTyping}
   on:blur={stopKeyboardScroll}

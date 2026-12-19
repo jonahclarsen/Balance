@@ -2,6 +2,7 @@ import { balanceURLMatches, parseNavigationURL, navigationURL } from './navigati
 import { IDEA_REVIEW_LABELS, ideasLinkFromURL, type IdeaReviewKind } from './ideaLinks'
 import { sanitizeImage } from './imageMarkup'
 import { sanitizeAudio } from './audioMarkup'
+import { codeHTMLWithBackticks } from './inlineCode'
 import { noteTimeHTML, parseNoteTime } from './noteTimeMarkup'
 import { isUnboldedBold, textStyleTags } from './textStyleTags'
 import type {
@@ -1886,6 +1887,12 @@ export function htmlToPlainTextWithBreaks(value: string): string {
   const div = document.createElement('div')
   div.innerHTML = withBreaks
   return div.textContent ?? ''
+}
+
+// Plain text for the clipboard: line breaks survive and inline code keeps its
+// Markdown backticks.
+export function htmlToClipboardText(value: string): string {
+  return htmlToPlainTextWithBreaks(codeHTMLWithBackticks(sanitizeInlineHTML(value)))
 }
 
 // Schemes that are opaque (no "//") but still commonly used as links.

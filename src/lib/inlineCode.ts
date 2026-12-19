@@ -1,6 +1,44 @@
 // Backticks format inline code: pressing ` over a selection toggles code, and
 // typing `text` turns the span into code when the closing backtick lands.
 
+// Markdown fences for `text` as inline code: longer than any run of backticks
+// inside, and spaced from one at either end.
+function codeFences(text: string): [string, string] {
+  if (!text.trim()) return ['', '']
+  const runs = new Set((text.match(/`+/g) ?? []).map((run) => run.length))
+  let length = 1
+  while (runs.has(length)) length += 1
+  const fence = '`'.repeat(length)
+  return text.startsWith('`') || text.endsWith('`') ? [`${fence} `, ` ${fence}`] : [fence, fence]
+}
+
+export function codeSpan(text: string): string {
+  const [open, close] = codeFences(text)
+  return `${open}${text}${close}`
+}
+
+// Reads the code span opening at `start`, or null when its fence never closes.
+export function readCodeSpan(value: string, start: number): { text: string; end: number } | null {
+  const fence = /^`+/.exec(value.slice(start))![0]
+  for (const match of value.slice(start + fence.length).matchAll(/`+/g)) {
+    if (match[0].length !== fence.length) continue
+    const text = value.slice(start + fence.length, start + fence.length + match.index!)
+    return { text: text.replace(/^ (`[^]*|[^]*`) $/, '$1'), end: start + 2 * fence.length + text.length }
+  }
+  return null
+}
+
+// Puts Markdown backticks around inline code so it survives conversion to
+// plain text. Adjacent runs (split only by other formatting) read as one span.
+export function codeHTMLWithBackticks(html: string): string {
+  return html
+    .replace(/<\/code>(?:<\/?(?:strong|em|u|s|a)\b[^>]*>)*<code>/g, (run) => run.slice(7, -6))
+    .replace(/<code>([^]*?)<\/code>/g, (_, inner: string) => {
+      const [open, close] = codeFences(inner.replace(/<[^>]*>/g, ''))
+      return `${open}${inner}${close}`
+    })
+}
+
 export function isBacktickKey(event: KeyboardEvent): boolean {
   return !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 &&
     !event.metaKey && !event.ctrlKey && !event.altKey && event.key === '`'

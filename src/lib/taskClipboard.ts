@@ -1,29 +1,49 @@
-import { createListTemplateItem, createListTemplateItemAlternative, createTemplateItem, createTemplateOption, escapeHTML, htmlToPlainText, htmlToPlainTextWithBreaks, sanitizeInlineHTML } from './planner'
+import { createListTemplateItem, createListTemplateItemAlternative, createTemplateItem, createTemplateOption, escapeHTML, htmlToClipboardText, htmlToPlainText, sanitizeInlineHTML } from './planner'
+import { codeSpan, readCodeSpan } from './inlineCode'
 import type { Id, ListTemplateItem, NoteItemKind, PlanItem, TemplateItem } from './types'
 
 // A marked block avoids interpreting ordinary multiline prose as planner rows.
 // Newlines inside a task stay real newlines (continuation lines indented past
 // the "- " marker) so the text reads naturally wherever it is pasted.
-// Backslash escapes keep literal brackets and tabs unambiguous.
+// Inline code is written literally between backticks; elsewhere backslash
+// escapes keep literal brackets, backticks and tabs unambiguous.
 function escapeText(text: string): string {
-  return text.replace(/\\/g, '\\\\').replace(/\r/g, '').replace(/\t/g, '\\t').replace(/([\[\]])/g, '\\$1')
+  return text.replace(/\\/g, '\\\\').replace(/\r/g, '').replace(/\t/g, '\\t').replace(/([\[\]`])/g, '\\$1')
 }
+
+type TextRun = { text: string; code: boolean; href: string | null }
 
 function taskLine(item: PlanItem): string {
   if (!item.html || !globalThis.document) return escapeText(item.text)
   const template = document.createElement('template')
   template.innerHTML = sanitizeInlineHTML(item.html)
-  function render(node: Node): string {
-    if (node.nodeType === Node.TEXT_NODE) return escapeText(node.textContent ?? '')
-    if (node.nodeType !== Node.ELEMENT_NODE) return ''
-    const element = node as HTMLElement
-    if (element.tagName === 'BR') return '\n'
-    const label = Array.from(element.childNodes).map(render).join('')
-    if (element.tagName !== 'A') return label
-    const href = (element.getAttribute('href') ?? '').replace(/[\\()\s]/g, (char) => encodeURIComponent(char).replace('(', '%28').replace(')', '%29'))
-    return `[${label}](${href})`
+  // Runs that differ only in other formatting join, so one piece of code or
+  // one link is written once.
+  const runs: TextRun[] = []
+  const append = (text: string, code: boolean, href: string | null) => {
+    const last = runs.at(-1)
+    if (last && last.code === code && last.href === href) last.text += text
+    else runs.push({ text, code, href })
   }
-  return Array.from(template.content.childNodes).map(render).join('')
+  const visit = (node: Node, code: boolean, href: string | null) => {
+    if (node.nodeType === Node.TEXT_NODE) return append(node.textContent ?? '', code, href)
+    if (!(node instanceof Element)) return
+    if (node.tagName === 'BR') return append('\n', code, href)
+    if (node.tagName === 'CODE') code = true
+    if (node.tagName === 'A') {
+      href = (node.getAttribute('href') ?? '').replace(/[\\()\s]/g, (char) => encodeURIComponent(char).replace('(', '%28').replace(')', '%29'))
+    }
+    node.childNodes.forEach((child) => visit(child, code, href))
+  }
+  template.content.childNodes.forEach((node) => visit(node, false, null))
+
+  let line = ''
+  runs.forEach(({ text, code, href }, index) => {
+    if (href !== null && runs[index - 1]?.href !== href) line += '['
+    line += code && text.trim() ? codeSpan(text) : escapeText(text)
+    if (href !== null && runs[index + 1]?.href !== href) line += `](${href})`
+  })
+  return line
 }
 
 export function planItemsClipboardText(items: PlanItem[], portable = false): string {
@@ -31,7 +51,7 @@ export function planItemsClipboardText(items: PlanItem[], portable = false): str
   function visit(nodes: PlanItem[], depth: number) {
     for (const item of nodes) {
       if (!portable) {
-        const text = item.html ? htmlToPlainTextWithBreaks(item.html) : item.text
+        const text = item.html ? htmlToClipboardText(item.html) : item.text
         lines.push(`${'  '.repeat(depth)}${text}`)
       } else {
         const marker = `${'  '.repeat(depth)}- `
@@ -45,24 +65,45 @@ export function planItemsClipboardText(items: PlanItem[], portable = false): str
   return portable ? `<balance>\n${lines.join('\n')}\n</balance>` : lines.join('\n')
 }
 
-function decodeText(text: string): string {
-  return text.replace(/\\([\\nt\[\]])/g, (_, char: string) => char === 'n' ? '\n' : char === 't' ? '\t' : char)
+// Reads task text back to HTML from `start`. Inside a link label it stops at the
+// closing bracket; `end` is null when that bracket never comes.
+function readTaskText(value: string, start = 0, inLabel = false): { html: string; end: number | null } {
+  const plain = (text: string) => escapeHTML(text).replace(/\n/g, '<br>')
+  let html = ''
+  let index = start
+  while (index < value.length) {
+    const char = value[index]!
+    const escaped = char === '\\' ? /[\\nt[\]`]/.exec(value[index + 1] ?? '')?.[0] : undefined
+    if (escaped) {
+      html += plain(escaped === 'n' ? '\n' : escaped === 't' ? '\t' : escaped)
+      index += 2
+      continue
+    }
+    if (char === '`') {
+      const code = readCodeSpan(value, index)
+      const literal = /^`+/.exec(value.slice(index))![0]
+      html += code ? `<code>${plain(code.text)}</code>` : literal
+      index = code ? code.end : index + literal.length
+      continue
+    }
+    if (char === ']' && inLabel) return { html, end: index }
+    if (char === '[' && !inLabel) {
+      const label = readTaskText(value, index + 1, true)
+      const href = label.end === null ? null : /^\]\(([^\s()]*)\)/.exec(value.slice(label.end))
+      if (href) {
+        html += `<a href="${escapeHTML(href[1]!)}">${label.html}</a>`
+        index = label.end! + href[0].length
+        continue
+      }
+    }
+    html += plain(char)
+    index += 1
+  }
+  return { html, end: null }
 }
 
 function lineHTML(text: string): string {
-  const links = /\[((?:\\.|[^\]\\])*)\]\(([^\s()]*)\)/g
-  let html = ''
-  let offset = 0
-  const plain = (value: string) => escapeHTML(decodeText(value)).replace(/\n/g, '<br>')
-  for (const match of text.matchAll(links)) {
-    // Escaped brackets belong to literal task text, not link syntax.
-    const precedingSlashes = text.slice(0, match.index).match(/\\+$/)?.[0].length ?? 0
-    if (precedingSlashes % 2) continue
-    html += plain(text.slice(offset, match.index))
-    html += `<a href="${escapeHTML(match[2]!)}">${plain(match[1]!)}</a>`
-    offset = match.index! + match[0].length
-  }
-  return sanitizeInlineHTML(html + plain(text.slice(offset)))
+  return sanitizeInlineHTML(readTaskText(text).html)
 }
 
 export function parsePlainTaskClipboard(raw: string | null): PlanItem[] | null {

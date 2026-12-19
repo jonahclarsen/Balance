@@ -1,14 +1,20 @@
+import { htmlToClipboardText } from './planner'
 import type { AppState, ListTemplateItem, PlanItem, TemplateItem } from './types'
 
 export type DatabaseBackup = { filename: string; createdAtMs: number; bytes: number }
 export type BackupContent = Pick<AppState, 'plans' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics' | 'metricEntries'>
 export type BackupDocument = { id: string; kind: string; title: string; text: string }
 
+// Only code needs its markup read; converting every row of a backup is slow.
+function itemText({ html, text }: { html: string; text: string }): string {
+  return html?.includes('<code>') ? htmlToClipboardText(html) : text
+}
+
 function itemLines(items: (PlanItem | ListTemplateItem | TemplateItem)[], depth = 0): string[] {
   return items.flatMap(item => {
     const checkbox = 'done' in item && (!('kind' in item) || item.kind === 'checklist')
     const prefix = `${'  '.repeat(depth)}${checkbox ? (item.done ? '[x] ' : '[ ] ') : ''}`
-    const lines = 'options' in item ? item.options.map(option => `${prefix}${option.text}`) : [`${prefix}${item.text}`]
+    const lines = 'options' in item ? item.options.map(option => `${prefix}${itemText(option)}`) : [`${prefix}${itemText(item)}`]
     return [...lines, ...itemLines(item.children ?? [], depth + 1)]
   })
 }
