@@ -8,7 +8,7 @@ use crate::widget::{
 };
 
 const SNAPSHOT_EXIT_GRACE_PERIOD_SECONDS: f64 = 15.0 * 60.0;
-const DAY_ROLLOVER_HOUR: u32 = 3;
+const DAY_ROLLOVER_HOUR: u32 = 5;
 
 static PUBLISHED_DATE: Mutex<Option<String>> = Mutex::new(None);
 

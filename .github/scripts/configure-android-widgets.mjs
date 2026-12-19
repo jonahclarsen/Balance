@@ -65,7 +65,7 @@ data class BalanceWidgetProject(
 object BalanceWidgets {
     const val ACTION_REDRAW = "app.balance.local.action.REDRAW_WIDGETS"
     private const val SELF_TEST_DELAY_MS = 15_000L
-    private const val DAY_ROLLOVER_HOUR = 3
+    private const val DAY_ROLLOVER_HOUR = 5
     private val executor = Executors.newSingleThreadExecutor()
 
     init { System.loadLibrary("balance_lib") }

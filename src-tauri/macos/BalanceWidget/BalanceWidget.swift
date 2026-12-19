@@ -7,7 +7,7 @@ private let encryptedSnapshotKey = "balance.widget.encrypted-snapshot.v2"
 private let snapshotVisibleUntilKey = "balance.widget.snapshot-visible-until.v1"
 private let snapshotDomain = "app.balance.local"
 private let widgetKind = "BalanceToday"
-private let dayRolloverHour = 3
+private let dayRolloverHour = 5
 
 private enum WidgetSnapshotKey {
     static let tag = Data("app.balance.local.widget.snapshot-key.v2".utf8)
