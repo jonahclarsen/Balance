@@ -1,6 +1,6 @@
 import { parseNoteBlocksFromClipboard, type ParsedNoteClipboardItem } from './noteClipboard'
 import { copiedCodeHTML, htmlLines } from './copiedCode'
-import { createPlanItem, escapeHTML, htmlToPlainText, linkifyExternalURLs, sanitizeInlineHTML, todayISO, shiftISODate } from './planner'
+import { createPlanItem, escapeHTML, htmlToPlainText, linkifyExternalURLs, sanitizeInlineHTML, todayISO, shiftISODate, wordCount } from './planner'
 import { parsePlainTaskClipboard, parseTaskClipboardAsNoteBlocks } from './taskClipboard'
 import type { Id, IdeaGroup, IdeaGroupKind, IdeaItem, PlanItem } from './types'
 
@@ -270,4 +270,8 @@ export function parseIdeaImport(html: string, text: string): PlanItem[] {
 
 export function countIdeas(items: PlanItem[]): number {
   return items.reduce((total, item) => total + 1 + countIdeas(item.children), 0)
+}
+
+export function countIdeaWords(items: PlanItem[]): number {
+  return items.reduce((total, item) => total + wordCount(item.text) + countIdeaWords(item.children), 0)
 }

@@ -811,7 +811,7 @@ test('pasted lists import as ideas and open the sorter; trash clears after 30 da
     data.setData('text/plain', 'Synthetic gamma\nSynthetic delta\nSynthetic beta\nSynthetic alpha\n  Synthetic alpha child')
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
   })
-  await page.getByRole('button', { name: /^Import 4 ideas/ }).click()
+  await page.getByRole('button', { name: 'Import 4 ideas (5 with sub-items) · 11 words' }).click()
   await expectIdea(page, 1, 4)
   const child = sorter(page).locator('.idea-sort-child')
   await expect(child).toHaveText(['Synthetic alpha child'])

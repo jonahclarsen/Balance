@@ -3,7 +3,7 @@
   import OverlayModal from './OverlayModal.svelte'
   import { readExternalPasteContent } from './externalNotePaste'
   import { copiedCodeHTML } from './copiedCode'
-  import { countIdeas, parseIdeaImport, parseIdeaImportText } from './ideas'
+  import { countIdeas, countIdeaWords, parseIdeaImport, parseIdeaImportText } from './ideas'
   import { htmlToPlainTextWithBreaks } from './planner'
   import type { PlanItem } from './types'
 
@@ -18,6 +18,7 @@
 
   $: items = pasted ?? parseIdeaImportText(draft)
   $: total = countIdeas(items)
+  $: words = countIdeaWords(items)
 
   onMount(async () => {
     await tick()
@@ -85,7 +86,7 @@
     <div class="modal-actions">
       <button type="button" on:click={onClose}>Cancel</button>
       <button class="primary" type="submit" disabled={items.length === 0}>
-        {items.length === 0 ? 'Import' : `Import ${items.length} ${items.length === 1 ? 'idea' : 'ideas'}${total > items.length ? ` (${total} with sub-items)` : ''}`}
+        {items.length === 0 ? 'Import' : `Import ${items.length} ${items.length === 1 ? 'idea' : 'ideas'}${total > items.length ? ` (${total} with sub-items)` : ''} · ${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`}
       </button>
     </div>
   </form>
