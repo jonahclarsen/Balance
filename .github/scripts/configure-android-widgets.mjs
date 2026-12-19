@@ -964,6 +964,7 @@ function retroHomeLayout(theme) {
         ${win.pinstripes ? spacer : ''}`
   const titleBar = win.titleBar
     ? `
+        android:layout_marginBottom="5dp"
         android:layout_marginTop="3dp"
         android:background="@drawable/balance_widget_${theme.id}_title_bar"
         android:paddingBottom="6dp"
