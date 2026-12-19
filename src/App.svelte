@@ -7582,7 +7582,8 @@ return rows`
         <header class="page-header imax-page-header">
           <div class="day-pane-heading">
             <h2>
-              {activePlan?.title ?? formatPlanTitle(displayedPlanDate)}
+              <!-- The space before the dash is in the reminder's type so it matches the one after it. -->
+              {activePlan?.title ?? formatPlanTitle(displayedPlanDate)}<span class="daily-reminder-prefix">{' '}</span>
               {#if editingReminderPlanId && activePlan && editingReminderPlanId === activePlan.id}
                 <span class="daily-reminder-prefix">—</span>
                 <input
@@ -7779,6 +7780,7 @@ return rows`
                 moveItemWithinLevel={plannerStore.moveTemplateItemWithinLevel}
                 outdentItem={plannerStore.outdentTemplateItem}
                 addOption={plannerStore.addTemplateOption}
+                splitOption={plannerStore.splitTemplateOption}
                 patchOption={plannerStore.patchTemplateOption}
                 deleteOption={plannerStore.deleteTemplateOption}
                 historyRevision={$plannerStore.historyRevision}
@@ -7977,6 +7979,7 @@ return rows`
                 moveItemWithinLevel={plannerStore.moveListTemplateItemWithinLevel}
                 outdentItem={plannerStore.outdentListTemplateItem}
                 addAlternative={plannerStore.addListTemplateItemAlternative}
+                splitAlternative={plannerStore.splitListTemplateItemAlternative}
                 patchAlternative={plannerStore.patchListTemplateItemAlternative}
                 deleteAlternative={plannerStore.deleteListTemplateItemAlternative}
                 templateQuestions={$plannerStore.templateQuestions}

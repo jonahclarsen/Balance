@@ -50,6 +50,81 @@ test('a list item alternative takes half its appearances, persists, and undoes',
   await expect(page.getByRole('textbox', { name: 'List item alternative' })).toHaveText('Tidy 10 min')
 })
 
+test('Enter in a list alternative adds or splits a wording', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await openView(page, 'Lists')
+  await page.getByRole('button', { name: 'New list' }).click()
+  await page.locator('[data-list-template-text-input]').first().fill('Walk')
+  await page.getByRole('button', { name: 'Add alternative' }).click()
+  await page.keyboard.type('Run fast')
+  const alternatives = page.getByRole('textbox', { name: 'List item alternative' })
+  const texts = async () => (await storedItem(page)).alternatives
+
+  await page.keyboard.press('Enter')
+  await expect(alternatives).toHaveCount(2)
+  await expect(alternatives.nth(1)).toBeFocused()
+  await page.keyboard.type('Swim')
+  await expect.poll(texts).toEqual([{ text: 'Run fast', probability: 30 }, { text: 'Swim', probability: 30 }])
+
+  await alternatives.nth(0).click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await expect(alternatives).toHaveText([/^Run\s?$/, 'fast', 'Swim'])
+  await expect(alternatives.nth(1)).toBeFocused()
+  expect((await texts())!.map(({ probability }) => probability)).toEqual([25, 25, 25])
+
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect(alternatives).toHaveText(['Run fast', 'Swim'])
+})
+
+test('Enter in a day template alternative adds or splits an option', async ({ page }) => {
+  const option = (id: string, text: string, probability: number) => ({ id, text, html: text, probability })
+  await page.goto('/')
+  await page.evaluate(({ state, options }) => {
+    state.templates = [{
+      ...state.templates[0],
+      items: [{ id: 'exercise', startMinutes: null, endMinutes: null, options, children: [] }],
+    }]
+    localStorage.clear()
+    localStorage.setItem('balance.appState.v1', JSON.stringify(state))
+  }, {
+    state: createScreenshotState('2026-10-14') as any,
+    options: [option('walk', 'Walk', 50), option('run', 'Run fast', 30), option('swim', 'Swim', 20)],
+  })
+  await page.reload()
+  await openView(page, 'Days')
+
+  const rows = page.locator('[data-template-item-id]')
+  const options = page.locator('[data-template-option-text-input]')
+  await options.nth(1).click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await expect(options).toHaveText(['Walk', /^Run\s?$/, 'fast', 'Swim'])
+  await expect(rows).toHaveCount(1)
+  await expect(options.nth(2)).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect(options).toHaveText(['Walk', 'Run fast', 'Swim'])
+
+  await options.nth(2).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(options).toHaveCount(4)
+  await expect(options.nth(3)).toBeFocused()
+  await page.keyboard.type('Cycle')
+  await expect(options).toHaveText(['Walk', 'Run fast', 'Swim', 'Cycle'])
+  await expect(rows).toHaveCount(1)
+
+  // The first option still starts a new item.
+  await options.nth(0).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(rows).toHaveCount(2)
+})
+
 for (const themeId of ['windowsxp', 'graphite']) {
   test(`${themeId} keeps a wording's share, typical time, and controls apart on a phone`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 780 })

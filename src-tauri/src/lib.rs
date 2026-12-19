@@ -15821,6 +15821,42 @@ mod tests {
     }
 
     #[test]
+    fn splitting_a_template_option_keeps_its_order_through_undo_and_redo() {
+        let database = TestDatabase::new("split-template-option");
+        let recovery_key = generate_recovery_key();
+        let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
+        let mut initial = test_state("Template option split test");
+        let option = |id: &str, text: &str, probability: f64| json!({ "id": id, "text": text, "html": text, "probability": probability });
+        initial["templates"][0]["items"][0]["options"] =
+            json!([option("walk", "Walk", 50.0), option("run", "Run fast", 30.0), option("swim", "Swim", 20.0)]);
+        replace_app_state(&mut connection, &initial).unwrap();
+        let target = |extra: Value| {
+            let mut payload = json!({ "templateId": "template_default", "itemId": "template_item_wake" });
+            payload.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            payload
+        };
+
+        persist_operation_to_database(&mut connection, &json!({
+            "id": "op_device_test_2", "deviceId": "device_test", "sequence": 2,
+            "type": "batch", "timestamp": "2026-05-21T00:01:00Z",
+            "payload": { "action": "split_template_option", "operations": [
+                { "type": "patch_template_option", "payload": target(json!({ "optionId": "run", "patch": { "text": "Run", "html": "Run" } })) },
+                { "type": "delete_template_option", "payload": target(json!({ "optionId": "swim" })) },
+                { "type": "add_template_option", "payload": target(json!({ "option": option("fast", "fast", 0.0) })) },
+                { "type": "add_template_option", "payload": target(json!({ "option": option("swim", "Swim", 20.0) })) }
+            ] }
+        })).unwrap();
+
+        let split = json!([option("walk", "Walk", 50.0), option("run", "Run", 30.0), option("fast", "fast", 0.0), option("swim", "Swim", 20.0)]);
+        let options = |state: &Value| state["templates"][0]["items"][0]["options"].clone();
+        assert_eq!(options(&read_app_state_from_database(&connection).unwrap().unwrap()), split);
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
+        assert_eq!(options(&undone), options(&initial));
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
+        assert_eq!(options(&redone), split);
+    }
+
+    #[test]
     fn template_split_preserves_probability_after_anchor_deletion_and_undo() {
         for deleted_before_split in [false, true] {
             let database = TestDatabase::new("split-template-anchor");
