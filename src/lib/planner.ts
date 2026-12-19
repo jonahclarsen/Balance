@@ -2663,8 +2663,26 @@ export function listItemWordCount(text: string, metrics: Metric[] = []): number 
   }, 0)
 }
 
-// A wording that expands into lists is replaced by their tasks, so it counts
-// their expected words instead of its own.
+// The words a wording shows itself and the lists whose words it adds. Linked
+// lists count like linked quizzes, on top of the wording's own words, unless the
+// wording expands: its tasks then replace it. Lists already being counted stay
+// plain words, so loops end.
+function wordingWordSources(
+  wording: Pick<ListTemplateItemAlternative, 'id' | 'text' | 'html'>,
+  metrics: Metric[],
+  listTemplates: ListTemplate[],
+  listExpansions: TemplateListExpansion[],
+  openListIds: Id[],
+): { ownWords: number; lists: ListTemplate[] } {
+  const expanded = expandedTemplateLists(wording, listTemplates, listExpansions, openListIds)
+  if (expanded.length > 0) return { ownWords: 0, lists: expanded }
+  const text = cachedPlainText(wording.html) || wording.text
+  return {
+    ownWords: listItemWordCount(text, metrics),
+    lists: detectedTemplateLists(text, listTemplates, metrics).filter(({ id }) => !openListIds.includes(id)),
+  }
+}
+
 export function listWordingWordCount(
   wording: Pick<ListTemplateItemAlternative, 'id' | 'text' | 'html'>,
   metrics: Metric[] = [],
@@ -2672,14 +2690,13 @@ export function listWordingWordCount(
   listExpansions: TemplateListExpansion[] = [],
   openListIds: Id[] = [],
 ): number {
-  const lists = expandedTemplateLists(wording, listTemplates, listExpansions, openListIds)
-  if (lists.length === 0) return listItemWordCount(cachedPlainText(wording.html) || wording.text, metrics)
+  const { ownWords, lists } = wordingWordSources(wording, metrics, listTemplates, listExpansions, openListIds)
   return lists.reduce((sum, list) =>
-    sum + expectedWordCount(list.items, 1, metrics, listTemplates, listExpansions, [...openListIds, list.id]), 0)
+    sum + expectedWordCount(list.items, 1, metrics, listTemplates, listExpansions, [...openListIds, list.id]), ownWords)
 }
 
-// A child only appears when every ancestor appears. Quiz words follow the same
-// effective probability as the item that links to them.
+// A child only appears when every ancestor appears. Linked quiz and list words
+// follow the same effective probability as the item that links to them.
 export function expectedWordCount(
   items: ListTemplateItem[],
   ancestorProbability = 1,
@@ -2697,7 +2714,7 @@ export function expectedWordCount(
   }, 0)
 }
 
-// Unweighted word count of every item, alternative, linked quiz and expanded list.
+// Unweighted word count of every item, alternative, linked quiz and linked list.
 export function totalWordCount(
   items: ListTemplateItem[],
   metrics: Metric[] = [],
@@ -2707,10 +2724,9 @@ export function totalWordCount(
 ): number {
   return items.reduce((sum, item) => {
     const itemWords = [item, ...(item.alternatives ?? [])].reduce((words, variant) => {
-      const lists = expandedTemplateLists(variant, listTemplates, listExpansions, openListIds)
-      if (lists.length === 0) return words + listItemWordCount(cachedPlainText(variant.html) || variant.text, metrics)
+      const { ownWords, lists } = wordingWordSources(variant, metrics, listTemplates, listExpansions, openListIds)
       return lists.reduce((nested, list) =>
-        nested + totalWordCount(list.items, metrics, listTemplates, listExpansions, [...openListIds, list.id]), words)
+        nested + totalWordCount(list.items, metrics, listTemplates, listExpansions, [...openListIds, list.id]), words + ownWords)
     }, 0)
     return sum + itemWords + totalWordCount(item.children, metrics, listTemplates, listExpansions, openListIds)
   }, 0)

@@ -206,9 +206,10 @@ test('word counts and expected time use the expanded tasks', () => {
   const { inner, outer, link, expansions } = nestedFixture()
   link.probability = 50
   const listTemplates = [inner, outer]
-  // Start, End, then half of First, Nested, Second and "After routine".
-  expect(expectedWordCount(outer.items, 1, [], listTemplates, expansions, [outer.id])).toBe(4.5)
-  expect(totalWordCount(outer.items, [], listTemplates, expansions, [outer.id])).toBe(7)
+  // Start, End, then half of First, Nested, Second and "After routine", which
+  // names the list again without expanding it, so adds its three words.
+  expect(expectedWordCount(outer.items, 1, [], listTemplates, expansions, [outer.id])).toBe(6)
+  expect(totalWordCount(outer.items, [], listTemplates, expansions, [outer.id])).toBe(10)
 
   link.probability = 100
   inner.items[0].children = []
