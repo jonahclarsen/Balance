@@ -8,7 +8,7 @@ test('Situate generation is idempotent and services expose only OS-bound capabil
  const root=await mkdtemp(join(tmpdir(),'situate-generator-'))
  try {
   const source=join(root,'java/app/balance/local');await mkdir(source,{recursive:true})
-  await writeFile(join(source,'MainActivity.kt'),'class MainActivity : TauriActivity() {\n override fun onResume() { super.onResume() }\n}\n')
+  await writeFile(join(source,'MainActivity.kt'),'class MainActivity : TauriActivity() {\n override fun onCreate(savedInstanceState: Bundle?) {\n  super.onCreate(savedInstanceState)\n }\n override fun onResume() { super.onResume() }\n}\n')
   await writeFile(join(root,'AndroidManifest.xml'),'<manifest><application><activity android:name=".MainActivity"></activity></application></manifest>')
   const run=()=>execFileSync(process.execPath,['.github/scripts/configure-android-situate.mjs',root])
   run();const first=await readFile(join(root,'AndroidManifest.xml'),'utf8');run();assert.equal(await readFile(join(root,'AndroidManifest.xml'),'utf8'),first)
@@ -36,5 +36,6 @@ test('Situate generation is idempotent and services expose only OS-bound capabil
   assert.doesNotMatch(blocker,/getRootInActiveWindow|rootInActiveWindow|event\.text|event\.source|dispatchGesture/)
   const kotlin=await readFile(join(source,'NotificationArchive.kt'),'utf8');assert.match(kotlin,/noBackupFilesDir/);assert.match(kotlin,/AES\/GCM\/NoPadding/);assert.match(kotlin,/HmacSHA256/)
   const activity=await readFile(join(source,'MainActivity.kt'),'utf8');assert.equal(activity.match(/override fun onNewIntent/g).length,1)
+  assert.equal(activity.match(/if \(savedInstanceState != null \|\| .*FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY\) != 0\) intent\.data = null/g).length,1)
  } finally { await rm(root,{recursive:true,force:true}) }
 })

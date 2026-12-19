@@ -42,7 +42,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
 import androidx.work.Operation
-import androidx.work.Data
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -77,8 +76,7 @@ class BalanceSyncWorker(context: Context, params: WorkerParameters) : Worker(con
         }
         // The delayed job and the Doze-safe alarm can both fire near the same
         // time. One completed pass is enough.
-        if (!inputData.getBoolean(MANUAL_REFRESH, false) &&
-            SystemClock.elapsedRealtime() - lastSuccessAt < DUPLICATE_WINDOW_MS) {
+        if (SystemClock.elapsedRealtime() - lastSuccessAt < DUPLICATE_WINDOW_MS) {
             scheduleNext(applicationContext, recordSuccess = false)
             return Result.success()
         }
@@ -112,7 +110,6 @@ class BalanceSyncWorker(context: Context, params: WorkerParameters) : Worker(con
     companion object {
         private const val SYNC_NAME = "balance-relay-sync-background"
         private const val SYNC_CHANNEL = "balance-background-sync"
-        private const val MANUAL_REFRESH = "manual-refresh"
         private const val LOG_TAG = "BalanceBackgroundSync"
         private const val SYNC_DELAY_MINUTES = 5L
         private const val DUPLICATE_WINDOW_MS = 60_000L
@@ -140,11 +137,6 @@ class BalanceSyncWorker(context: Context, params: WorkerParameters) : Worker(con
             enqueue(context, SYNC_DELAY_MINUTES, ExistingWorkPolicy.REPLACE, expedited = false)
             armAlarm(context)
             Log.i(LOG_TAG, "Scheduled background relay sync in five minutes")
-        }
-
-        @JvmStatic @Synchronized fun refreshNow(context: Context, finished: () -> Unit) {
-            enqueue(context, 0, ExistingWorkPolicy.REPLACE, expedited = true, manual = true, finished = finished)
-            Log.i(LOG_TAG, "Scheduled immediate relay sync from widget refresh")
         }
 
         // Both alarms and jobs are best effort under Android power management.
@@ -208,7 +200,6 @@ class BalanceSyncWorker(context: Context, params: WorkerParameters) : Worker(con
             delayMinutes: Long,
             policy: ExistingWorkPolicy,
             expedited: Boolean,
-            manual: Boolean = false,
             finished: (() -> Unit)? = null,
         ): Operation {
             val constraints = Constraints.Builder()
@@ -217,7 +208,6 @@ class BalanceSyncWorker(context: Context, params: WorkerParameters) : Worker(con
             val manager = WorkManager.getInstance(context.applicationContext)
             val builder = OneTimeWorkRequestBuilder<BalanceSyncWorker>()
                 .setConstraints(constraints)
-                .setInputData(Data.Builder().putBoolean(MANUAL_REFRESH, manual).build())
                 .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
             // WorkManager uses the foreground notification above on Android <12.
             if (expedited) {

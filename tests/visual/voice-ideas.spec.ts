@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
+import { createInitialState } from '../../src/lib/planner'
 import { openView } from '../helpers/navigation'
 
 // Chromium's fake capture device plays a synthetic beep, never a real microphone.
@@ -369,6 +370,47 @@ test.describe('on a phone', () => {
     current = await state(page)
     expect(current.voiceClips).toHaveLength(1)
     expect(current.ideaBuckets.flatMap((group: any) => group.items)).toHaveLength(2)
+  })
+
+  test('the widget plus button records at once and keeps an idea being typed', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Fake capture devices are Chromium-only')
+    await page.addInitScript((state) => {
+      const runtime = window as any
+      const callbacks = new Map<number, (event: unknown) => void>()
+      let callbackId = 0
+      runtime.isTauri = true
+      runtime.__acknowledged = 0
+      runtime.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
+      runtime.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: (callback: (event: unknown) => void) => { callbacks.set(++callbackId, callback); return callbackId },
+        unregisterCallback: () => {},
+        invoke: async (command: string, args: any) => {
+          if (command === 'read_app_state_changes') return { state: structuredClone(state) }
+          if (command === 'pending_deep_links') return ['balance://add-idea']
+          if (command === 'acknowledge_deep_link') { runtime.__acknowledged += 1; return }
+          if (command === 'get_sync_settings') return { enabled: false, pairingCode: null, relayUrl: '' }
+          if (command === 'get_database_maintenance_status') return { due: false }
+          if (command === 'build_info') return { version: 'test', commit: 'test' }
+          if (command === 'plugin:event|listen') {
+            if (args.event === 'balance-deep-link') runtime.__deliverLink = (url: string) => callbacks.get(args.handler)?.({ event: args.event, id: 1, payload: url })
+            return 1
+          }
+          return null
+        },
+      }
+    }, createInitialState())
+    await page.goto('/')
+    const dialog = page.getByRole('dialog', { name: 'Add idea' })
+    const input = dialog.getByRole('textbox', { name: 'New idea' })
+    await expect(dialog.getByRole('button', { name: 'Stop recording' })).toBeVisible()
+    await expect(input).toBeFocused()
+    await page.keyboard.type('Synthetic draft')
+    await expect(dialog.getByRole('button', { name: 'Record an idea' })).toBeVisible()
+    await page.evaluate(() => (window as any).__deliverLink('balance://add-idea'))
+    await expect.poll(() => page.evaluate(() => (window as any).__acknowledged)).toBe(2)
+    await expect(input).toHaveText('Synthetic draft')
+    await expect(dialog.getByRole('button', { name: 'Record an idea' })).toBeVisible()
   })
 
   test('without the microphone, the plus button opens for typing', async ({ page }, testInfo) => {

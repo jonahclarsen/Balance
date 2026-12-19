@@ -1,4 +1,6 @@
 export const BALANCE_DEEP_LINK_EVENT = 'balance-deep-link'
+// The Android widget's plus button.
+export const ADD_IDEA_DEEP_LINK = 'balance://add-idea'
 export const MAX_SIRI_TASK_LENGTH = 2_000
 
 export type AddToBalanceDeepLink = {

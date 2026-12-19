@@ -14,6 +14,14 @@ if (!activity.includes('BalanceSituate.resume(this)')) {
   activity = activity.slice(0,end) + '\n    override fun onNewIntent(intent: android.content.Intent) {\n        super.onNewIntent(intent)\n        setIntent(intent)\n        BalanceSituate.resume(this)\n    }\n' + activity.slice(end)
   await writeFile(activityPath, activity)
 }
+// Android hands a recreated activity the link that first opened it. Only a
+// fresh tap should follow it: Add idea starts recording.
+if (!activity.includes('FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY')) {
+  const created = /^([ \t]*)super\.onCreate\(savedInstanceState\)$/m
+  if (!created.test(activity)) throw new Error(`Could not find MainActivity's super.onCreate call in ${activityPath}`)
+  activity = activity.replace(created, (line, indent) => `${line}\n${indent}if (savedInstanceState != null || (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) intent.data = null`)
+  await writeFile(activityPath, activity)
+}
 const manifestPath = join(root,'AndroidManifest.xml')
 let manifest = await readFile(manifestPath,'utf8')
 if (!manifest.includes('.SituateNotifications')) {

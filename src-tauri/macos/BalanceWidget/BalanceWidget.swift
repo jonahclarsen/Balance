@@ -155,7 +155,7 @@ private struct BalanceSnapshot: Codable {
         date: Self.today,
         hasPlan: true,
         unavailable: false,
-        title: "Today’s plan",
+        title: "Monday",
         reminder: "This shouldn't be aspirational",
         done: 2,
         total: 6,
@@ -348,10 +348,9 @@ private struct BalanceWidgetView: View {
             snapshotView(snapshot)
         } else {
             emptyView(
-                title: "Today",
                 message: entry.snapshot == nil
                     ? "Open Balance to load your plan."
-                    : "Open Balance to refresh today’s plan."
+                    : "Open Balance to update your plan."
             )
         }
     }
@@ -365,9 +364,9 @@ private struct BalanceWidgetView: View {
     @ViewBuilder
     private func snapshotView(_ snapshot: BalanceSnapshot) -> some View {
         if snapshot.unavailable {
-            emptyView(title: "Today", message: "Open Balance to refresh your plan.")
+            emptyView(message: "Open Balance to update your plan.")
         } else if !snapshot.hasPlan {
-            emptyView(title: "Today", message: "No plan yet. Open Balance to make one.", snapshot: snapshot)
+            emptyView(message: "No plan yet. Open Balance to make one.", snapshot: snapshot)
         } else {
             GeometryReader { geometry in
                 ViewThatFits(in: .vertical) {
@@ -443,12 +442,8 @@ private struct BalanceWidgetView: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("TODAY")
-                    .font(palette.font(.eyebrow, fallback: .caption2.weight(.bold)))
-                    .tracking(0.8)
-                    .foregroundStyle(palette.accent)
-                Text(snapshot.title.isEmpty ? "Today’s plan" : snapshot.title)
+            if !snapshot.title.isEmpty {
+                Text(snapshot.title)
                     .font(palette.font(.title, fallback: .headline))
                     .fontDesign(palette.textDesign)
                     .foregroundStyle(palette.ink)
@@ -597,22 +592,13 @@ private struct BalanceWidgetView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func emptyView(title: String, message: String, snapshot: BalanceSnapshot? = nil) -> some View {
+    private func emptyView(message: String, snapshot: BalanceSnapshot? = nil) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             if !palette.chrome.isWindow {
                 brand
             }
             if let snapshot {
                 activeProjectRows(snapshot)
-            }
-            HStack {
-                Text(title)
-                    .font(palette.font(.title, fallback: .headline))
-                    .foregroundStyle(palette.ink)
-                Spacer()
-                Image(systemName: "circle.lefthalf.filled")
-                    .foregroundStyle(palette.accent)
-                    .accessibilityHidden(true)
             }
             Text(message)
                 .font(palette.font(.body, fallback: .subheadline))
@@ -916,7 +902,7 @@ private struct WidgetPalette {
 }
 
 private enum WidgetTextRole {
-    case caption, status, eyebrow, title, body, time
+    case caption, status, title, body, time
 }
 
 /// Retro themes draw the widget as a window from their operating system.
@@ -947,7 +933,6 @@ private enum WidgetChrome {
             switch role {
             case .caption: return ("TrebuchetMS-Bold", 13)
             case .status: return ("Tahoma", 11)
-            case .eyebrow: return ("Tahoma-Bold", 9)
             case .title: return ("Tahoma-Bold", 13)
             case .body: return ("Tahoma", 12)
             case .time: return ("Tahoma", 10)
@@ -956,20 +941,18 @@ private enum WidgetChrome {
             switch role {
             case .caption: return ("Selawik-Regular", 14)
             case .status: return ("Selawik-Regular", 12)
-            case .eyebrow: return ("Selawik-Bold", 10)
             case .title: return ("Selawik-Bold", 14)
             case .body: return ("Selawik-Regular", 13)
             case .time: return ("Selawik-Regular", 11)
             }
         case .windows98:
             switch role {
-            case .caption, .eyebrow, .title: return ("PixelatedMSSansSerif-Bold", 11)
+            case .caption, .title: return ("PixelatedMSSansSerif-Bold", 11)
             default: return ("PixelatedMSSansSerif-Regular", 11)
             }
         case .system1:
             switch role {
             case .caption, .status, .title: return ("ChiKareGo2", 16)
-            case .eyebrow: return ("ChiKareGo2", 12)
             case .body, .time: return ("FindersKeepers", 16)
             }
         }
@@ -1405,8 +1388,8 @@ private struct BalanceTodayWidget: Widget {
         StaticConfiguration(kind: widgetKind, provider: BalanceProvider()) { entry in
             BalanceWidgetView(entry: entry)
         }
-        .configurationDisplayName("Balance Today")
-        .description("Your progress and next tasks for today.")
+        .configurationDisplayName("Balance")
+        .description("Your progress, next tasks and active projects.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

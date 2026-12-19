@@ -75,8 +75,10 @@ The serialized snapshot currently contains:
 - `itemTimes`: an index-aligned visible time-range label for each item;
 - `themeId`: the active replicated color preset, with `violet` as the fallback;
 - `activeProjects`: up to three `{ id, name, color, activeUntil }` projects in
-  stored order that are unarchived, uncompleted, and active until a future
-  instant. `activeUntil` is normalized to `YYYY-MM-DDTHH:MM:SSZ` because both
+  stored order that are unarchived, uncompleted, and active. `activeUntil` is
+  omitted for picks that stay active until the user ends them, so renderers
+  must treat a missing value as active; legacy timed picks carry one,
+  normalized to `YYYY-MM-DDTHH:MM:SSZ` because both
   widgets re-filter at render time (macOS adds a timeline entry and refresh at
   the earliest expiry; Android sets an inexact redraw alarm). Ids are limited
   to the app's `balance://projects/<id>` grammar.
@@ -117,9 +119,8 @@ Treat the macOS widget as the reference design and preserve visual parity in the
 Android home widget wherever both platforms can express the same design. When a
 shared element changes on either platform, compare its content order, typography,
 spacing, palette, task-row treatment, progress presentation, and empty state on
-the other platform in the same change. Keep intentional platform controls, such
-as Android's manual refresh action, when parity would remove useful native
-behavior. Android's generated `layout-night` and `drawable-night` resources must
+the other platform in the same change. Neither widget has a refresh button or
+says "today". Only Android has a plus button. Android's generated `layout-night` and `drawable-night` resources must
 stay aligned with the macOS dark palettes as well as the default resources with
 the light palettes.
 
@@ -362,12 +363,12 @@ layouts, the manifest, activity refresh hooks, or background-worker refresh
 hooks belong in `.github/scripts/configure-android-widgets.mjs`, not in a locally
 generated Android tree.
 
-Keep the Android manual refresh action connected to the relay sync worker, which
-redraws the widget after a successful pass. Also redraw the current local
-snapshot immediately: the network-constrained worker may be deferred or unable
-to run offline, and otherwise a tap appears inert. A local snapshot redraw alone
-cannot retrieve changes made on another device. Preserve a minimum 48dp touch
-target around the refresh control even when its visible treatment is smaller.
+The Android plus button opens `balance://add-idea`, which shows Add idea and
+starts recording like the app's mobile plus button. Android redelivers a task's
+original link when it recreates the activity, so the generated `onCreate` drops
+links from Recents or saved state; otherwise recording could start unasked.
+Preserve a minimum 48dp touch target around the plus even when its visible
+treatment is smaller.
 
 Run only the generator test locally:
 

@@ -154,7 +154,7 @@
   import { noteVersionGroupId } from './lib/noteVersions'
   import LinkContextMenu from './lib/LinkContextMenu.svelte'
   import { LINKABLE_VIEWS, navigationURL, parseNavigationURL, type LinkableView } from './lib/navigationLinks'
-  import { BALANCE_DEEP_LINK_EVENT, parseBalanceDeepLink } from './lib/deepLinks'
+  import { ADD_IDEA_DEEP_LINK, BALANCE_DEEP_LINK_EVENT, parseBalanceDeepLink } from './lib/deepLinks'
   import { captureRenderedPlanSnapshot } from './lib/renderedPlanDiagnostics'
   import { openClickedLink, openRenderedLinkFromShortcut } from './lib/externalLinks'
   import { ignoreOpeningPress } from './lib/openingPressGuard'
@@ -2436,6 +2436,14 @@ return rows`
           if (situateDeepLink(raw)) {
             view = 'situate'
             closeMobileDrawer()
+            await invoke('acknowledge_deep_link', { url: raw })
+            pendingDeepLinks.shift()
+            continue
+          }
+          if (raw === ADD_IDEA_DEEP_LINK) {
+            closeMobileDrawer()
+            // Leave an idea already being written alone.
+            if (!quickAddOpen) await openQuickAdd({ record: isMobile })
             await invoke('acknowledge_deep_link', { url: raw })
             pendingDeepLinks.shift()
             continue

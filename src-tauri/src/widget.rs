@@ -72,7 +72,7 @@ impl WidgetSnapshot {
             date: date.to_string(),
             has_plan: false,
             unavailable: false,
-            title: "Today".to_string(),
+            title: String::new(),
             reminder: String::new(),
             done: 0,
             total: 0,
@@ -129,8 +129,7 @@ pub(crate) fn snapshot_from_plan(
             .get("title")
             .and_then(Value::as_str)
             .map(str::trim)
-            .filter(|title| !title.is_empty())
-            .unwrap_or("Today's plan")
+            .unwrap_or_default()
             .to_string(),
         reminder: plan
             .get("dailyReminder")
@@ -499,7 +498,7 @@ mod tests {
 
         assert!(!snapshot.has_plan);
         assert!(!snapshot.unavailable);
-        assert_eq!(snapshot.title, "Today");
+        assert_eq!(snapshot.title, "");
         assert!(snapshot.items.is_empty());
         assert!(snapshot.item_depths.is_empty());
         assert!(snapshot.item_times.is_empty());

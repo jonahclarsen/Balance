@@ -62,7 +62,7 @@ pub extern "system" fn Java_app_balance_local_BalanceWidgets_nativeSnapshot(
 
     let json = serde_json::to_string(&snapshot).unwrap_or_else(|_| {
         format!(
-            r#"{{"date":"{}","hasPlan":false,"unavailable":true,"title":"Today","reminder":"","done":0,"total":0,"items":[],"themeId":"violet"}}"#,
+            r#"{{"date":"{}","hasPlan":false,"unavailable":true,"title":"","reminder":"","done":0,"total":0,"items":[],"themeId":"violet"}}"#,
             requested_date
         )
     });

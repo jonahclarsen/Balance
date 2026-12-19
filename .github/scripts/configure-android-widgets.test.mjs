@@ -138,17 +138,13 @@ class BalanceSyncWorker {
       'utf8',
     )
     assert.match(kotlin, /external fun nativeSnapshot/)
-    assert.match(kotlin, /BalanceSyncWorker\.refreshNow\(context\) \{ pending\.finish\(\) \}/)
-    assert.match(kotlin, /Intent\.FLAG_RECEIVER_FOREGROUND/)
-    assert.match(kotlin, /R\.id\.widget_refresh_touch_target/)
+    // The plus button opens Add idea.
+    assert.match(kotlin, /Uri\.parse\("balance:\/\/add-idea"\)/)
+    assert.match(kotlin, /R\.id\.widget_add_touch_target,\s*PendingIntent\.getActivity\(context, 42, addIdea, flags\)/)
     assert.match(kotlin, /setTextViewText\(R\.id\.widget_brand, brandText\(context, snapshot\.themeId\)\)/)
     assert.match(kotlin, /SpannableString\("Balance"\)/)
     assert.match(kotlin, /0xFFA13C91\.toInt\(\)/)
     assert.match(kotlin, /0xFFEF77BC\.toInt\(\)/)
-    assert.match(
-      kotlin,
-      /BalanceWidgets\.refreshAllAsync\(context\) \{[\s\S]*BalanceSyncWorker\.refreshNow\(context\) \{ pending\.finish\(\) \}[\s\S]*pending\.finish\(\)/,
-    )
     assert.doesNotMatch(kotlin, /SharedPreferences|openFileOutput|writeText/)
     assert.doesNotMatch(kotlin, /BalanceLockWidgetProvider|renderLock|balance_lock_widget/)
     assert.match(kotlin, /BALANCE_WIDGET_E2E: OK home native-snapshot/)
@@ -175,13 +171,11 @@ class BalanceSyncWorker {
       /R\.id\.widget_progress_glow,[\s\S]*?if \(showProgress\) View\.VISIBLE else View\.GONE/,
     )
     assert.doesNotMatch(kotlin, /Start today/)
-    // An unplanned or locked day shows no "TODAY" heading or fallback title.
+    // An unplanned, locked or untitled day shows no title.
     assert.match(
       kotlin,
-      /val headingVisibility = if \(snapshot\.hasPlan && !snapshot\.unavailable\) View\.VISIBLE else View\.GONE/,
+      /R\.id\.widget_title,\s*if \(snapshot\.hasPlan && !snapshot\.unavailable && snapshot\.title\.isNotBlank\(\)\) View\.VISIBLE else View\.GONE/,
     )
-    assert.match(kotlin, /setViewVisibility\(R\.id\.widget_date, headingVisibility\)/)
-    assert.match(kotlin, /setViewVisibility\(R\.id\.widget_title, headingVisibility\)/)
     assert.doesNotMatch(kotlin, /widget_situate_controls/)
     assert.match(kotlin, /R\.id\.widget_task_surface/)
     assert.match(kotlin, /R\.id\.widget_all_done/)
@@ -189,7 +183,9 @@ class BalanceSyncWorker {
     assert.match(kotlin, /snapshot\.items\.isEmpty\(\)/)
     assert.match(kotlin, /val activeProjects: List<BalanceWidgetProject> = emptyList\(\)/)
     assert.match(kotlin, /json\.optJSONArray\("activeProjects"\) \?: return emptyList\(\)/)
-    assert.match(kotlin, /it\.activeUntilMs > now/)
+    // Picks without an expiry stay active; only legacy timed picks run out.
+    assert.match(kotlin, /it\.activeUntilMs == null \|\| it\.activeUntilMs > now/)
+    assert.match(kotlin, /if \(value\.has\("activeUntil"\)\)/)
     assert.match(
       kotlin,
       /Intent\(context, MainActivity::class\.java\)\s*\.setData\(android\.net\.Uri\.parse\("balance:\/\/projects\/" \+ android\.net\.Uri\.encode\(project\.id\)\)\)/,
@@ -237,11 +233,11 @@ class BalanceSyncWorker {
       violetLayout,
       /android:id="@\+id\/widget_brand"[\s\S]*?android:fontFamily="sans-serif-rounded"[\s\S]*?android:text="Balance"[\s\S]*?android:textColor="#292332"[\s\S]*?android:textStyle="bold"/,
     )
-    assert.match(violetLayout, /android:text="TODAY"/)
+    assert.doesNotMatch(violetLayout, /today/i)
     assert.doesNotMatch(violetLayout, /android:text="Situate"/)
     // Active projects sit at the top, under the brand, and stay hidden until rendered.
     assert.ok(violetLayout.indexOf('@+id/widget_brand') < violetLayout.indexOf('@+id/widget_projects'))
-    assert.ok(violetLayout.indexOf('@+id/widget_projects') < violetLayout.indexOf('@+id/widget_date'))
+    assert.ok(violetLayout.indexOf('@+id/widget_projects') < violetLayout.indexOf('@+id/widget_title'))
     assert.match(violetLayout, /android:id="@\+id\/widget_projects"[\s\S]*?android:visibility="gone"/)
     assert.match(violetLayout, /@\+id\/widget_project_row_3/)
     assert.match(
@@ -249,22 +245,21 @@ class BalanceSyncWorker {
       /android:id="@\+id\/widget_project_1"[\s\S]*?android:ellipsize="end"[\s\S]*?android:maxLines="1"[\s\S]*?android:textColor="#292332"/,
     )
     assert.match(violetLayout, /@drawable\/balance_widget_violet_project_dot/)
-    assert.match(violetLayout, /@\+id\/widget_refresh_touch_target/)
+    assert.doesNotMatch(violetLayout, /refresh/i)
     assert.match(
       violetLayout,
-      /android:id="@\+id\/widget_refresh_touch_target"[\s\S]*?android:layout_width="56dp"[\s\S]*?android:layout_height="56dp"/,
+      /android:id="@\+id\/widget_add_touch_target"[\s\S]*?android:layout_width="56dp"[\s\S]*?android:layout_height="56dp"/,
     )
     assert.match(
       violetLayout,
-      /<ImageView[\s\S]*?android:id="@\+id\/widget_refresh"[\s\S]*?android:layout_width="32dp"[\s\S]*?android:layout_height="32dp"[\s\S]*?android:layout_gravity="center"[\s\S]*?android:src="@drawable\/balance_widget_violet_refresh_arrow"/,
+      /<ImageView[\s\S]*?android:id="@\+id\/widget_add"[\s\S]*?android:layout_width="32dp"[\s\S]*?android:layout_height="32dp"[\s\S]*?android:layout_gravity="center"[\s\S]*?android:src="@drawable\/balance_widget_violet_add_plus"/,
     )
-    assert.doesNotMatch(violetLayout, /android:text="↻"/)
-    const refreshArrow = await readFile(
-      join(root, 'res/drawable/balance_widget_violet_refresh_arrow.xml'),
+    const addPlus = await readFile(
+      join(root, 'res/drawable/balance_widget_violet_add_plus.xml'),
       'utf8',
     )
-    assert.match(refreshArrow, /<vector/)
-    assert.match(refreshArrow, /android:fillColor="#7355A2"/)
+    assert.match(addPlus, /<vector/)
+    assert.match(addPlus, /android:fillColor="#7355A2"/)
     assert.match(
       violetLayout,
       /android:id="@\+id\/widget_progress_glow"[\s\S]*?android:layout_height="8dp"[\s\S]*?android:background="@drawable\/balance_widget_violet_progress_glow"[\s\S]*?android:padding="2dp"/,
@@ -372,7 +367,7 @@ class BalanceSyncWorker {
         assert.match(layout, new RegExp(`@drawable/balance_widget_${theme}_caption`))
         assert.match(
           layout,
-          /android:id="@\+id\/widget_refresh_touch_target"[\s\S]*?android:layout_width="48dp"[\s\S]*?android:layout_height="48dp"/,
+          /android:id="@\+id\/widget_add_touch_target"[\s\S]*?android:layout_width="48dp"[\s\S]*?android:layout_height="48dp"/,
         )
         for (const [, name] of layout.matchAll(/@drawable\/(\w+)/g)) {
           await readFile(join(root, `res/${drawableDirectory}/${name}.xml`), 'utf8')

@@ -58,11 +58,11 @@ data class BalanceWidgetProject(
     val id: String,
     val name: String,
     val color: String,
-    val activeUntilMs: Long,
+    // Null until the user ends the pick; only legacy timed picks expire.
+    val activeUntilMs: Long?,
 )
 
 object BalanceWidgets {
-    const val ACTION_REFRESH = "app.balance.local.action.REFRESH_WIDGETS"
     const val ACTION_REDRAW = "app.balance.local.action.REDRAW_WIDGETS"
     private const val SELF_TEST_DELAY_MS = 15_000L
     private const val DAY_ROLLOVER_HOUR = 3
@@ -120,13 +120,13 @@ object BalanceWidgets {
         scheduleRedraw(context, snapshot)
     }
 
-    // A project stops being active at activeUntil, which can pass while the
+    // A timed project pick stops being active at activeUntil, which can pass while the
     // app is closed, and Situate countdowns tick each minute of the hour
     // before a mode changes. Redraw then; RTC alarms wait for the screen to be
     // on and need no extra permission.
     private fun scheduleRedraw(context: Context, snapshot: BalanceWidgetSnapshot) {
         val now = System.currentTimeMillis()
-        val expiry = snapshot.activeProjects.map { it.activeUntilMs }.filter { it > now }.minOrNull()
+        val expiry = snapshot.activeProjects.mapNotNull { it.activeUntilMs }.filter { it > now }.minOrNull()
         val tick = situateModes(context).mapNotNull { mode ->
             val change = mode.optLong("changeAt", 0L).takeIf { it > now } ?: return@mapNotNull null
             val start = change - SITUATE_CHANGE_WINDOW_MS
@@ -170,11 +170,15 @@ object BalanceWidgets {
         for (index in 0 until values.length()) {
             val value = values.optJSONObject(index) ?: continue
             val id = value.optString("id", "")
-            val activeUntil = try {
-                format.parse(value.optString("activeUntil", ""))?.time
-            } catch (_: java.text.ParseException) {
+            val activeUntil = if (value.has("activeUntil")) {
+                try {
+                    format.parse(value.optString("activeUntil", ""))?.time
+                } catch (_: java.text.ParseException) {
+                    null
+                } ?: continue
+            } else {
                 null
-            } ?: continue
+            }
             if (id.isEmpty()) continue
             projects.add(
                 BalanceWidgetProject(id, value.optString("name", ""), value.optString("color", ""), activeUntil),
@@ -244,14 +248,11 @@ object BalanceWidgets {
             }
         }
         renderProjects(context, views, snapshot)
-        views.setTextViewText(
+        views.setTextViewText(R.id.widget_title, snapshot.title)
+        views.setViewVisibility(
             R.id.widget_title,
-            snapshot.title.ifBlank { "Today’s plan" },
+            if (snapshot.hasPlan && !snapshot.unavailable && snapshot.title.isNotBlank()) View.VISIBLE else View.GONE,
         )
-        views.setTextViewText(R.id.widget_date, "TODAY")
-        val headingVisibility = if (snapshot.hasPlan && !snapshot.unavailable) View.VISIBLE else View.GONE
-        views.setViewVisibility(R.id.widget_date, headingVisibility)
-        views.setViewVisibility(R.id.widget_title, headingVisibility)
         views.setTextViewText(R.id.widget_progress, compactStatus(snapshot))
         views.setContentDescription(R.id.widget_progress, status(snapshot))
         views.setViewVisibility(
@@ -362,7 +363,7 @@ object BalanceWidgets {
 
     private fun renderProjects(context: Context, views: RemoteViews, snapshot: BalanceWidgetSnapshot) {
         val now = System.currentTimeMillis()
-        val projects = snapshot.activeProjects.filter { it.activeUntilMs > now }
+        val projects = snapshot.activeProjects.filter { it.activeUntilMs == null || it.activeUntilMs > now }
         val rows = intArrayOf(R.id.widget_project_row_1, R.id.widget_project_row_2, R.id.widget_project_row_3)
         val dots = intArrayOf(R.id.widget_project_dot_1, R.id.widget_project_dot_2, R.id.widget_project_dot_3)
         val names = intArrayOf(R.id.widget_project_1, R.id.widget_project_2, R.id.widget_project_3)
@@ -453,7 +454,7 @@ object BalanceWidgets {
 
     private fun status(snapshot: BalanceWidgetSnapshot): String = when {
         snapshot.unavailable -> "Unlock and open Balance to refresh"
-        !snapshot.hasPlan -> "Open Balance to make today's plan"
+        !snapshot.hasPlan -> "Open Balance to make a plan"
         snapshot.total == 0 -> "No tasks yet"
         snapshot.done == snapshot.total -> "All \${snapshot.total} tasks complete"
         else -> "\${snapshot.done} of \${snapshot.total} complete"
@@ -468,13 +469,13 @@ object BalanceWidgets {
 
     private fun attachActions(context: Context, views: RemoteViews) {
         views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
-        val refresh = Intent(context, BalanceHomeWidgetProvider::class.java)
-            .setAction(ACTION_REFRESH)
-            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        val addIdea = Intent(context, MainActivity::class.java)
+            .setData(android.net.Uri.parse("balance://add-idea"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         views.setOnClickPendingIntent(
-            R.id.widget_refresh_touch_target,
-            PendingIntent.getBroadcast(context, 42, refresh, flags),
+            R.id.widget_add_touch_target,
+            PendingIntent.getActivity(context, 42, addIdea, flags),
         )
     }
 
@@ -517,6 +518,8 @@ object BalanceWidgets {
                 } ?: error("home provider is not installed")
                 check(home.widgetCategory.and(1) != 0) { "home provider category is missing" }
                 check(home.initialLayout != 0) { "home initial layout is missing" }
+                val picks = JSONObject("""{"activeProjects":[{"id":"open"},{"id":"timed","activeUntil":"2026-01-01T00:00:00Z"}]}""")
+                check(parseProjects(picks).map { it.activeUntilMs } == listOf(null, 1_767_225_600_000L)) { "active projects were dropped" }
                 Handler(Looper.getMainLooper()).post {
                     try {
                         check(renderHome(context, snapshot).apply(context, null) != null)
@@ -545,17 +548,7 @@ class BalanceHomeWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == BalanceWidgets.ACTION_REFRESH) {
-            val pending = goAsync()
-            BalanceWidgets.refreshAllAsync(context) {
-                try {
-                    BalanceSyncWorker.refreshNow(context) { pending.finish() }
-                } catch (error: Throwable) {
-                    Log.e("BalanceWidgets", "Could not schedule widget sync", error)
-                    pending.finish()
-                }
-            }
-        } else if (intent.action == BalanceWidgets.ACTION_REDRAW) {
+        if (intent.action == BalanceWidgets.ACTION_REDRAW) {
             val pending = goAsync()
             BalanceWidgets.refreshAllAsync(context) { pending.finish() }
         } else {
@@ -633,8 +626,8 @@ const retroWindows = {
     markerBorder: '#1D5281',
     progressRadius: 3,
     progressBlocks: ['#ACEDAD', '#7BE47D', '#4CDA50', '#2ED330', '#42D845', '#76E275', '#8FE791'],
-    fonts: { caption: 'sans-serif-medium', status: 'sans-serif', eyebrow: 'sans-serif-medium', title: 'sans-serif-medium', body: 'sans-serif', time: 'sans-serif' },
-    sizes: { caption: 15, status: 13, eyebrow: 10, title: 16, body: 13, time: 10, marker: 13 },
+    fonts: { caption: 'sans-serif-medium', status: 'sans-serif', title: 'sans-serif-medium', body: 'sans-serif', time: 'sans-serif' },
+    sizes: { caption: 15, status: 13, title: 16, body: 13, time: 10, marker: 13 },
   }),
   windowsvista: (dark) => ({
     corners: 7,
@@ -646,8 +639,8 @@ const retroWindows = {
     markerFace: ['#D4D4D4', '#F6F6F6'],
     markerBorder: '#8E8F8F',
     progressRadius: 2,
-    fonts: { caption: '@font/balance_selawik', status: '@font/balance_selawik', eyebrow: '@font/balance_selawik_bold', title: '@font/balance_selawik_bold', body: '@font/balance_selawik', time: '@font/balance_selawik' },
-    sizes: { caption: 16, status: 14, eyebrow: 10, title: 16, body: 14, time: 11, marker: 13 },
+    fonts: { caption: '@font/balance_selawik', status: '@font/balance_selawik', title: '@font/balance_selawik_bold', body: '@font/balance_selawik', time: '@font/balance_selawik' },
+    sizes: { caption: 16, status: 14, title: 16, body: 14, time: 11, marker: 13 },
   }),
   windows98: (dark) => ({
     corners: 0,
@@ -660,8 +653,8 @@ const retroWindows = {
     captionGradient: ['#000080', '#1084D0'],
     progressRadius: 0,
     progressBlocks: 'accent',
-    fonts: { caption: '@font/balance_ms_sans_bold', status: '@font/balance_ms_sans', eyebrow: '@font/balance_ms_sans_bold', title: '@font/balance_ms_sans_bold', body: '@font/balance_ms_sans', time: '@font/balance_ms_sans' },
-    sizes: { caption: 13, status: 13, eyebrow: 11, title: 14, body: 13, time: 11, marker: 13 },
+    fonts: { caption: '@font/balance_ms_sans_bold', status: '@font/balance_ms_sans', title: '@font/balance_ms_sans_bold', body: '@font/balance_ms_sans', time: '@font/balance_ms_sans' },
+    sizes: { caption: 13, status: 13, title: 14, body: 13, time: 11, marker: 13 },
   }),
   system1: () => ({
     corners: 0,
@@ -671,8 +664,8 @@ const retroWindows = {
     pinstripes: true,
     captionPaddingStart: 6,
     progressRadius: 0,
-    fonts: { caption: '@font/balance_chicago', status: '@font/balance_chicago', eyebrow: '@font/balance_chicago', title: '@font/balance_chicago', body: '@font/balance_geneva', time: '@font/balance_geneva' },
-    sizes: { caption: 16, status: 16, eyebrow: 12, title: 16, body: 16, time: 14, marker: 12 },
+    fonts: { caption: '@font/balance_chicago', status: '@font/balance_chicago', title: '@font/balance_chicago', body: '@font/balance_geneva', time: '@font/balance_geneva' },
+    sizes: { caption: 16, status: 16, title: 16, body: 16, time: 14, marker: 12 },
   }),
 }
 const withRetroWindow = (theme, dark) => ({ ...theme, window: retroWindows[theme.id]?.(dark) })
@@ -977,23 +970,13 @@ ${projectRows(theme)}
     </LinearLayout>
 
     <TextView
-        android:id="@+id/widget_date"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:fontFamily="${win.fonts.eyebrow}"
-        android:letterSpacing="0.08"
-        android:text="TODAY"
-        android:textColor="${theme.accent}"
-        android:textSize="${win.sizes.eyebrow}sp" />
-
-    <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:fontFamily="${win.fonts.title}"
         android:maxLines="2"
-        android:text="Today’s plan"
+        android:text="Monday"
         android:textColor="${theme.ink}"
         android:textSize="${win.sizes.title}sp" />
 
@@ -1004,21 +987,21 @@ ${projectRows(theme)}
     </LinearLayout>
 
     <FrameLayout
-        android:id="@+id/widget_refresh_touch_target"
+        android:id="@+id/widget_add_touch_target"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_gravity="top|end"
-        android:contentDescription="Sync and refresh Balance widget">
+        android:contentDescription="Add idea">
         <ImageView
-            android:id="@+id/widget_refresh"
+            android:id="@+id/widget_add"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:layout_gravity="top|end"
-            android:background="@drawable/balance_widget_${theme.id}_refresh_background"
+            android:background="@drawable/balance_widget_${theme.id}_add_background"
             android:contentDescription="@null"
             android:importantForAccessibility="no"
             android:padding="9dp"
-            android:src="@drawable/balance_widget_${theme.id}_refresh_arrow" />
+            android:src="@drawable/balance_widget_${theme.id}_add_plus" />
     </FrameLayout>
 </FrameLayout>
 `
@@ -1065,23 +1048,14 @@ function homeLayout(theme) {
 ${projectRows(theme)}
             </LinearLayout>
             <TextView
-                android:id="@+id/widget_date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.08"
-                android:text="TODAY"
-                android:textColor="${theme.accent}"
-                android:textSize="10sp" />
-            <TextView
                 android:id="@+id/widget_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="2"
-                android:text="Today’s plan"
+                android:text="Monday"
                 android:textColor="${theme.ink}"
                 android:textSize="18sp" />
         </LinearLayout>
@@ -1105,21 +1079,21 @@ ${projectRows(theme)}
             android:textSize="11sp" />
 
         <FrameLayout
-            android:id="@+id/widget_refresh_touch_target"
+            android:id="@+id/widget_add_touch_target"
             android:layout_width="56dp"
             android:layout_height="56dp"
             android:layout_marginStart="2dp"
-            android:contentDescription="Sync and refresh Balance widget">
+            android:contentDescription="Add idea">
             <ImageView
-                android:id="@+id/widget_refresh"
+                android:id="@+id/widget_add"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
                 android:layout_gravity="center"
-                android:background="@drawable/balance_widget_${theme.id}_refresh_background"
+                android:background="@drawable/balance_widget_${theme.id}_add_background"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:padding="7dp"
-                android:src="@drawable/balance_widget_${theme.id}_refresh_arrow" />
+                android:src="@drawable/balance_widget_${theme.id}_add_plus" />
         </FrameLayout>
     </LinearLayout>
 
@@ -1282,7 +1256,7 @@ function upcomingPill(theme) {
 `
 }
 
-function refreshBackground(theme) {
+function addBackground(theme) {
   if (theme.window) {
     return theme.window.pinstripes ? shapeFile(`<solid android:color="${theme.paper}" />`) : transparentShape
   }
@@ -1294,7 +1268,7 @@ function refreshBackground(theme) {
 `
 }
 
-function refreshArrow(theme) {
+function addPlus(theme) {
   return `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -1303,7 +1277,7 @@ function refreshArrow(theme) {
     android:viewportHeight="24">
     <path
         android:fillColor="${theme.window ? captionInk(theme) : theme.accent}"
-        android:pathData="M12,4V1L8,5l4,4V6c3.31,0 6,2.69 6,6 0,1.01 -0.25,1.97 -0.69,2.8l1.46,1.46C19.54,15.03 20,13.57 20,12c0,-4.42 -3.58,-8 -8,-8zM12,18c-3.31,0 -6,-2.69 -6,-6 0,-1.01 0.25,-1.97 0.69,-2.8L5.23,7.74C4.46,8.97 4,10.43 4,12c0,4.42 3.58,8 8,8v3l4,-4 -4,-4v3z" />
+        android:pathData="M11,4h2v7h7v2h-7v7h-2v-7H4v-2h7z" />
 </vector>
 `
 }
@@ -1401,8 +1375,8 @@ function progressGlow(theme) {
 
 const strings = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="balance_home_widget_name">Balance Today</string>
-    <string name="balance_home_widget_description">Today’s plan and next tasks</string>
+    <string name="balance_home_widget_name">Balance</string>
+    <string name="balance_home_widget_description">Plan, next tasks and active projects</string>
 </resources>
 `
 
@@ -1435,12 +1409,12 @@ function addThemeFiles(theme, layoutDirectory, drawableDirectory) {
   files.set(join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_pill.xml`), pill(theme))
   files.set(join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_pill_upcoming.xml`), upcomingPill(theme))
   files.set(
-    join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_refresh_background.xml`),
-    refreshBackground(theme),
+    join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_add_background.xml`),
+    addBackground(theme),
   )
   files.set(
-    join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_refresh_arrow.xml`),
-    refreshArrow(theme),
+    join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_add_plus.xml`),
+    addPlus(theme),
   )
   files.set(
     join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_task_surface.xml`),
