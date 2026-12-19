@@ -55,8 +55,7 @@ test('group cards stay visible and each opens only its own ideas', async ({ page
     plannerStore.addIdea('Synthetic possible two', 'possible')
   `)
   await openView(page, 'Ideas')
-  await expect(page.locator('.idea-group-card')).toHaveCount(6)
-  await expect(page.locator('.idea-group-card').first()).toContainText('Backlog')
+  await expect(page.locator('.idea-group-card')).toHaveCount(5)
   await expect(card(page, 'proposition')).toHaveAttribute('aria-current', 'true')
   await expect(rows(page, 'proposition')).toHaveText(['Synthetic proposition'])
   await expect(card(page, 'possible').locator('.idea-group-count')).toHaveText('2')
@@ -985,15 +984,20 @@ test('generating a day sorts the set number of Backlog ideas after new ones', as
 test('importing with Backlog open adds to it without sorting', async ({ page }) => {
   await open(page)
   await openView(page, 'Ideas')
+  // Backlog's card shows only once it holds an idea.
+  await expect(card(page, 'proposition')).toBeVisible()
+  await expect(card(page, 'backlog')).toHaveCount(0)
+  await storeCall(page, "plannerStore.addIdea('Synthetic zero', 'backlog')")
+  await expect(page.locator('.idea-group-card').first()).toContainText('Backlog')
   await card(page, 'backlog').click()
   await page.locator('.ideas-panel').getByRole('button', { name: 'Import', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Import ideas' })
   await dialog.getByRole('textbox').fill('Synthetic one\nSynthetic two')
   await dialog.locator('button[type="submit"]').click()
-  await expect(rows(page, 'backlog')).toHaveText(['Synthetic one', 'Synthetic two'])
+  await expect(rows(page, 'backlog')).toHaveText(['Synthetic zero', 'Synthetic one', 'Synthetic two'])
   await expect(sorter(page)).toHaveCount(0)
   await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
-  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic one')
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic zero')
 })
 
 test('a due review blocks day generation until every older idea is sorted', async ({ page }, testInfo) => {

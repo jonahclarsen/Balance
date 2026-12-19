@@ -77,6 +77,8 @@
   ])) as Record<IdeaGroupKind, IdeaGroup>
   $: activeMeta = ideaGroupMeta(activeGroup)
   $: activeCadence = cadenceKind(activeGroup)
+  // An empty Backlog has no card unless it is open.
+  $: cards = IDEA_GROUPS.filter(({ kind }) => kind !== 'backlog' || activeGroup === kind || groupsByKind[kind].items.length > 0)
 
   function cadenceKind(kind: IdeaGroupKind): ScheduledIdeaReviewKind | 'backlog' | null {
     if (kind === 'backlog') return kind
@@ -681,7 +683,7 @@
 
   <div class="ideas-layout">
     <nav class="idea-group-cards" aria-label="Idea groups">
-      {#each IDEA_GROUPS as meta (meta.kind)}
+      {#each cards as meta (meta.kind)}
         {@const items = groupsByKind[meta.kind].items}
         {@const preview = items.find((item) => item.text.trim())?.text}
         {@const cadence = mobile ? null : cadenceKind(meta.kind)}
