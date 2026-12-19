@@ -5358,7 +5358,7 @@ test('template splits preserve probability for text and default empty items to 1
   await page.getByRole('button', { name: 'New list' }).click()
   await page.getByLabel('Appearance probability').first().fill('40')
   const listItem = page.locator('[data-list-template-text-input]').first()
-  await listItem.focus()
+  await listItem.fill('First item')
   await setCaretOffsetInFocusedEditor(page, 5)
   await page.keyboard.press('Enter')
 
@@ -5775,6 +5775,7 @@ test('pasting a list-template item replaces the sole empty placeholder', async (
   await page.getByRole('button', { name: 'New list' }).click()
 
   const sourceText = 'First item'
+  await page.locator('[data-list-template-text-input]').fill(sourceText)
   const sourceInput = page.locator('[data-list-template-text-input]').filter({ hasText: sourceText })
   await sourceInput.locator('xpath=ancestor::*[@data-list-template-item-id][1]').getByRole('button', { name: 'Select item' }).click()
   await page.keyboard.press('Meta+C')
@@ -5841,6 +5842,7 @@ test('list template items support horizontal boundary navigation and backspace m
   await page.getByRole('button', { name: 'Add list item' }).click()
 
   const inputs = page.locator('[data-list-template-text-input]')
+  await inputs.first().fill('First item')
   await inputs.nth(1).fill('Second item')
   await inputs.first().focus()
   await setCaretOffsetInFocusedEditor(page, 'First item'.length)
@@ -5909,6 +5911,7 @@ test('list template indent and outdent preserve the caret position', async ({ pa
   await page.getByRole('button', { name: 'New list' }).click()
   await page.getByRole('button', { name: 'Add list item' }).click()
 
+  await page.locator('[data-list-template-text-input]').first().fill('First item')
   const second = page.locator('[data-list-template-text-input]').nth(1)
   await second.fill('Second item')
   await second.focus()
@@ -5940,6 +5943,7 @@ test('list template items support rich text formatting shortcuts while over the 
   await page.reload()
   await openView(page, 'Lists')
   await page.getByRole('button', { name: 'New list' }).click()
+  await page.locator('[data-list-template-text-input]').first().fill('First item')
   await page.getByRole('button', { name: 'Unlock to edit max word count' }).click()
   await page.getByRole('spinbutton', { name: 'max' }).fill('1')
 
@@ -6153,6 +6157,7 @@ test('list template rows share multi-select clipboard behavior and hide mouse-on
 
   const listInputs = page.locator('[data-list-template-text-input]')
   await expect(listInputs).toHaveCount(2)
+  await listInputs.first().fill('First item')
   await listInputs.nth(1).fill('Second item')
   await expect(page.getByRole('button', { name: 'Add child item' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Delete item' })).toHaveCount(0)

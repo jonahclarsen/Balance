@@ -191,7 +191,7 @@ test('selected day and list template trees paste across template types with undo
   const listInput = page.locator('[data-list-template-text-input]').first()
   await expect(listInput).toHaveText('Copied day row')
   await page.keyboard.press('Meta+Z')
-  await expect(listInput).toHaveText('First item')
+  await expect(listInput).toHaveText('')
   await listInput.fill('')
   await page.keyboard.press('Meta+V')
   await expect(listInput).toHaveText('Copied day row')
@@ -263,7 +263,7 @@ test('a day question row pasted into a list keeps its question and answers', asy
   await page.locator('[data-list-template-text-input]').first().click()
   await page.keyboard.press('Meta+V')
   await expect(page.getByRole('textbox', { name: 'Question asked when generating the list' })).toHaveValue('Workout?')
-  await expect(page.getByRole('textbox', { name: 'List item', exact: true })).toHaveText(['First item', 'Swim'])
+  await expect(page.getByRole('textbox', { name: 'List item', exact: true })).toHaveText(['Swim'])
   await expect(page.getByRole('textbox', { name: 'List item alternative' })).toHaveText(['Lift'])
 })
 

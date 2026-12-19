@@ -2252,7 +2252,7 @@ export function createListTemplate(name = 'New list'): ListTemplate {
     id: createId('list_template'),
     name,
     maxExpectedWords: 0,
-    items: [createListTemplateItem('First item')],
+    items: [createListTemplateItem()],
     archivedItems: [],
     createdAt,
     updatedAt: createdAt,
