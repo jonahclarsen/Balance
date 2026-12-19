@@ -121,3 +121,78 @@ test('selected read-only text keeps backticks, and other code elements copy as i
     .toEqual({ handled: true, text: 'Run `pnpm test`\nNext' })
   expect((await copy('<div><code class="sync-code">pairing</code></div>')).handled).toBe(false)
 })
+
+test('a task copied with code stays formatted everywhere inside Balance', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop keyboard clipboard')
+  await openDay(page, [{ text: 'Run pnpm test nowthen rest', html: '<strong>Run</strong> <code>pnpm test</code> now<br>then <code>rest</code>' }])
+  await page.getByRole('button', { name: 'Select item' }).filter({ visible: true }).first().click()
+  await page.keyboard.press('Meta+C')
+  await expect.poll(() => clipboardText(page)).toBe('Run `pnpm test` now\nthen `rest`')
+
+  await openView(page, 'Notes')
+  await page.getByRole('button', { name: '+ New note' }).click()
+  await page.locator('[data-note-text-input]').focus()
+  await page.keyboard.press('Meta+V')
+  const rows = page.locator('.note-text')
+  await expect(rows).toHaveText(['Run pnpm test now', 'then rest'])
+  await expect(rows.locator('code')).toHaveText(['pnpm test', 'rest'])
+  await expect(rows.first().locator('strong')).toHaveText('Run')
+
+  // Matching style drops the bold but keeps the code.
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Meta+Alt+Shift+V')
+  await expect(rows.locator('code')).toHaveText(['pnpm test', 'rest', 'pnpm test', 'rest'])
+  await expect(rows.locator('strong')).toHaveCount(1)
+
+  // A title can't hold code, so it gets neither formatting nor backticks.
+  const title = page.locator('textarea.note-title')
+  await title.fill('')
+  await title.press('Meta+V')
+  await expect(title).toHaveValue(/^Run pnpm test now\sthen rest$/)
+
+  // The same characters from another app are plain text.
+  await page.evaluate(() => navigator.clipboard.writeText('Other `app` text'))
+  await title.fill('')
+  await title.press('Meta+V')
+  await expect(title).toHaveValue('Other `app` text')
+})
+
+test('selected code stays formatted when pasted over another task', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop keyboard clipboard')
+  await openDay(page, [{ text: 'Run pnpm test', html: 'Run <code>pnpm test</code>' }, { text: 'Then ', html: 'Then ' }])
+  const tasks = page.locator('[data-plan-text-input]')
+  await tasks.first().focus()
+  await tasks.first().evaluate((element) => document.getSelection()!.selectAllChildren(element))
+  await page.keyboard.press('Meta+C')
+  await expect.poll(() => clipboardText(page)).toBe('Run `pnpm test`')
+  await tasks.last().focus()
+  await page.keyboard.press('End')
+  for (const [index, keys] of ['Meta+V', 'Meta+Alt+Shift+V'].entries()) {
+    await page.keyboard.press(keys)
+    await expect(tasks.last().locator('code')).toHaveCount(index + 1)
+    await expect(tasks.last()).not.toContainText('`')
+  }
+})
+
+test('copied code imports as formatted ideas', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path)
+    const { rememberCopiedCode } = await load('/src/lib/copiedCode.ts')
+    const { parseIdeaImport, parseSingleIdea } = await load('/src/lib/ideas.ts')
+    const text = '- Run `a < b`\n  - then `c`'
+    const shape = (items: any[]): unknown => items.map((item) => [item.text, item.html, shape(item.children)])
+    const outside = shape(parseSingleIdea('Run `x`'))
+    rememberCopiedCode(text)
+    const tree = shape(parseIdeaImport('', text))
+    const single = shape(parseSingleIdea(text))
+    rememberCopiedCode('`one\ntwo`')
+    return { outside, tree, single, split: shape(parseIdeaImport('', '`one\ntwo`')) }
+  })
+  expect(result).toEqual({
+    outside: [['Run `x`', 'Run `x`', []]],
+    tree: [['Run a < b', 'Run <code>a &lt; b</code>', [['then c', 'then <code>c</code>', []]]]],
+    single: [['Run a < b then c', 'Run <code>a &lt; b</code> then <code>c</code>', []]],
+    split: [['one', '<code>one</code>', []], ['two', '<code>two</code>', []]],
+  })
+})

@@ -1,3 +1,4 @@
+import { rememberCopiedCode } from './copiedCode'
 import { codeHTMLWithBackticks } from './inlineCode'
 
 const INLINE_MARKS = 'a, b, strong, i, em, u, s, code:not([class])'
@@ -28,7 +29,9 @@ export function copySelectedCode(event: ClipboardEvent) {
 
   event.preventDefault()
   event.clipboardData.setData('text/html', html)
-  event.clipboardData.setData('text/plain', renderedText(codeHTMLWithBackticks(html), ancestor))
+  const text = renderedText(codeHTMLWithBackticks(html), ancestor)
+  event.clipboardData.setData('text/plain', text)
+  rememberCopiedCode(text)
   if (event.type === 'cut') document.execCommand('delete')
 }
 

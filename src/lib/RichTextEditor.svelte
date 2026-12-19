@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isQuoteKey, wrapRangeInQuotes } from './quoteSelection'
   import { insertTextAroundCode, isBacktickKey, toggleSelectionCode } from './inlineCode'
+  import { copiedCodeHTML } from './copiedCode'
   import { imageEditing } from './imageEditing'
   import { IMAGE_SELECTOR } from './imageMarkup'
   import { onMount } from 'svelte'
@@ -834,7 +835,7 @@
   }
 
   function insertClipboardContents(activeEditor: HTMLDivElement, clipboardText: string, clipboardHTML: string) {
-
+    clipboardHTML ||= copiedCodeHTML(clipboardText) ?? ''
     if (clipboardText && (isURL(clipboardText) || itemLinkFromURL(clipboardText)) && hasNonCollapsedSelectionInside(activeEditor)) {
       pendingPasteInput = true
       document.execCommand('createLink', false, clipboardText.trim())

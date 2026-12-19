@@ -1,4 +1,5 @@
 import { parseNoteBlocksFromClipboard, type ParsedNoteClipboardItem } from './noteClipboard'
+import { copiedCodeHTML, htmlLines } from './copiedCode'
 import { createPlanItem, escapeHTML, htmlToPlainText, linkifyExternalURLs, sanitizeInlineHTML, todayISO, shiftISODate } from './planner'
 import { parsePlainTaskClipboard, parseTaskClipboardAsNoteBlocks } from './taskClipboard'
 import type { Id, IdeaGroup, IdeaGroupKind, IdeaItem, PlanItem } from './types'
@@ -183,6 +184,17 @@ function ideasFromNoteBlocks(blocks: ParsedNoteClipboardItem[]): PlanItem[] {
 
 const BULLET_LINE = /^([ \t]*)(?:(?:[-*+•◦▪‣]|\d+[.)]|[☐☑✓✔])[ \t]+)?(.*)$/
 
+// Text copied in Balance with code arrives formatted; anything else is plain.
+function importLines(text: string): { lines: string[]; isHTML: boolean } {
+  const copied = copiedCodeHTML(text)
+  return copied ? { lines: htmlLines(copied), isHTML: true } : { lines: text.replace(/\r\n?/g, '\n').split('\n'), isHTML: false }
+}
+
+function importedIdea(content: string, isHTML: boolean): PlanItem {
+  const html = linkifyExternalURLs(isHTML ? content : escapeHTML(content))
+  return { ...createPlanItem(isHTML ? htmlToPlainText(html) : content), ...(isHTML || html.includes('<a ') ? { html } : {}) }
+}
+
 // Typed or plain-text lists: markers are stripped and indentation nests.
 // Balance task blocks keep their rows, links and nesting.
 export function parseIdeaImportText(text: string): PlanItem[] {
@@ -190,13 +202,13 @@ export function parseIdeaImportText(text: string): PlanItem[] {
   if (tasks) return tasks
   const roots: PlanItem[] = []
   const ancestors: { indent: number; item: PlanItem }[] = []
-  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+  const { lines, isHTML } = importLines(text)
+  for (const raw of lines) {
     const match = BULLET_LINE.exec(raw)!
     const content = match[2]!.trim()
     if (!content) continue
     const indent = match[1]!.replace(/\t/g, '  ').length
-    const html = linkifyExternalURLs(escapeHTML(content))
-    const item = { ...createPlanItem(content), ...(html.includes('<a ') ? { html } : {}) }
+    const item = importedIdea(content, isHTML)
     while (ancestors.length && ancestors.at(-1)!.indent >= indent) ancestors.pop()
     const parent = ancestors.at(-1)?.item
     ;(parent ? parent.children : roots).push(item)
@@ -207,13 +219,12 @@ export function parseIdeaImportText(text: string): PlanItem[] {
 
 // One idea from any text: its lines join into one, without list markers.
 export function parseSingleIdea(text: string): PlanItem[] {
-  const content = text.replace(/\r\n?/g, '\n').split('\n')
+  const { lines, isHTML } = importLines(text)
+  const content = lines
     .map((line) => BULLET_LINE.exec(line)![2]!.trim())
     .filter(Boolean)
     .join(' ')
-  if (!content) return []
-  const html = linkifyExternalURLs(escapeHTML(content))
-  return [{ ...createPlanItem(content), ...(html.includes('<a ') ? { html } : {}) }]
+  return content ? [importedIdea(content, isHTML)] : []
 }
 
 // Balance task blocks and rich HTML go through the shared notes parser; bare

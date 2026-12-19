@@ -2,7 +2,9 @@
   import { onMount, tick } from 'svelte'
   import OverlayModal from './OverlayModal.svelte'
   import { readExternalPasteContent } from './externalNotePaste'
+  import { copiedCodeHTML } from './copiedCode'
   import { countIdeas, parseIdeaImport, parseIdeaImportText } from './ideas'
+  import { htmlToPlainTextWithBreaks } from './planner'
   import type { PlanItem } from './types'
 
   // Pasting a list from Apple Notes or Notesnook turns each top-level bullet
@@ -36,7 +38,8 @@
         return
       }
       pasted = parsed
-      draft = text || parsed.map((item) => item.text).join('\n')
+      const copied = copiedCodeHTML(text)
+      draft = (copied ? htmlToPlainTextWithBreaks(copied) : text) || parsed.map((item) => item.text).join('\n')
     })
   }
 

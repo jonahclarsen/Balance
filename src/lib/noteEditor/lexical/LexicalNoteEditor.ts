@@ -63,6 +63,7 @@ import {
 import { registerRichText } from '@lexical/rich-text'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { openExternalURL } from '../../externalLinks'
+import { copiedCodeHTML, rememberCopiedCode } from '../../copiedCode'
 import { imageEditing } from '../../imageEditing'
 import { imageClipboardHTML } from '../../imageService'
 import { parseTaskClipboardAsNoteBlocks } from '../../taskClipboard'
@@ -2125,6 +2126,7 @@ class LexicalNoteEditorView implements NoteEditorView {
     event.preventDefault()
     const plainText = clipboardPlainText(blocks)
     const html = imageClipboardHTML(clipboardHTML(blocks))
+    if (blocks.some((block) => block.html.includes('<code>'))) rememberCopiedCode(plainText)
     event.clipboardData.setData('text/plain', plainText)
     event.clipboardData.setData('text/html', html)
     if (isTauri()) {
@@ -2165,7 +2167,7 @@ class LexicalNoteEditorView implements NoteEditorView {
 
     if (items.length === 0 || (countPasted(items) === 1 && items[0].kind === 'paragraph')) {
       if (this.$collapseMultiBlockRange()) {
-        this.$insertInlineHTML(linkifyExternalURLs(html || escapeHTML(plain).replace(/\r?\n/g, '<br>')))
+        this.$insertInlineHTML(linkifyExternalURLs(html || copiedCodeHTML(plain) || escapeHTML(plain).replace(/\r?\n/g, '<br>')))
         return true
       }
       const trimmed = plain.trim()
@@ -2173,7 +2175,7 @@ class LexicalNoteEditorView implements NoteEditorView {
         this.$wrapSelectionInLink(trimmed)
         return true
       }
-      this.$insertInlineHTML(linkifyExternalURLs(html || escapeHTML(plain).replace(/\r?\n/g, '<br>')))
+      this.$insertInlineHTML(linkifyExternalURLs(html || copiedCodeHTML(plain) || escapeHTML(plain).replace(/\r?\n/g, '<br>')))
       return true
     }
 

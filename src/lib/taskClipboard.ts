@@ -46,23 +46,30 @@ function taskLine(item: PlanItem): string {
   return line
 }
 
+// Copied rows as one inline HTML run: a line per item, indented by depth.
+export function itemRowsHTML<T extends { children: T[] }>(
+  items: T[], content: (item: T) => { html: string; text: string } | undefined, depth = 0,
+): string {
+  return items.flatMap((item) => {
+    const { html, text } = content(item) ?? { html: '', text: '' }
+    const row = `${'  '.repeat(depth)}${html || escapeHTML(text)}`
+    return item.children.length ? [row, itemRowsHTML(item.children, content, depth + 1)] : [row]
+  }).join('<br>')
+}
+
 export function planItemsClipboardText(items: PlanItem[], portable = false): string {
+  if (!portable) return htmlToClipboardText(itemRowsHTML(items, (item) => item))
   const lines: string[] = []
   function visit(nodes: PlanItem[], depth: number) {
     for (const item of nodes) {
-      if (!portable) {
-        const text = item.html ? htmlToClipboardText(item.html) : item.text
-        lines.push(`${'  '.repeat(depth)}${text}`)
-      } else {
-        const marker = `${'  '.repeat(depth)}- `
-        const continuation = ' '.repeat(marker.length)
-        taskLine(item).split('\n').forEach((line, index) => lines.push(`${index === 0 ? marker : continuation}${line}`))
-      }
+      const marker = `${'  '.repeat(depth)}- `
+      const continuation = ' '.repeat(marker.length)
+      taskLine(item).split('\n').forEach((line, index) => lines.push(`${index === 0 ? marker : continuation}${line}`))
       visit(item.children, depth + 1)
     }
   }
   visit(items, 0)
-  return portable ? `<balance>\n${lines.join('\n')}\n</balance>` : lines.join('\n')
+  return `<balance>\n${lines.join('\n')}\n</balance>`
 }
 
 // Reads task text back to HTML from `start`. Inside a link label it stops at the

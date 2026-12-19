@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { templateItemsToListTemplateItems, listTemplateItemsToTemplateItems, planItemsClipboardText, parsePlainTaskClipboard, planItemsToListTemplateItems, planItemsToTemplateItems } from './lib/taskClipboard'
+  import { itemRowsHTML, templateItemsToListTemplateItems, listTemplateItemsToTemplateItems, planItemsClipboardText, parsePlainTaskClipboard, planItemsToListTemplateItems, planItemsToTemplateItems } from './lib/taskClipboard'
   import ImageLayer from './lib/ImageLayer.svelte'
   import { installAudioChips } from './lib/audioChips'
   import BackupBrowser from './lib/BackupBrowser.svelte'
   import ListStorageDiagnostics from './lib/ListStorageDiagnostics.svelte'
   import { blobDataURL, selectedImage } from './lib/imageService'
   import { copySelectedCode } from './lib/codeCopy'
+  import { copiedCodeOnlyHTML, pasteCopiedCodeIntoField, rememberCopiedCode } from './lib/copiedCode'
   import { clipboardHasDirectImage, IMAGE_CLIPBOARD_TYPE } from './lib/imageMarkup'
   import { onBackButtonPress } from '@tauri-apps/api/app'
   import SituatePanel from './lib/SituatePanel.svelte'
@@ -6011,7 +6012,7 @@ return rows`
       pastePlainClipboardIntoActiveEditor({
         structuredPayload: null,
         plainText: single ? single.text : planItemsClipboardText(items),
-        html: single?.html ?? null,
+        html: itemRowsHTML(items, (item) => item),
       })
       return
     }
@@ -6137,7 +6138,7 @@ return rows`
     // moved while the native pasteboard request was in flight.
     if (document.activeElement !== editor) return
     editor.dispatchEvent(new CustomEvent('balancepaste', {
-      detail: { plainText: clipboard.plainText, html: null },
+      detail: { plainText: clipboard.plainText, html: copiedCodeOnlyHTML(clipboard.plainText) },
     }))
   }
 
@@ -6691,8 +6692,7 @@ return rows`
   }
 
   function writePlanItemsToSystemClipboard(clipboard: PlanItemClipboard) {
-    const plainText = planItemsClipboardText(clipboard.items, clipboard.portable)
-    writeItemClipboard(clipboard, plainText)
+    writeItemClipboard(clipboard)
   }
 
   function writeTemplateItemsToSystemClipboard(clipboard: TemplateItemClipboard) {
@@ -6724,12 +6724,13 @@ return rows`
           .filter(({ id }) => itemIds.has(id)).map((record) => ({ ...record })),
       }
     }
-    const plainText = templateClipboardPlainText(clipboard)
-    writeItemClipboard(clipboard, plainText)
+    writeItemClipboard(clipboard)
   }
 
-  function writeItemClipboard(clipboard: ItemClipboard, plainText: string) {
+  function writeItemClipboard(clipboard: ItemClipboard) {
+    const plainText = itemClipboardPlainText(clipboard)
     if (!plainText) return
+    rememberCopiedCode(plainText, itemClipboardHTML(clipboard))
 
     const structuredPayload = JSON.stringify(clipboard)
     if (isTauri()) {
@@ -6831,36 +6832,18 @@ return rows`
     editor.dispatchEvent(new CustomEvent('balancepaste', { detail: clipboard }))
   }
 
-  function itemClipboardPlainText(clipboard: ItemClipboard): string {
-    return 'sourceDate' in clipboard ? planItemsClipboardText(clipboard.items, clipboard.portable) : templateClipboardPlainText(clipboard)
-  }
-
-  function templateClipboardPlainText(clipboard: TemplateItemClipboard): string {
+  function itemClipboardHTML(clipboard: ItemClipboard): string {
+    if ('sourceDate' in clipboard) return itemRowsHTML(clipboard.items, (item) => item)
     return clipboard.kind === 'day-template'
-      ? dayTemplateItemsToPlainText(clipboard.items)
-      : listTemplateItemsToPlainText(clipboard.items)
+      ? itemRowsHTML(clipboard.items, (item) => item.options[0])
+      : itemRowsHTML(clipboard.items, (item) => item)
   }
 
-  function itemText(item: { html: string; text: string }): string {
-    return item.html ? htmlToClipboardText(item.html) : item.text
+  function itemClipboardPlainText(clipboard: ItemClipboard): string {
+    return 'sourceDate' in clipboard && clipboard.portable
+      ? planItemsClipboardText(clipboard.items, true)
+      : htmlToClipboardText(itemClipboardHTML(clipboard))
   }
-
-  function dayTemplateItemsToPlainText(items: TemplateItem[], depth = 0): string {
-    return items.map((item) => {
-      const line = `${'  '.repeat(depth)}${item.options[0] ? itemText(item.options[0]) : ''}`
-      const children = dayTemplateItemsToPlainText(item.children, depth + 1)
-      return children ? `${line}\n${children}` : line
-    }).join('\n')
-  }
-
-  function listTemplateItemsToPlainText(items: ListTemplateItem[], depth = 0): string {
-    return items.map((item) => {
-      const line = `${'  '.repeat(depth)}${itemText(item)}`
-      const children = listTemplateItemsToPlainText(item.children, depth + 1)
-      return children ? `${line}\n${children}` : line
-    }).join('\n')
-  }
-
 
   function isRichTextActive() {
     return document.activeElement instanceof HTMLElement && document.activeElement.matches('[data-rich-text-input]')
@@ -7134,6 +7117,7 @@ return rows`
 <svelte:window
   on:keydown|capture={handleGlobalKeydown}
   on:paste|capture={handleNativeEditorPaste}
+  on:paste={(event) => { if (!calendarCheck || ideaSort) pasteCopiedCodeIntoField(event) }}
   on:copy={copySelectedCode}
   on:cut={copySelectedCode}
   on:keyup|capture={handleGlobalKeyup}
