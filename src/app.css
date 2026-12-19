@@ -5335,11 +5335,7 @@ a[href^="balance://page/settings"] {
 }
 
 .app-shell .notes-workspace > .notes-drawer ~ .note-document {
-  padding-left: max(56px, var(--note-gutter));
-}
-
-.app-shell.page-maximized .notes-workspace > .notes-drawer ~ .note-document {
-  padding-left: max(clamp(56px, 6vw, 80px), var(--note-gutter));
+  padding-left: max(56px, 5%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5595,7 +5591,7 @@ a[href^="balance://page/settings"] {
 .note-document {
   min-width: 0;
   min-height: 0;
-  padding: 0 max(clamp(18px, 6vw, 80px), var(--note-gutter)) clamp(18px, 4vw, 48px);
+  padding: 0 5% clamp(18px, 4vw, 48px);
   overflow-x: clip;
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -5611,7 +5607,7 @@ a[href^="balance://page/settings"] {
 
 @media (min-width: 761px) {
   .app-shell:not(.page-maximized) .note-document {
-    padding: 0 max(clamp(16px, 2.5vw, 32px), var(--note-gutter)) 28px;
+    padding-bottom: 28px;
   }
 
   .app-shell:not(.page-maximized) .note-document-head {
@@ -6221,14 +6217,13 @@ textarea.note-title {
   margin-top: clamp(18px, 4vw, 48px);
 }
 
-/* Notes page type: a serif writing face in a centred column. Sizes are set
-   before the app and Notes zooms (1.1 each), so the body renders at 17.5px and
-   the column at 780px. Font themes point --font-note back at their own face. */
+/* Notes page type: a serif writing face. Sizes are set before the app and Notes
+   zooms (1.1 each), so the body renders at 17.5px. Font themes point
+   --font-note back at their own face. */
 .note-document {
   --font-content: var(--font-note);
   --note-page-size: 14.5px;
   --note-page-line: 1.75;
-  --note-gutter: calc((100% - 645px) / 2);
 }
 
 .note-document .lexical-note-editor {

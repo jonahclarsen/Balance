@@ -12,8 +12,6 @@ test('wrapped list rows resize with the pane when IMAX toggles', async ({ harnes
     item({ kind: 'checklist', html: long }),
     item({ html: long }),
   ]
-  // Narrow enough that the regular pane is under the note column's width, so IMAX rewraps it.
-  await harness.page.setViewportSize({ width: 900, height: 820 })
   await harness.boot({ notes: [note] })
 
   const rowsFitText = () => harness.editorRoot().evaluate((root) => Array.from(root.querySelectorAll<HTMLElement>('.note-block'))
