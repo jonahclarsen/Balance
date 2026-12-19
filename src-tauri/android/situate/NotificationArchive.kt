@@ -1,8 +1,10 @@
 package app.balance.local
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.service.notification.StatusBarNotification
@@ -58,14 +60,40 @@ class NotificationArchive(private val context: Context, directory: File = contex
         return JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
     }
     private fun words(text: String) = text.lowercase(java.util.Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.distinct().take(500)
+    private data class Message(val identity: String, val title: String, val text: String)
+    /**
+     * A chat reuses one notification, replacing its text as messages arrive, are edited or are
+     * deleted. Each distinct message gets its own identity, so the original is never overwritten.
+     */
+    private fun chatMessages(sbn: StatusBarNotification, title: String): List<Message> {
+        val extras=sbn.notification.extras
+        @Suppress("DEPRECATION")
+        val all=extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.mapNotNull { it as? Bundle }.orEmpty()
+        // A message without a sender is the phone owner's own reply.
+        val received=all.filter { it.containsKey("sender") || it.containsKey("sender_person") }.ifEmpty { all }
+        val conversation=extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty()
+        return received.map {
+            val sender=it.getCharSequence("sender")?.toString().orEmpty(); val text=it.getCharSequence("text")?.toString().orEmpty()
+            val name=listOf(conversation,sender).filter { part -> part.isNotBlank() }.distinct().joinToString(": ").ifEmpty { title }
+            Message("message:"+JSONArray(listOf(sbn.key,it.getLong("time"),sender,text)),name.take(4096),text.take(32768))
+        }
+    }
     fun record(sbn: StatusBarNotification, blockedModes: List<String>, modes: List<String>) {
         val notification=sbn.notification
         val extras=notification.extras
         val title=extras.getCharSequence("android.title")?.toString().orEmpty().take(4096)
         val text=(extras.getCharSequence("android.bigText") ?: extras.getCharSequence("android.text"))?.toString().orEmpty().take(32768)
         val appName=try { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(sbn.packageName,0)).toString() } catch(_: Exception) { sbn.packageName }
-        val value=JSONObject().put("appName",appName).put("blockedModes",JSONArray(blockedModes)).put("app",sbn.packageName).put("title",title).put("text",text).put("received",sbn.postTime).put("modes",JSONArray(modes))
-        store(tag("identity:"+sbn.key),value,notification.contentIntent)
+        fun value(title: String,text: String)=JSONObject().put("appName",appName).put("blockedModes",JSONArray(blockedModes)).put("app",sbn.packageName).put("title",title).put("text",text).put("received",sbn.postTime).put("modes",JSONArray(modes))
+        val messages=chatMessages(sbn,title)
+        if(messages.isEmpty()) { store(tag("identity:"+sbn.key),value(title,text),notification.contentIntent); return }
+        for(message in messages) {
+            val identity=tag(message.identity)
+            // Every update repeats the chat's earlier messages; keep them as first received.
+            val known=db.rawQuery("SELECT id FROM notifications WHERE identity=?",arrayOf(identity)).use { if(it.moveToFirst()) it.getLong(0) else null }
+            if(known==null) store(identity,value(message.title,message.text),notification.contentIntent)
+            else notification.contentIntent?.let { synchronized(intents) { intents[known]=it } }
+        }
     }
     internal fun store(identity: String,value: JSONObject,intent: PendingIntent?=null) {
         val received=value.getLong("received"); val modes=value.getJSONArray("modes"); val app=value.getString("app")

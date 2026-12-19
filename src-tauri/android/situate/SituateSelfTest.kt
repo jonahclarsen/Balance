@@ -70,7 +70,24 @@ object SituateSelfTest {
                 archive.store("fixture42",fixture(42).put("text","replacement"))
                 check(archive.list(JSONObject().put("search","needle42")).getJSONArray("rows").length()==0)
                 check(archive.list(JSONObject().put("search","replacement")).getJSONArray("rows").length()==1)
-                val output=java.io.StringWriter();archive.export(output);check(output.toString().lineSequence().filter { it.isNotBlank() }.count()==150)
+                // One chat notification, updated as messages arrive and the first is deleted.
+                fun chat(posted: Long, vararg texts: Pair<String?, String>) {
+                    val style=android.app.Notification.MessagingStyle("Synthetic owner")
+                    texts.forEachIndexed { i,(sender,text) -> style.addMessage(text,5000L+i,sender as CharSequence?) }
+                    val notification=android.app.Notification.Builder(context,"situate").setSmallIcon(android.R.drawable.ic_lock_idle_lock).setStyle(style).build()
+                    @Suppress("DEPRECATION")
+                    archive.record(android.service.notification.StatusBarNotification("test.chat","test.chat",1,null,android.os.Process.myUid(),0,0,notification,android.os.Process.myUserHandle(),posted),listOf("dolo"),listOf("dolo"))
+                }
+                fun chats()=archive.list(JSONObject().put("app","test.chat")).getJSONArray("rows").let { rows -> (0 until rows.length()).map { rows.getJSONObject(it) } }
+                chat(6000,"Synthetic friend" to "chatfirst")
+                chat(6001,"Synthetic friend" to "chatfirst","Synthetic friend" to "chatsecond",null to "chatreply")
+                check(chats().map { it.getString("text") }==listOf("chatsecond","chatfirst")) { "Chat messages were overwritten" }
+                check(chats().last().getLong("received")==6000L) { "A repeated message changed its time" }
+                check(chats().all { it.getString("title")=="Synthetic friend" }) { "Chat sender missing" }
+                chat(6002,"Synthetic friend" to "This message was deleted.","Synthetic friend" to "chatsecond")
+                check(archive.list(JSONObject().put("search","chatfirst")).getJSONArray("rows").length()==1) { "A deleted message lost its original" }
+                check(chats().size==3) { "Chat messages were duplicated" }
+                val output=java.io.StringWriter();archive.export(output);check(output.toString().lineSequence().filter { it.isNotBlank() }.count()==153)
             }
             for(file in directory.listFiles().orEmpty()) {
                 val bytes=file.readBytes().toString(Charsets.ISO_8859_1)

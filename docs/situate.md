@@ -202,6 +202,11 @@ silenced since it turned on, except Discord's: **Show** lists them by app, and t
 one opens it like an entry in history. The offer closes after one minute. Choosing
 **Show** gives the list its own minute before it closes. Each notification is offered once.
 
+In chats, each message is a separate entry that keeps its original text and time, so
+later messages, edits and deletions don't replace it. A message deleted before Android
+delivers it to Situate can't be kept. When Android reconnects the listener, notifications
+still showing are added to the history.
+
 Search whole words, filter by app or mode, show blocked entries, or sort by when
 received or opened from this archive. “Opened here” is not a claim that Balance
 knows when a notification was read elsewhere. Original notification actions are

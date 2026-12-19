@@ -182,7 +182,25 @@ class SituateNotifications : NotificationListenerService() {
         private val archiver = Executors.newSingleThreadExecutor()
     }
 
+    private class Archived(val sbn: StatusBarNotification, val blocked: List<String>, val targeted: List<String>)
+
     private val sweepQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Set on connect: notifications posted while unbound never reached onNotificationPosted.
+    private val catchUp = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    // Archive after silencing; a full disk or unavailable key must not delay it.
+    private fun archive(entries: List<Archived>, done: () -> Unit = {}) {
+        val appContext = applicationContext
+        archiver.execute {
+            try {
+                NotificationArchive(appContext).use { archive ->
+                    var failed = false
+                    for (entry in entries) try { archive.record(entry.sbn, entry.blocked, entry.targeted) } catch (_: Exception) { failed = true }
+                    if (!failed) done()
+                }
+            } catch (_: Exception) { /* Never log notification contents or keys. */ }
+        }
+    }
 
     /** Silences notifications already showing from apps an active mode blocks. */
     private fun sweep() {
@@ -221,6 +239,7 @@ class SituateNotifications : NotificationListenerService() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(boundary, filter, permission, main, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(boundary, filter, permission, main)
         boundaryRegistered = true
+        catchUp.set(true)
         sweep()
     }
     private fun stopWatching() {
@@ -259,8 +278,7 @@ class SituateNotifications : NotificationListenerService() {
                     }
                 }
             } catch (_: Exception) { /* Never log notification contents or keys. */ }
-            // Archive after silencing; a full disk or unavailable key must not delay it.
-            archiver.execute { try { NotificationArchive(appContext).use { it.record(sbn, blocked, targeted) } } catch (_: Exception) { } }
+            archive(listOf(Archived(sbn, blocked, targeted)))
         }
     }
     private fun sweepActive() {
@@ -276,8 +294,16 @@ class SituateNotifications : NotificationListenerService() {
             }
             if (tracing) android.util.Log.i("BalanceSituate", "Notification sweep")
             val active = activeNotifications ?: return
-            val blocked = active.filter { !SituateRedaction.redacted(it.notification) && BalanceSituate.blocked(status, applicationContext, it.packageName).isNotEmpty() }
+            val readable = active.filter { !SituateRedaction.redacted(it.notification) }
+            val blocked = readable.filter { BalanceSituate.blocked(status, applicationContext, it.packageName).isNotEmpty() }
             if (blocked.isNotEmpty()) cancelNotifications(blocked.map { it.key }.toTypedArray())
+            if (catchUp.getAndSet(false)) {
+                fun modes(sbn: StatusBarNotification, activeOnly: Boolean) =
+                    BalanceSituate.blocked(status, applicationContext, sbn.packageName, activeOnly).map { it.getString("id") }
+                archive(readable.map { Archived(it, modes(it, true), modes(it, false)) }) {
+                    if (tracing) android.util.Log.i("BalanceSituate", "Notification catch-up: ${readable.size}")
+                }
+            }
             blocked.forEach { SituateCodeNotices.post(applicationContext, it, status) }
         } catch (_: Exception) { }
     }

@@ -331,7 +331,11 @@ adb shell cmd notification post -t Situate-missed situate-ci-missed SYNTHETIC_BL
 wait_for notification_present situate-ci-missed
 adb shell cmd notification post -t Situate-missed-code situate-ci-missed-code SYNTHETIC_CODE_582914
 wait_for notification_present situate-ci-missed-code
+catch_ups() { adb logcat -d -s BalanceSituate:I | grep -c "Notification catch-up: [1-9]" || true; }
+catch_ups_before=$(catch_ups)
+caught_up() { (( $(catch_ups) > catch_ups_before )); }
 adb shell cmd notification allow_listener "$LISTENER"
+wait_for caught_up
 wait_for notification_absent situate-ci-missed-code
 wait_for code_notice_present 582914
 wait_for notification_absent situate-ci-missed
