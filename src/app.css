@@ -7004,31 +7004,6 @@ textarea.note-title {
   .idea-group-button.shaking { animation: none; }
 }
 
-.idea-import {
-  display: grid;
-  gap: 12px;
-}
-
-.idea-import-input {
-  width: 100%;
-  min-height: 160px;
-  resize: vertical;
-  font: inherit;
-}
-
-.idea-import-preview {
-  margin: 0;
-  max-height: 200px;
-  overflow-y: auto;
-  padding-left: 22px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.idea-import-preview .muted {
-  color: var(--muted);
-}
-
 /* Inline code typed with backticks in tasks, days, lists and notes. */
 :where(code) {
   padding: 0.05em 0.3em;

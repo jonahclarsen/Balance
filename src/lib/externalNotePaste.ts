@@ -134,7 +134,13 @@ export async function readExternalPasteContent(data: DataTransfer): Promise<{ ht
 
 // Capture above the Notes editor, then replay through its normal paste handler.
 // Selection replacement and single-step undo stay authoritative.
-export function externalNotePaste(root: HTMLElement, context: string) {
+// `convert` reshapes every paste, plain text included, before it is replayed.
+type PasteContent = { html: string; text: string }
+type ExternalNotePasteOptions = string | { context: string; convert: (content: PasteContent) => PasteContent }
+
+export function externalNotePaste(root: HTMLElement, options: ExternalNotePasteOptions) {
+  let context = typeof options === 'string' ? options : options.context
+  const convert = typeof options === 'string' ? null : options.convert
   const prepared = new WeakSet<Event>()
   let busy = false
   let destroyed = false
@@ -148,7 +154,7 @@ export function externalNotePaste(root: HTMLElement, context: string) {
     const plain = data.getData('text/plain')
     // Let the existing image-only handler import a standalone raster.
     if (!html && Array.from(data.files).some((file) => file.type.startsWith('image/'))) return
-    if (!html && !isTauri()) return
+    if (!html && !convert && !isTauri()) return
     event.preventDefault()
     event.stopImmediatePropagation()
     if (busy) return
@@ -158,10 +164,11 @@ export function externalNotePaste(root: HTMLElement, context: string) {
     const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null
     const files = Array.from(data.files).filter((file) => file.type.startsWith('image/'))
     void (async () => {
-      const content = await readExternalPasteContent(data)
+      const read = await readExternalPasteContent(data)
+      const content = convert ? convert(read) : read
       const text = content.text
       let richHTML = content.html
-      if (richHTML) richHTML = await importNotePasteImages(richHTML, files)
+      if (richHTML && !convert) richHTML = await importNotePasteImages(richHTML, files)
       if (destroyed || context !== originalContext || !target.isConnected || !range || !root.contains(range.commonAncestorContainer)) return
       target.focus({ preventScroll: true })
       selection?.removeAllRanges()
@@ -176,7 +183,7 @@ export function externalNotePaste(root: HTMLElement, context: string) {
   }
   root.addEventListener('paste', paste, true)
   return {
-    update(value: string) { context = value },
+    update(value: ExternalNotePasteOptions) { context = typeof value === 'string' ? value : value.context },
     destroy() { destroyed = true; root.removeEventListener('paste', paste, true) },
   }
 }

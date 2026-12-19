@@ -798,55 +798,96 @@ test('a day keeps its sort progress across trash, cut and reopening', async ({ p
   await expect(hint).toHaveText('2/4 sorted · 2 in list')
 })
 
-test('pasted lists import as ideas and open the sorter; trash clears after 30 days', async ({ page }, testInfo) => {
+// Pastes into the import list the way another app's clipboard arrives.
+async function pasteImport(page: Page, html: string, text: string) {
+  await page.getByRole('textbox', { name: 'Ideas to import' }).evaluate((element, [html, text]) => {
+    const data = new DataTransfer()
+    if (html) data.setData('text/html', html!)
+    data.setData('text/plain', text!)
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, [html, text])
+}
+
+async function openImport(page: Page) {
+  await page.locator('.ideas-panel').getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Ideas to import' })).toBeFocused()
+}
+
+test('a pasted list is edited in place with its formatting, then imports to Backlog', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
   await open(page)
   await openView(page, 'Ideas')
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  const paste = page.getByRole('textbox', { name: 'Ideas to import' })
-  await expect(paste).toBeFocused()
-  await paste.evaluate((element) => {
-    const data = new DataTransfer()
-    data.setData('text/html', '<div>Synthetic gamma<br>Synthetic delta</div><ul><li><p>Synthetic beta</p></li><li>Synthetic alpha<ul><li>Synthetic alpha child</li></ul></li></ul>')
-    data.setData('text/plain', 'Synthetic gamma\nSynthetic delta\nSynthetic beta\nSynthetic alpha\n  Synthetic alpha child')
-    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-  })
-  await page.getByRole('button', { name: 'Import 4 ideas (5 with sub-items) · 11 words' }).click()
-  await expectIdea(page, 1, 4)
+  const list = page.getByRole('textbox', { name: 'Ideas to import' })
+  const importRows = list.locator('.note-text')
+
+  await openImport(page)
+  await pasteImport(page,
+    '<div>Synthetic gamma<br>Synthetic delta</div><ul><li><p>Synthetic <b>beta</b></p></li><li><a href="https://example.com/alpha">Synthetic alpha</a><ul><li>Synthetic alpha child</li></ul></li></ul>',
+    'Synthetic gamma\nSynthetic delta\nSynthetic beta\nSynthetic alpha\n  Synthetic alpha child')
+  await expect(importRows).toHaveText(['Synthetic gamma', 'Synthetic delta', 'Synthetic beta', 'Synthetic alpha', 'Synthetic alpha child'])
+  await expect(importRows.nth(2).locator('strong')).toHaveText('beta')
+  const dialog = page.getByRole('dialog', { name: 'Import to Backlog' })
+  const count = dialog.getByRole('status')
+  await expect(count).toHaveText('4 ideas (5 with sub-items) · 11 words')
+
+  // Rows are edited in the list, and undo stays within it.
+  await page.keyboard.type(' typed')
+  await expect(count).toHaveText('4 ideas (5 with sub-items) · 12 words')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(count).toHaveText('4 ideas (5 with sub-items) · 11 words')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(importRows.last()).toHaveText('Synthetic alpha child typed')
+
+  // A press outside keeps the draft.
+  await page.mouse.click(testInfo.project.use.viewport!.width - 6, 6)
+  await expect(list).toBeVisible()
+
+  await list.press('ControlOrMeta+Enter')
+  await expect(list).toBeHidden()
+  await expect(sorter(page)).toHaveCount(0)
+  await expect(rows(page, 'backlog')).toHaveText(['Synthetic gamma', 'Synthetic delta', 'Synthetic beta', 'Synthetic alpha', 'Synthetic alpha child typed'])
+  await expect(rows(page, 'backlog').nth(2).locator('strong')).toHaveText('beta')
+  await expect(rows(page, 'backlog').nth(3).locator('a')).toHaveAttribute('href', 'https://example.com/alpha')
+  expect((await groups(page)).backlog).toEqual(['Synthetic gamma', 'Synthetic delta', 'Synthetic beta', 'Synthetic alpha'])
+
+  // Balance task blocks, Apple Notes markup and plain lists all become rows, in one go.
+  await openImport(page)
+  await pasteImport(page, '', '<balance>\n- Synthetic **task** one\n  - Synthetic sub task\n- Synthetic task two\n</balance>')
+  await expect(importRows).toHaveText(['Synthetic **task** one', 'Synthetic sub task', 'Synthetic task two'])
+  await list.press('Enter')
+  await pasteImport(page, `<html><head><style>p.p1 {font: 20px 'Helvetica Neue'} li.li2 {font: 13px 'Helvetica Neue'}</style></head><body><p class="p1"><b>Synthetic apple title</b></p><ul class="ul1"><li class="li2">Synthetic apple bullet</li><li class="li2">Synthetic apple <i>second</i></li></ul></body></html>`,
+    'Synthetic apple title\n\t• Synthetic apple bullet\n\t• Synthetic apple second')
+  await expect(importRows).toHaveCount(6)
+  await list.press('Enter')
+  const plain = Array.from({ length: 12 }, (_, index) => `- Synthetic plain ${index}`)
+  await pasteImport(page, '', plain.join('\n'))
+  await expect(importRows).toHaveCount(18)
+  await expect(importRows.last()).toHaveText('Synthetic plain 11')
+  await expect(count).toContainText('17 ideas')
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(rows(page, 'backlog')).toHaveCount(23)
+  await expect(rows(page, 'backlog').nth(10).locator('em')).toHaveText('second')
+})
+
+test("an idea's children check off in the sorter; trash clears after 30 days", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await storeCall(page, `
+    const parent = plannerStore.addIdea('Synthetic alpha')
+    const child = plannerStore.addIdea('Synthetic alpha child')
+    plannerStore.moveIdeaItem('bucket_proposition', child, parent, 'inside')
+    plannerStore.addIdea('Synthetic delta')
+  `)
+  await openView(page, 'Ideas')
+  await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
   const child = sorter(page).locator('.idea-sort-child')
   await expect(child).toHaveText(['Synthetic alpha child'])
-  // Children check off from the sorter like the idea itself, without advancing.
+  // Children check off like the idea itself, without advancing.
   await child.getByRole('checkbox', { name: 'Complete item' }).check()
   await expect(child.locator('.idea-sort-child-text')).toHaveClass(/done/)
-  await expectIdea(page, 1, 4)
+  await expectIdea(page, 1, 2)
   await expect.poll(() => storeCall(page, "let value; plannerStore.subscribe((state) => { value = state })(); return value.ideaBuckets.find((group) => group.kind === 'proposition').items.find((item) => item.text === 'Synthetic alpha').children[0].done")).toBe(true)
   await page.keyboard.press('Escape')
-  await expect(rows(page, 'proposition')).toHaveText(['Synthetic gamma', 'Synthetic delta', 'Synthetic beta', 'Synthetic alpha', 'Synthetic alpha child'])
-
-  // Balance task blocks and Apple Notes markup go through the notes paste parser.
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await paste.evaluate((element) => {
-    const data = new DataTransfer()
-    data.setData('text/plain', '<balance>\n- Synthetic **task** one\n  - Synthetic sub task\n- Synthetic task two\n</balance>')
-    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-  })
-  await page.getByRole('button', { name: /^Import 2 ideas/ }).click()
-  await page.keyboard.press('Escape')
-  await expect(rows(page, 'proposition').nth(0)).toHaveText('Synthetic **task** one')
-  await expect(rows(page, 'proposition').nth(2)).toHaveText('Synthetic task two')
-
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await paste.evaluate((element) => {
-    const data = new DataTransfer()
-    data.setData('text/html', `<html><head><style>p.p1 {font: 20px 'Helvetica Neue'} li.li2 {font: 13px 'Helvetica Neue'}</style></head><body><p class="p1"><b>Synthetic apple title</b></p><ul class="ul1"><li class="li2">Synthetic apple bullet</li><li class="li2">Synthetic apple <i>second</i></li></ul></body></html>`)
-    data.setData('text/plain', 'Synthetic apple title\n\t• Synthetic apple bullet\n\t• Synthetic apple second')
-    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-  })
-  await page.getByRole('button', { name: /^Import 3 ideas/ }).click()
-  await page.keyboard.press('Escape')
-  await expect(rows(page, 'proposition').nth(0)).toHaveText('Synthetic apple title')
-  await expect(rows(page, 'proposition').nth(2)).toHaveText('Synthetic apple second')
-  await expect(rows(page, 'proposition').nth(2).locator('em')).toHaveText('second')
 
   await pane(page, 'proposition').locator('[data-plan-item-id]').filter({ hasText: 'Synthetic delta' }).getByRole('button', { name: 'Select item' }).click()
   await page.keyboard.press('t')
@@ -981,23 +1022,16 @@ test('generating a day sorts the set number of Backlog ideas after new ones', as
   expect(await groups(page)).toMatchObject({ backlog: ['Synthetic three', 'Synthetic four'] })
 })
 
-test('importing with Backlog open adds to it without sorting', async ({ page }) => {
+test('Backlog shows once it holds an idea and sorts from the top', async ({ page }) => {
   await open(page)
   await openView(page, 'Ideas')
-  // Backlog's card shows only once it holds an idea.
   await expect(card(page, 'proposition')).toBeVisible()
   await expect(card(page, 'backlog')).toHaveCount(0)
-  await storeCall(page, "plannerStore.addIdea('Synthetic zero', 'backlog')")
+  await storeCall(page, "plannerStore.addIdea('Synthetic one', 'backlog'); plannerStore.addIdea('Synthetic two', 'backlog')")
   await expect(page.locator('.idea-group-card').first()).toContainText('Backlog')
   await card(page, 'backlog').click()
-  await page.locator('.ideas-panel').getByRole('button', { name: 'Import', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Import ideas' })
-  await dialog.getByRole('textbox').fill('Synthetic one\nSynthetic two')
-  await dialog.locator('button[type="submit"]').click()
-  await expect(rows(page, 'backlog')).toHaveText(['Synthetic zero', 'Synthetic one', 'Synthetic two'])
-  await expect(sorter(page)).toHaveCount(0)
   await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
-  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic zero')
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic one')
 })
 
 test('a due review blocks day generation until every older idea is sorted', async ({ page }, testInfo) => {

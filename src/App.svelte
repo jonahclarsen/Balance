@@ -3463,17 +3463,11 @@ return rows`
     if (queue.length > 0) void askIdeaSort(queue, 'Sort Proposition Party', { onNewIdea: () => {} })
   }
 
+  // Backlog's daily sorts get to imported ideas.
   function importIdeas(items: PlanItem[]) {
     ideaImportOpen = false
-    // Backlog takes imports as they are; its daily sorts get to them.
-    if (activeIdeaGroup === 'backlog') {
-      plannerStore.importIdeas(items, 'backlog')
-      return
-    }
-    showIdeaGroup('proposition')
-    const ids = new Set(plannerStore.importIdeas(items))
-    const queue = ideaGroupItems($plannerStore.ideaBuckets, 'proposition').filter((item) => ids.has(item.id))
-    if (queue.length > 0) void askIdeaSort(queue, 'Sort imported ideas', { onNewIdea: () => {} })
+    plannerStore.importIdeas(items, 'backlog')
+    showIdeaGroup('backlog')
   }
 
   function handleQuickAddKeydown(_editor: HTMLDivElement, event: KeyboardEvent) {
@@ -4893,8 +4887,8 @@ return rows`
       // fields saved on blur) would make global undo jump to an unrelated
       // change. Let the browser undo and redo it in the field instead.
       if (isTypingUnrecorded()) return
-      // Situate rules live outside the planner history, so their text
-      // fields keep the browser's own undo.
+      // Situate rules and the idea import list live outside the planner
+      // history, so their fields keep their own undo.
       if (isNativeUndoField()) return
     }
 
@@ -4940,7 +4934,7 @@ return rows`
 
   function isNativeUndoField() {
     const active = document.activeElement
-    return (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && !!active.closest('[data-native-undo]')
+    return active instanceof HTMLElement && active.matches('input, textarea, [contenteditable="true"]') && !!active.closest('[data-native-undo]')
   }
 
   function handleGlobalKeyup(event: KeyboardEvent) {
@@ -9019,7 +9013,7 @@ return rows`
     {/if}
 
     {#if ideaImportOpen}
-      <IdeaImportModal onImport={importIdeas} onClose={() => (ideaImportOpen = false)} />
+      <IdeaImportModal onImport={importIdeas} onClose={() => (ideaImportOpen = false)} onOpenLink={(link) => openLink(link, null)} />
     {/if}
 
     {#if metricOverlay && metricOverlayMetric}

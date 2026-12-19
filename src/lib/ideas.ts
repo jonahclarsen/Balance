@@ -2,7 +2,7 @@ import { parseNoteBlocksFromClipboard, type ParsedNoteClipboardItem } from './no
 import { copiedCodeHTML, htmlLines } from './copiedCode'
 import { createPlanItem, escapeHTML, htmlToPlainText, linkifyExternalURLs, sanitizeInlineHTML, todayISO, shiftISODate, wordCount } from './planner'
 import { parsePlainTaskClipboard, parseTaskClipboardAsNoteBlocks } from './taskClipboard'
-import type { Id, IdeaGroup, IdeaGroupKind, IdeaItem, PlanItem } from './types'
+import type { Id, IdeaGroup, IdeaGroupKind, IdeaItem, NoteItem, PlanItem } from './types'
 
 export type IdeaGroupMeta = { kind: IdeaGroupKind; id: Id; label: string; key: string }
 
@@ -266,6 +266,22 @@ export function parseIdeaImport(html: string, text: string): PlanItem[] {
     if (fromNotes.length > 0) return fromNotes
   }
   return parseIdeaImportText(text)
+}
+
+// Parsed ideas as a nested checklist, for pasting into the import list.
+export function ideaListHTML(items: PlanItem[]): string {
+  const rows = items.map((item) =>
+    `<li${item.done ? ' class="checked"' : ''}>${item.html || escapeHTML(item.text)}${item.children.length ? ideaListHTML(item.children) : ''}</li>`)
+  return `<ul class="checklist">${rows.join('')}</ul>`
+}
+
+// The import list's rows as ideas. Blank rows go, leaving their sub-items.
+export function ideasFromNoteItems(items: NoteItem[]): PlanItem[] {
+  return items.flatMap((item) => {
+    const children = ideasFromNoteItems(item.children)
+    if (!item.text.trim() && !item.html.includes('<img')) return children
+    return [{ ...createPlanItem(item.text), html: item.html, done: item.done, children }]
+  })
 }
 
 export function countIdeas(items: PlanItem[]): number {

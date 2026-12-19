@@ -1,93 +1,116 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
   import OverlayModal from './OverlayModal.svelte'
-  import { readExternalPasteContent } from './externalNotePaste'
-  import { copiedCodeHTML } from './copiedCode'
-  import { countIdeas, countIdeaWords, parseIdeaImport, parseIdeaImportText } from './ideas'
-  import { htmlToPlainTextWithBreaks } from './planner'
-  import type { PlanItem } from './types'
+  import { externalNotePaste } from './externalNotePaste'
+  import { countIdeas, countIdeaWords, ideaListHTML, ideasFromNoteItems, parseIdeaImport } from './ideas'
+  import NoteEditorHost from './noteEditor/NoteEditorHost.svelte'
+  import type { NoteEditorStore } from './noteEditor/NoteEditorAdapter'
+  import { createNoteItem, patchNoteChecklistItemsDone, reconcileNoteChecklistItems } from './planner'
+  import type { ItemLink } from './planner'
+  import type { NoteItem, PlanItem } from './types'
 
-  // Pasting a list from Apple Notes or Notesnook turns each top-level bullet
-  // (or line) into an idea; nested bullets become sub-items.
+  // One checklist to paste into and tidy before importing: each top-level row
+  // becomes an idea and nested rows its sub-items. The draft lives only here,
+  // in the Notes editor, with its own undo.
   export let onImport: (items: PlanItem[]) => void
   export let onClose: () => void
+  export let onOpenLink: (link: ItemLink) => void = () => {}
 
-  let input: HTMLTextAreaElement | null = null
-  let draft = ''
-  let pasted: PlanItem[] | null = null
+  const TYPING_MERGE_MS = 1000
 
-  $: items = pasted ?? parseIdeaImportText(draft)
+  let note: { id: string; items: NoteItem[] } = { id: 'idea-import', items: [createNoteItem('', 'checklist')] }
+  let historyRevision = 0
+  let past: NoteItem[][] = []
+  let future: NoteItem[][] = []
+  let typing: { key: string; at: number } | null = null
+
+  $: items = ideasFromNoteItems(note.items)
   $: total = countIdeas(items)
   $: words = countIdeaWords(items)
 
-  onMount(async () => {
-    await tick()
-    input?.focus()
-  })
-
-  // Same clipboard reading as a paste into Notes, so Apple Notes, Notesnook
-  // and Balance task blocks all arrive the way the notes parser expects.
-  function handlePaste(event: ClipboardEvent) {
-    const data = event.clipboardData
-    if (!data) return
-    event.preventDefault()
-    void readExternalPasteContent(data).then(({ html, text }) => {
-      const parsed = parseIdeaImport(html, text)
-      if (parsed.length === 0) {
-        draft = text
-        pasted = null
-        return
-      }
-      pasted = parsed
-      const copied = copiedCodeHTML(text)
-      draft = (copied ? htmlToPlainTextWithBreaks(copied) : text) || parsed.map((item) => item.text).join('\n')
-    })
+  function commit(next: NoteItem[], typingKey: string | null = null) {
+    const now = Date.now()
+    if (!typingKey || typing?.key !== typingKey || now - typing.at > TYPING_MERGE_MS) past = [...past, note.items]
+    typing = typingKey ? { key: typingKey, at: now } : null
+    future = []
+    note = { ...note, items: next }
   }
 
-  function handleInput() {
-    // Typing after a paste re-parses the plain text instead.
-    pasted = null
+  function travel(from: NoteItem[][], to: NoteItem[][]): [NoteItem[][], NoteItem[][]] {
+    const target = from.at(-1)
+    if (!target) return [from, to]
+    const left = [...to, note.items]
+    note = { ...note, items: target }
+    historyRevision += 1
+    typing = null
+    return [from.slice(0, -1), left]
+  }
+
+  function patchItem(list: NoteItem[], itemId: string, patch: Partial<NoteItem>): NoteItem[] {
+    return list.map((item) => item.id === itemId ? { ...item, ...patch } : { ...item, children: patchItem(item.children, itemId, patch) })
+  }
+
+  const store: NoteEditorStore = {
+    patchNoteItem: (_noteId, itemId, patch, options) =>
+      commit(patchItem(note.items, itemId, patch), options?.mergeHistory === false ? null : options?.mergeKey ?? itemId),
+    patchNoteItemsDone: (_noteId, itemIds, done) => commit(patchNoteChecklistItemsDone(note.items, itemIds, done)),
+    replaceNoteItems: (_noteId, next) => commit(reconcileNoteChecklistItems(next)),
+  }
+
+  // Every paste arrives as ideas do: checklist rows keeping their formatting
+  // and nesting. A single line joins the row it is pasted into.
+  function convertPaste({ html, text }: { html: string; text: string }) {
+    const ideas = parseIdeaImport(html, text)
+    const [first] = ideas
+    if (!first) return { html: '', text }
+    if (ideas.length === 1 && first.children.length === 0) return { html: first.html, text: first.text }
+    return { html: ideaListHTML(ideas), text: '' }
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault()
-      submit()
-    }
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) submit()
   }
 
   function submit() {
-    if (items.length === 0) return
-    onImport(items)
+    if (items.length > 0) onImport(items)
   }
 </script>
 
-<OverlayModal title="Import ideas" z={70} maxWidth={560} {onClose}>
-  <form class="idea-import" on:submit|preventDefault={submit}>
-    <textarea
-      class="idea-import-input"
-      rows="8"
-      placeholder="Paste a list: each bullet or line becomes an idea"
-      aria-label="Ideas to import"
-      bind:this={input}
-      bind:value={draft}
-      on:paste={handlePaste}
-      on:input={handleInput}
-      on:keydown={handleKeydown}
-    ></textarea>
-    {#if items.length > 0}
-      <ol class="idea-import-preview" aria-label="Import preview">
-        {#each items.slice(0, 8) as item (item.id)}
-          <li>{item.text}{#if item.children.length > 0}<span class="muted"> +{countIdeas(item.children)}</span>{/if}</li>
-        {/each}
-        {#if items.length > 8}<li class="muted">… and {items.length - 8} more</li>{/if}
-      </ol>
-    {/if}
+<OverlayModal title="Import to Backlog" z={70} maxWidth={720} fill phoneFill closeOnBackdrop={items.length === 0} {onClose}>
+  <!-- Only adds Cmd/Ctrl+Enter to submit. -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <form class="idea-import" data-native-undo on:submit|preventDefault={submit} on:keydown|capture={handleKeydown}>
+    <div class="idea-import-list" use:externalNotePaste={{ context: note.id, convert: convertPaste }}>
+      <NoteEditorHost
+        {note}
+        {historyRevision}
+        {store}
+        ariaLabel="Ideas to import"
+        autoFocus
+        {onOpenLink}
+        onUndo={() => { [past, future] = travel(past, future) }}
+        onRedo={() => { [future, past] = travel(future, past) }}
+      />
+    </div>
     <div class="modal-actions">
+      {#if items.length > 0}
+        <span class="idea-import-count" role="status">{items.length} {items.length === 1 ? 'idea' : 'ideas'}{total > items.length ? ` (${total} with sub-items)` : ''} · {words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>
+      {/if}
       <button type="button" on:click={onClose}>Cancel</button>
-      <button class="primary" type="submit" disabled={items.length === 0}>
-        {items.length === 0 ? 'Import' : `Import ${items.length} ${items.length === 1 ? 'idea' : 'ideas'}${total > items.length ? ` (${total} with sub-items)` : ''} · ${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`}
-      </button>
+      <button class="primary" type="submit" disabled={items.length === 0}>Import</button>
     </div>
   </form>
 </OverlayModal>
+
+<style>
+  .idea-import { display: flex; flex-direction: column; gap: 12px; }
+  .idea-import-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .idea-import .modal-actions { flex: none; align-items: center; }
+  .idea-import-count { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: 13px; }
+  /* Formatting comes from shortcuts and the slash menu; on phones the toolbar
+     still docks above the keyboard, which moves it out of this wrapper. */
+  .idea-import :global(.note-format-toolbar) { display: none; }
+  .idea-import :global(.note-single-block .note-text[data-placeholder]::before) { content: 'Paste or type a list'; }
+</style>

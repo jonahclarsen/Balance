@@ -26,6 +26,8 @@
   // document, the workspace, or the page depending on layout).
   export let scrollContainer: () => HTMLElement | null = () => null
   export let ariaLabel = 'Note text'
+  // Puts the caret in the first row once the editor loads.
+  export let autoFocus = false
   export let viewStatesByNote: ReadonlyMap<Id, NoteViewState> = new Map()
   export let onViewStateChange: (noteId: Id, state: NoteViewState) => void = () => {}
 
@@ -133,6 +135,7 @@
     ready = true
     openedNoteId = null
     syncNote()
+    if (autoFocus && note.items[0]) focusItem(note.items[0].id)
   }
 
   function teardown() {
