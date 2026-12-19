@@ -1,12 +1,12 @@
 <script lang="ts">
   import { situate, situateNow, mutateSituate } from './situate/store'
-  import { regenerate, scheduleToday, timeZoneLocation, type Settings } from './situate/core'
+  import { regenerate, scheduleToday, sunsetLocation, type Settings } from './situate/core'
   import { clockTime } from './situate/ui'
   import SituateDragValue from './SituateDragValue.svelte'
   let error = ''
   $: s = $situate.settings
   $: today = scheduleToday($situate, $situateNow)
-  const location = timeZoneLocation()
+  $: location = sunsetLocation($situate)
   function save(patch: Partial<Settings>) {
     const settings = { ...$situate.settings, ...patch }
     mutateSituate(d => regenerate({ ...d, settings })).then(() => error = '').catch(e => error = String(e))

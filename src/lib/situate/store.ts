@@ -1,7 +1,7 @@
 import { writable, get } from 'svelte/store'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { defaults, regenerate, upgradePresets, validate, enableMode, endPass, grant, activatedAt, isActive, type Document, type Answers, type Platform } from './core'
+import { defaults, followTimeZone, regenerate, upgradePresets, validate, enableMode, endPass, grant, activatedAt, isActive, type Document, type Answers, type Platform } from './core'
 export const situate = writable<Document>(defaults())
 export const situateError = writable('')
 export const situateReady = writable(false)
@@ -33,7 +33,7 @@ export async function startSituate(): Promise<() => void> {
     // Upgrade before validating: older rules lack fields that validation now requires.
     if (saved) { const upgraded = upgradePresets(saved); validate(upgraded); situate.set(upgraded) }
     situateReady.set(true)
-    await mutateSituate(current => regenerate(upgradePresets(current)))
+    await mutateSituate(current => regenerate(followTimeZone(upgradePresets(current), situatePlatform)))
   } catch (error) { situateError.set(String(error)); return () => {} }
   const stopListening = isTauri() ? await listen<number>('situate-rules-changed', ({ payload }) => {
     void queue.then(async () => {
@@ -42,11 +42,11 @@ export async function startSituate(): Promise<() => void> {
       if(current) { const upgraded = upgradePresets(current); validate(upgraded); situate.set(upgraded) }
     }).catch(error => situateError.set(String(error)))
   }) : () => {}
-  const clockKey = () => `${new Date().toDateString()}:${new Date().getTimezoneOffset()}`
+  const clockKey = () => `${new Date().toDateString()}:${new Date().getTimezoneOffset()}:${Intl.DateTimeFormat().resolvedOptions().timeZone}`
   let day = clockKey()
   const timer = window.setInterval(() => {
     situateNow.set(Date.now())
-    if (clockKey() !== day) { day = clockKey(); void mutateSituate(current => regenerate(current)).catch(() => {}) }
+    if (clockKey() !== day) { day = clockKey(); void mutateSituate(current => regenerate(followTimeZone(current, situatePlatform))).catch(() => {}) }
   }, 1000)
   return () => { window.clearInterval(timer); stopListening() }
 }

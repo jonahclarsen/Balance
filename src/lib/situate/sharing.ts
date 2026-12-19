@@ -8,6 +8,7 @@ export type SharedRules = Record<string, unknown> & {
   accessQuiz: Document['accessQuiz']
   modes: Document['modes']
   manual: Document['manual']
+  sunsetZone?: string
   /** IDs let two devices' passes merge instead of replacing each other. */
   grants: (Grant & { id: string })[]
 }
@@ -21,6 +22,7 @@ export function sharedRules(doc: Document): SharedRules {
     accessQuiz: doc.accessQuiz,
     modes: doc.modes,
     manual: doc.manual,
+    ...(doc.sunsetZone === undefined ? {} : { sunsetZone: doc.sunsetZone }),
     grants: doc.grants.map(grant => ({ ...grant, id: `${grant.mode}|${grant.target}` })),
   }
 }
@@ -62,9 +64,9 @@ function customized(doc: Document): boolean {
 }
 
 function applyRules(doc: Document, rules: SharedRules, now: number): Document {
-  const { settings, accessQuiz, modes, manual } = rules
+  const { settings, accessQuiz, modes, manual, sunsetZone } = rules
   const grants = rules.grants.map(({ id: _id, ...grant }) => grant)
-  return regenerate({ ...doc, settings, accessQuiz, modes, manual, grants, syncBase: rules }, now)
+  return regenerate({ ...doc, settings, accessQuiz, modes, manual, sunsetZone, grants, syncBase: rules }, now)
 }
 
 /**

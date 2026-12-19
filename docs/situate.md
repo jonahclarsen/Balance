@@ -6,8 +6,8 @@ With sync on, rules, descriptions, schedules, on/off state and passes follow you
 devices, so turning a mode off on one turns it off on the others. Blocking keeps working
 from each device's own copy, which updates while Balance's main window is running
 (within 30 seconds while a Mac's window is hidden). On Android, background sync also
-updates it about every five minutes while Balance is closed; schedule changes, and
-mode edits not yet synced from the phone, wait until Balance is opened.
+updates it about every five minutes while Balance is closed; schedule changes wait
+until Balance is opened, and edits not yet synced from the phone hold back all updates until then.
 A Mac starts the shared copy from its customized rules; a phone adopts it and never
 starts it. Planner data is never shared with integrations.
 
@@ -37,7 +37,9 @@ both). A mode appears only on the devices it covers, and edits save as you make 
 Evening is the later of 9:30 p.m. and sunset + 4 hours. The late-night boundary is
 sunset + 8 hours. Times after sunset round to the nearest 15 minutes. Sunset is calculated offline for
 the largest Canadian city sharing the device's time zone (Vancouver for Pacific time,
-Toronto for Eastern, and so on). Outside those time zones, or when there is no sunset,
+Toronto for Eastern, and so on). Synced devices share one city, since a phone and a
+computer can report different time zones with the same clock: a computer picks it
+first, then whichever device last moved to another time zone. Outside those time zones, or when there is no sunset,
 the fallback times are 9:30 p.m. and 2:30 a.m.
 The 7 a.m. Situate reset does not change the planner's day boundary.
 

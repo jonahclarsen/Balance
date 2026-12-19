@@ -7,7 +7,7 @@
   import SituateIcon from './SituateIcon.svelte'
   import { situate, situateNow, mutateSituate } from './situate/store'
   import ColorSwatches from './ColorSwatches.svelte'
-  import { MODE_COLORS, regenerate, reminderWindow, scheduleToday, timeZoneLocation, validate, type Mode, type Reminder } from './situate/core'
+  import { MODE_COLORS, regenerate, reminderWindow, scheduleToday, sunsetLocation, validate, type Mode, type Reminder } from './situate/core'
   import SituateDragValue from './SituateDragValue.svelte'
   import { DEVICES, clockTime } from './situate/ui'
   import { autoGrow } from './autoGrow'
@@ -38,7 +38,7 @@
   }
   onDestroy(flush)
   const HEADS_UP = [15, 5]
-  const location = timeZoneLocation()
+  $: location = sunsetLocation($situate)
   const HOURS = [{ label: 'Start', time: 'from', offset: 'fromSunset', at: 'at' }, { label: 'End', time: 'until', offset: 'untilSunset', at: 'end' }] as const
   function setHours(patch: Partial<Reminder>) {
     if (draft.reminder) draft.reminder = { ...draft.reminder, ...patch }

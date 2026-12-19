@@ -39,6 +39,10 @@ export type Document = {
   accessQuiz: Question[]
   /** Preset revision, so new default targets reach existing rules once. */
   presets?: number
+  /** The city, by its time zone, whose sunset every synced device uses; '' for none. */
+  sunsetZone?: string
+  /** This device's own time zone when last checked, to notice when it travels. Never synced. */
+  deviceZone?: string
   /** The replicated rules this device last agreed with; see sharing.ts. */
   syncBase?: SharedRules
 }
@@ -205,6 +209,23 @@ export function timeZoneLocation(zone = Intl.DateTimeFormat().resolvedOptions().
   const matches = CITIES.filter(c => offsets(c.zone)[0] === winter)
   return matches.find(c => offsets(c.zone)[1] === summer) ?? matches[0] ?? null
 }
+/** The shared sunset city, or this device's own until one is shared. */
+export function sunsetLocation(doc: Document): Location | null {
+  if (doc.sunsetZone === '') return null
+  return CITIES.find(c => c.zone === doc.sunsetZone) ?? timeZoneLocation()
+}
+/**
+ * Devices side by side can report different time zones with the same clock, which
+ * would give each its own sunset. So one city is shared: a computer picks it first,
+ * then whichever device last moved to another time zone.
+ */
+export function followTimeZone(doc: Document, platform: Platform, zone = Intl.DateTimeFormat().resolvedOptions().timeZone): Document {
+  const shared = doc.sunsetZone ?? doc.syncBase?.sunsetZone
+  const moved = doc.deviceZone !== undefined && doc.deviceZone !== zone
+  const picks = moved || (shared === undefined && platform !== 'android')
+  const sunsetZone = picks ? timeZoneLocation(zone)?.zone ?? '' : shared
+  return { ...doc, deviceZone: zone, ...(sunsetZone === undefined ? {} : { sunsetZone }) }
+}
 function reminderTime(day: Date, minutes: number, offset: number | undefined, sunDay: Date, location: Location | null): number {
   const at = clock(day, minutes)
   if (offset === undefined || !location) return at
@@ -212,7 +233,7 @@ function reminderTime(day: Date, minutes: number, offset: number | undefined, su
   return sun === null ? at : Math.max(at, afterSunset(sun, offset))
 }
 /** The reminder's hours starting on this day. It has none when its start passes its end. */
-export function reminderWindow(reminder: Reminder, day: Date, location = timeZoneLocation()): { at: number; end: number } {
+export function reminderWindow(reminder: Reminder, day: Date, location: Location | null): { at: number; end: number } {
   const { from, until, fromSunset, untilSunset } = reminder
   const endDay = new Date(day); if (until <= from) endDay.setDate(endDay.getDate() + 1)
   // A time after midnight belongs to the night following the previous day's sunset.
@@ -220,7 +241,7 @@ export function reminderWindow(reminder: Reminder, day: Date, location = timeZon
   // An end on the next day measures from the sunset of the day it started.
   return { at: reminderTime(day, from, fromSunset, night(from), location), end: reminderTime(endDay, until, untilSunset, until <= from ? day : night(until), location) }
 }
-export function regenerate(doc: Document, now = Date.now(), location = timeZoneLocation()): Document {
+export function regenerate(doc: Document, now = Date.now(), location = sunsetLocation(doc)): Document {
   const { settings: s } = doc
   const epochs: Epoch[] = []
   // Dates, rather than 24-hour additions, preserve local wall clocks across DST.

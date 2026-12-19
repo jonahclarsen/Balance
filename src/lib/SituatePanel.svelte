@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTauri } from '@tauri-apps/api/core'
   import { situate, situateNow, situatePlatform, situateError, requestQuiz, activateMode } from './situate/store'
-  import { ACTIVE_PROJECTS_MODE, activeProjectsOverride, isActive, epoch, backOn, nextScheduled, reminderWindow, scheduleToday, nightPassEnd, type Mode } from './situate/core'
+  import { ACTIVE_PROJECTS_MODE, activeProjectsOverride, isActive, epoch, backOn, nextScheduled, reminderWindow, scheduleToday, sunsetLocation, nightPassEnd, type Mode } from './situate/core'
   import { DEVICES, clockTime } from './situate/ui'
   import { browsersMissingExtension, extensionSetupOpen } from './situate/extension'
   import SituateModeEditor from './SituateModeEditor.svelte'
@@ -23,7 +23,7 @@
     if (mode.reminder) {
       const extra = activeProjectsOverride($situate, mode)
       if (extra && extra.at <= now && now < extra.end) return `On until at least ${clockTime(extra.end)}`
-      const { at, end } = reminderWindow(mode.reminder, new Date(today?.wake ?? $situateNow))
+      const { at, end } = reminderWindow(mode.reminder, new Date(today?.wake ?? $situateNow), sunsetLocation($situate))
       return `${clockTime(at)}–${clockTime(end)}`
     }
     if (!active) {

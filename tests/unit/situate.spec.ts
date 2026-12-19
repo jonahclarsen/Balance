@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { choosesLength, defaults, forwardsCodes, regenerate, reminderWindow, epoch, enableMode, endPass, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
+import { choosesLength, defaults, forwardsCodes, regenerate, reminderWindow, epoch, enableMode, endPass, grant, isActive, backOn, headsUp, nextChange, sitePasses, questions, quizProgress, validate, matches, sunset, sunsetLocation, followTimeZone, upgradePresets, timeZoneLocation, type Reminder } from '../../src/lib/situate/core'
 import { reconcileRules, sharedRules } from '../../src/lib/situate/sharing'
 const date = (day:number,hour:number,minute=0) => new Date(2026,9,17+day,hour,minute).getTime()
 // Clock times only: sunset would otherwise follow the machine's time zone.
@@ -377,6 +377,42 @@ test('fields from a newer client survive an older client editing the rules', () 
   const {publish}=reconcileRules(edited,remote,'mac',date(0,12))!
   expect(publish!.future).toEqual({kept:true})
   expect(publish!.modes.find(m=>m.id==='dolo')).toMatchObject({description:'Edit',futureField:1})
+})
+test('devices reporting different time zones share one sunset, so a pass counts on both', () => {
+  const now=date(0,12), untouched=defaults(now)
+  // 5 hours after sunset is past the 9:30 p.m. minimum, so the evening follows the city.
+  const local={...untouched,settings:{...untouched.settings,sunsetOffset:300}}
+  const open=(doc:typeof local,platform:'mac'|'android',zone:string)=>regenerate(followTimeZone(doc,platform,zone),now)
+  const mac=open(local,'mac','America/Vancouver'), alone=open(local,'android','America/Whitehorse')
+  expect(sunsetLocation(mac)?.name).toBe('Vancouver')
+  expect(alone.sunsetZone).toBeUndefined()
+  const seeded=reconcileRules(mac,null,'mac',now)!
+  const phone=reconcileRules(alone,seeded.publish,'android',now)!
+  expect(phone.publish).toBeNull()
+  expect(phone.document.epochs).toEqual(seeded.document.epochs)
+  // Reopening in the same zone keeps the shared city.
+  expect(sunsetLocation(open(phone.document,'android','America/Whitehorse'))?.name).toBe('Vancouver')
+  const evening=epoch(seeded.document,date(0,23,30))!
+  const passed=reconcileRules(grant(seeded.document,'touch-grass',{peed:true,bed:true},evening.at,evening.at),seeded.publish,'mac',evening.at)!
+  const received=reconcileRules(phone.document,passed.publish,'android',evening.at)!.document
+  expect(isActive(received,received.modes.find(m=>m.id==='touch-grass')!,'android',evening.at)).toBe(false)
+})
+test('the device that moves to another time zone sets the shared sunset', () => {
+  const now=date(0,12)
+  const mac=reconcileRules({...followTimeZone(fixture(),'mac','America/Vancouver'),accessQuiz:[]},null,'mac',now)!
+  const phone=reconcileRules(followTimeZone(fixture(),'android','America/Vancouver'),mac.publish,'android',now)!.document
+  const toronto=reconcileRules(followTimeZone(phone,'android','America/Toronto'),mac.publish,'android',now)!
+  expect(toronto.publish!.sunsetZone).toBe('America/Toronto')
+  // The computer left at home takes it instead of switching it back.
+  const home=reconcileRules(followTimeZone(mac.document,'mac','America/Vancouver'),toronto.publish,'mac',now)!
+  expect(home.publish).toBeNull()
+  expect(sunsetLocation(followTimeZone(home.document,'mac','America/Vancouver'))?.name).toBe('Toronto')
+  expect(sunsetLocation(followTimeZone(phone,'android','Europe/London'))).toBeNull()
+})
+test('a city that arrived before this version takes effect after updating', () => {
+  const start=sharedFixture()
+  const old={...start,syncBase:{...start.syncBase,sunsetZone:'America/Toronto'}}
+  expect(sunsetLocation(followTimeZone(old,'mac','America/Vancouver'))?.name).toBe('Toronto')
 })
 test('discord and signal forward no sign-in codes unless turned on', () => {
   const app=(value:string,codes?:boolean)=>({ id:`app:${value}`, category:'social' as const, kind:'app' as const, value, codes })
