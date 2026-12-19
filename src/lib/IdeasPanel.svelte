@@ -4,7 +4,8 @@
   import type { ExternalDrop } from './TreeItemRow.svelte'
   import VoiceIdeaModal from './VoiceIdeaModal.svelte'
   import IdeaReviewCadence from './IdeaReviewCadence.svelte'
-  import IdeaTrashWindow from './IdeaTrashWindow.svelte'
+  import WindowedItems from './WindowedItems.svelte'
+  import { provideItemWindowing } from './itemWindowing'
   import VoiceRecordControls from './VoiceRecordControls.svelte'
   import VoiceClipChip from './VoiceClipChip.svelte'
   import { plannerStore } from './store'
@@ -57,7 +58,8 @@
   let shaking: IdeaGroupKind | null = null
   let shakeTimer: number | null = null
   let openClipId: Id | null = null
-  let trashWindow: IdeaTrashWindow | null = null
+  const windowing = provideItemWindowing()
+  $: windowing.setRenderAll(findOpen)
 
   $: selectedIdeas = selectedItemIds.flatMap((id) => findIdea(groups, id) ?? [])
   $: selected = selectedIdeas[0] ?? null
@@ -104,16 +106,21 @@
     return activeItems.find((item) => item.id === itemId || contains(item.children))?.id ?? null
   }
 
+  // Mounts an idea or subtask that may be scrolled out of view.
   export async function includeIdea(itemId: Id) {
-    if (!trashWindow) return
-    const root = rootIdOf(itemId)
-    if (!root) return
-    trashWindow.include(root)
-    await tick()
+    const pathTo = (items: PlanItem[]): Id[] | null => {
+      for (const item of items) {
+        if (item.id === itemId) return [item.id]
+        const below = pathTo(item.children)
+        if (below) return [item.id, ...below]
+      }
+      return null
+    }
+    const path = pathTo(activeItems)
+    if (path) await windowing.include(path)
   }
 
-  async function revealTrashSelection(itemId: Id) {
-    if (!trashWindow) return
+  async function revealSelection(itemId: Id) {
     await includeIdea(itemId)
     document.querySelector<HTMLElement>(
       `.ideas-panel [data-plan-item-id="${CSS.escape(itemId)}"]`,
@@ -293,7 +300,7 @@
       return
     }
     selectRange(anchorId, target)
-    void revealTrashSelection(target)
+    void revealSelection(target)
   }
 
   function shake(kind: IdeaGroupKind) {
@@ -349,7 +356,7 @@
     const index = selectionFocusId ? ids.indexOf(selectionFocusId) : -1
     const next = index === -1 ? (direction === 1 ? 0 : ids.length - 1) : Math.min(ids.length - 1, Math.max(0, index + direction))
     select(ids[next]!)
-    void revealTrashSelection(ids[next]!)
+    void revealSelection(ids[next]!)
   }
 
   function editingText(): boolean {
@@ -596,6 +603,7 @@
   }
 
   onDestroy(() => {
+    windowing.destroy()
     for (const timer of unlockTimers) window.clearTimeout(timer)
     if (shakeTimer !== null) window.clearTimeout(shakeTimer)
   })
@@ -719,13 +727,9 @@
         {#if activeGroup === 'proposition' || activeGroup === 'trash'}
           <button class="add-row add-row-top" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         {/if}
-        {#if activeGroup === 'trash' && activeItems.length}
-          <IdeaTrashWindow bind:this={trashWindow} items={activeItems} {mobile} renderAll={findOpen} renderItem={ideaEditor} />
-        {:else}
-          {#each activeItems as item (item.id)}
-            {@render ideaEditor(item)}
-          {/each}
-        {/if}
+        {#key activeGroup}
+          <WindowedItems items={activeItems} renderItem={ideaEditor} />
+        {/key}
         {#if activeGroup !== 'proposition' && activeGroup !== 'trash'}
           <button class="add-row" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         {/if}

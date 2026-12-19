@@ -80,7 +80,7 @@ test('large Ideas Trash switches with only nearby editors mounted', async ({ pag
   // Jump to the end, then use the normal Add item control at the top.
   await expect(async () => {
     // Mounting rows changes the estimated height, so settle on the last one.
-    await pane(page, 'trash').locator('[data-idea-trash-root]').last().scrollIntoViewIfNeeded()
+    await pane(page, 'trash').locator('[data-item-window-row]').last().scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport({ timeout: 500 })
   }).toPass()
   await expect(first).toBeFocused()

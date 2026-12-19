@@ -16,6 +16,7 @@
   import TimeRange, { type TimeShiftTarget } from './TimeRange.svelte'
   import TreeItemRow, { type ExternalDrop } from './TreeItemRow.svelte'
   import TaskCheckbox from './TaskCheckbox.svelte'
+  import WindowedItems from './WindowedItems.svelte'
   import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, PlanItem } from './types'
 
   type TextChangeOptions = {
@@ -881,6 +882,53 @@
 
 <svelte:window on:pointerdown={handleWindowPointerDown} on:keydown={handleWindowKeydown} />
 
+{#snippet childEditor(child: PlanItem)}
+  <svelte:self
+    item={child}
+    {allItems}
+    {timeWarnings}
+    depth={depth + 1}
+    {planId}
+    parentId={item.id}
+    {patchItem}
+    {patchItemsDone}
+    {toggleSelectedDone}
+    {splitItem}
+    {backspaceItemAtStart}
+    {deleteItem}
+    {deleteItemPreservingChildren}
+    {moveItem}
+    {externalDrop}
+    {moveItemWithinLevel}
+    {outdentItem}
+    {historyRevision}
+    {planDate}
+    {selectedItemIds}
+    {selectionDragging}
+    {mobile}
+    {mobileIndent}
+    {mobileSelectionMode}
+    {onSelectionPointerDown}
+    {onSelectionPointerMove}
+    {onSelectionPointerEnter}
+    {onMobileSelectionStart}
+    {onMobileSelectionToggle}
+    {onCopyItem}
+    {onPasteItem}
+    {onCutItem}
+    {onTextShiftArrow}
+    {listTemplates}
+    {metrics}
+    {notes}
+    {onOpenLink}
+    {onLockedSelect}
+    {onEditTemplate}
+    {showEditShortcutHint}
+    {locked}
+    {collapsible}
+  />
+{/snippet}
+
 <TreeItemRow
   kind="plan"
   itemId={item.id}
@@ -1106,52 +1154,7 @@
         data-find-collapsed={childrenCollapsed ? item.id : undefined}
         on:focusin={keepFindReveal}
       >
-        {#each item.children as child (child.id)}
-          <svelte:self
-            item={child}
-            {allItems}
-            {timeWarnings}
-            depth={depth + 1}
-            {planId}
-            parentId={item.id}
-            {patchItem}
-            {patchItemsDone}
-            {toggleSelectedDone}
-            {splitItem}
-            {backspaceItemAtStart}
-            {deleteItem}
-            {deleteItemPreservingChildren}
-            {moveItem}
-            {externalDrop}
-            {moveItemWithinLevel}
-            {outdentItem}
-            {historyRevision}
-            {planDate}
-            {selectedItemIds}
-            {selectionDragging}
-            {mobile}
-            {mobileIndent}
-            {mobileSelectionMode}
-            {onSelectionPointerDown}
-            {onSelectionPointerMove}
-            {onSelectionPointerEnter}
-            {onMobileSelectionStart}
-            {onMobileSelectionToggle}
-            {onCopyItem}
-            {onPasteItem}
-            {onCutItem}
-            {onTextShiftArrow}
-            {listTemplates}
-            {metrics}
-            {notes}
-            {onOpenLink}
-            {onLockedSelect}
-            {onEditTemplate}
-            {showEditShortcutHint}
-            {locked}
-            {collapsible}
-          />
-        {/each}
+        <WindowedItems items={item.children} nested renderItem={childEditor} />
       </div>
     {/if}
     {#if childrenCollapsed}

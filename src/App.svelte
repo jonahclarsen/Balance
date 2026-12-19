@@ -1437,6 +1437,7 @@ return rows`
       metricOverlay = { metricId: entityId, date, opener: null, questionId: itemId }
       await tick()
     }
+    if (nextView === 'ideas' && itemId) await ideasPanel?.includeIdea(itemId)
     // Let page and note scroll restoration finish before the explicit reveal.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     const attribute = {

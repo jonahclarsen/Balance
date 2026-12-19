@@ -859,6 +859,18 @@
   --iridescent-border-animation: none;
 }
 
+/* Scrolling a long list repaints its ring, and WebKit draws a conic gradient
+   that tall slowly enough to drop frames. */
+:root[data-theme='iridescent'] .list-panel:has(> [data-item-window='long'])::after {
+  background: linear-gradient(
+    to bottom right,
+    var(--iridescent-border-pink),
+    var(--iridescent-border-aqua) 34%,
+    var(--iridescent-border-gold) 67%,
+    var(--iridescent-border-pink)
+  );
+}
+
 /* Keep the ring inside surfaces that clip or scroll their children. */
 :root[data-theme='iridescent'] :is(
   .celebration-option-button,
