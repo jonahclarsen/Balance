@@ -25,7 +25,12 @@ export function startSituateSync(): () => void {
       return result.document
     }).catch(() => {})
   }
-  const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(run, SETTLE_MS) }
+  const schedule = () => {
+    window.clearTimeout(timer)
+    // A phone pauses a hidden window's timers, which would hold a change back until Balance is reopened.
+    if (document.hidden) run()
+    else timer = window.setTimeout(run, SETTLE_MS)
+  }
   const flush = () => { if (document.hidden && timer !== undefined) { window.clearTimeout(timer); run() } }
   let known: unknown
   const stops = [

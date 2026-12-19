@@ -623,6 +623,9 @@ fn shared_rules(doc: &Value) -> Value {
             None => rules.remove(key),
         };
     }
+    if let Some(zone) = doc.get("sunsetZone") {
+        rules.insert("sunsetZone".into(), zone.clone());
+    }
     let grants = doc["grants"].as_array().into_iter().flatten().map(|grant| {
         let mut grant = grant.clone();
         let id = format!("{}|{}", grant["mode"].as_str().unwrap_or(""), grant["target"].as_str().unwrap_or(""));
@@ -643,22 +646,36 @@ fn reminders(rules: &Value) -> serde_json::Map<String, Value> {
 }
 #[cfg(any(test, target_os = "android"))]
 /// The rules a phone takes from the replicated record without its WebView, or
-/// None when the window must reconcile them: unpublished local edits need a
-/// merge, and schedule or reminder changes need their times regenerated.
-pub(crate) fn adopt_remote_rules(doc: &Value, remote: &Value, now: i64) -> Option<Value> {
+/// None when nothing new applies or unpublished local edits need a merge.
+/// Schedule and reminder changes need their times regenerated, so they keep their
+/// old values here and in `syncBase`, and the window still sees them as new.
+pub(crate) fn adopt_remote_rules(doc: &Value, remote: &Value) -> Option<Value> {
     let base = doc.get("syncBase").filter(|base| base.is_object())?;
-    if remote == base || &shared_rules(doc) != base || remote["settings"] != doc["settings"] {
+    if &shared_rules(doc) != base || !remote["modes"].is_array() || !remote["grants"].is_array() {
         return None;
     }
-    if reminders(remote) != reminders(doc) || !remote["modes"].is_array() || !remote["grants"].is_array() {
+    let mut taken = remote.as_object()?.clone();
+    let mut held = vec!["settings", "sunsetZone"];
+    if reminders(remote) != reminders(doc) {
+        held.push("modes");
+    }
+    for key in held {
+        match base.get(key) {
+            Some(value) => taken.insert(key.into(), value.clone()),
+            None => taken.remove(key),
+        };
+    }
+    let taken = Value::Object(taken);
+    if &taken == base {
         return None;
     }
     let mut next = doc.clone();
     for key in ["accessQuiz", "modes", "manual"] {
-        next[key] = remote[key].clone();
+        next[key] = taken[key].clone();
     }
-    next["grants"] = remote["grants"].as_array().into_iter().flatten()
-        .filter(|grant| number(&grant["until"]) > now)
+    // Expired passes stay until the window prunes them: dropping one here would
+    // read as an unpublished local edit and hold back every later change.
+    next["grants"] = taken["grants"].as_array().into_iter().flatten()
         .map(|grant| {
             let mut grant = grant.clone();
             if let Some(fields) = grant.as_object_mut() {
@@ -667,7 +684,7 @@ pub(crate) fn adopt_remote_rules(doc: &Value, remote: &Value, now: i64) -> Optio
             grant
         })
         .collect();
-    next["syncBase"] = remote.clone();
+    next["syncBase"] = taken;
     next["revision"] = json!(number(&doc["revision"]) + 1);
     Some(next)
 }
@@ -687,7 +704,7 @@ pub(crate) fn adopt_background_sync(
     let Some(doc) = read(&path)? else {
         return Ok(false);
     };
-    let Some(next) = adopt_remote_rules(&doc, &remote, crate::current_timestamp_ms()) else {
+    let Some(next) = adopt_remote_rules(&doc, &remote) else {
         return Ok(false);
     };
     // Enforcement first, as in situate_save.
@@ -858,31 +875,50 @@ mod tests {
             {"id":"touch-grass|","mode":"touch-grass","target":"","epoch":100,"until":5000},
             {"id":"touch-grass|yt","mode":"touch-grass","target":"yt","epoch":100,"until":50}
         ]);
-        let next = adopt_remote_rules(&doc, &remote, 100).unwrap();
+        let next = adopt_remote_rules(&doc, &remote).unwrap();
         assert_eq!(next["manual"], json!({"touch-grass": 200}));
-        assert_eq!(next["grants"], json!([{"mode":"touch-grass","target":"","epoch":100,"until":5000}]));
         assert_eq!(next["syncBase"], remote);
         assert_eq!(next["revision"], json!(8));
         assert_eq!(next["epochs"], doc["epochs"]);
+        // The expired pass it just took must not read as a local edit that blocks the next change.
+        remote["manual"] = json!({"touch-grass": 300});
+        assert_eq!(adopt_remote_rules(&next, &remote).unwrap()["manual"], json!({"touch-grass": 300}));
     }
     #[test]
-    fn background_sync_leaves_merges_and_schedules_to_the_window() {
+    fn background_sync_leaves_merges_to_the_window() {
         let doc = synced_doc();
-        assert!(adopt_remote_rules(&doc, &doc["syncBase"], 100).is_none());
+        assert!(adopt_remote_rules(&doc, &doc["syncBase"]).is_none());
         let mut remote = doc["syncBase"].clone();
         remote["manual"] = json!({"touch-grass": 200});
         let mut edited = doc.clone();
         edited["manual"] = json!({"touch-grass": 300});
-        assert!(adopt_remote_rules(&edited, &remote, 100).is_none());
+        assert!(adopt_remote_rules(&edited, &remote).is_none());
         let mut unsynced = doc.clone();
         unsynced.as_object_mut().unwrap().remove("syncBase");
-        assert!(adopt_remote_rules(&unsynced, &remote, 100).is_none());
-        let mut schedule = doc["syncBase"].clone();
-        schedule["settings"] = json!({"wakeMinutes": 480});
-        assert!(adopt_remote_rules(&doc, &schedule, 100).is_none());
-        let mut reminder = doc["syncBase"].clone();
-        reminder["modes"][0]["reminder"] = json!({"from": 60, "until": 120});
-        assert!(adopt_remote_rules(&doc, &reminder, 100).is_none());
+        assert!(adopt_remote_rules(&unsynced, &remote).is_none());
+    }
+    #[test]
+    fn background_sync_takes_mode_changes_alongside_a_schedule_change() {
+        let mut doc = synced_doc();
+        doc["sunsetZone"] = json!("America/Vancouver");
+        doc["syncBase"] = shared_rules(&doc);
+        let mut remote = doc["syncBase"].clone();
+        remote["settings"] = json!({"wakeMinutes": 480});
+        remote["sunsetZone"] = json!("America/Toronto");
+        // The schedule alone waits for the window to regenerate its times.
+        assert!(adopt_remote_rules(&doc, &remote).is_none());
+        remote["modes"][0]["reminder"] = json!({"from": 60, "until": 120});
+        assert!(adopt_remote_rules(&doc, &remote).is_none());
+        remote["manual"] = json!({"touch-grass": 200});
+        let next = adopt_remote_rules(&doc, &remote).unwrap();
+        assert_eq!(next["manual"], json!({"touch-grass": 200}));
+        for key in ["settings", "sunsetZone", "modes"] {
+            assert_eq!(next[key], doc[key]);
+            // Still unlike the record, so the window takes the new schedule.
+            assert_eq!(next["syncBase"][key], doc["syncBase"][key]);
+        }
+        remote["manual"] = json!({"touch-grass": 300});
+        assert_eq!(adopt_remote_rules(&next, &remote).unwrap()["manual"], json!({"touch-grass": 300}));
     }
     #[test]
     fn retired_modes_from_older_devices_stay_hidden() {
@@ -894,7 +930,7 @@ mod tests {
         let doc = synced_doc();
         let mut remote = doc["syncBase"].clone();
         remote["modes"].as_array_mut().unwrap().push(d["modes"][1].clone());
-        assert!(adopt_remote_rules(&doc, &remote, 100).is_some());
+        assert!(adopt_remote_rules(&doc, &remote).is_some());
     }
     #[test]
     fn grants_expire_and_never_expose_private_fields() {
