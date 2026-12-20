@@ -42,6 +42,8 @@ mod desktop_recovery_key;
 mod images;
 mod list_storage;
 mod freeze_diagnostics;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod macos_update;
 #[cfg(target_os = "macos")]
 mod macos_widget;
 #[cfg(target_os = "macos")]
@@ -213,6 +215,9 @@ const DEFAULT_DAILY_REMINDER: &str = "This shouldn't be aspirational";
 const GITHUB_LATEST_RELEASE_API: &str =
     "https://api.github.com/repos/jonahclarsen/Balance/releases/latest";
 const GITHUB_LATEST_RELEASE_URL: &str = "https://github.com/jonahclarsen/Balance/releases/latest";
+const MACOS_RELEASE_DMG: &str = "Balance-macos-arm64.dmg";
+const MACOS_INSTALLS_UPDATES: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+const INSTALLS_UPDATES: bool = MACOS_INSTALLS_UPDATES || cfg!(target_os = "android");
 
 #[derive(Clone, Copy)]
 enum StartupDatabaseRead {
@@ -2008,6 +2013,13 @@ fn build_info(app: tauri::AppHandle) -> BuildInfo {
 #[derive(Deserialize)]
 struct GitHubRelease {
     tag_name: String,
+    #[serde(default)]
+    assets: Vec<GitHubReleaseAsset>,
+}
+
+#[derive(Deserialize)]
+struct GitHubReleaseAsset {
+    name: String,
 }
 
 #[derive(Serialize)]
@@ -2015,6 +2027,8 @@ struct GitHubRelease {
 struct AvailableUpdate {
     version: String,
     url: String,
+    /// `install_update` can download and install it in place.
+    installable: bool,
 }
 
 fn available_update(
@@ -2031,10 +2045,15 @@ fn available_update(
     if version <= *current_version {
         return Ok(None);
     }
+    // Nightly releases publish with the APK; the Mac app is attached later.
+    if MACOS_INSTALLS_UPDATES && !release.assets.iter().any(|asset| asset.name == MACOS_RELEASE_DMG) {
+        return Ok(None);
+    }
 
     Ok(Some(AvailableUpdate {
         version: version.to_string(),
         url: GITHUB_LATEST_RELEASE_URL.to_string(),
+        installable: INSTALLS_UPDATES,
     }))
 }
 
@@ -2070,25 +2089,82 @@ fn set_macos_widget_hide_content_after_close(enabled: bool) -> Result<MacosWidge
     }
 }
 
-/// Download a release APK into Android's installer. `version` comes from
+/// Install a release in place: Android hands the APK to its installer; macOS
+/// swaps in the notarized app and restarts. `version` comes from
 /// `check_for_update`, which only reports releases newer than this build.
 #[tauri::command]
-async fn install_android_update(
+async fn install_update(
+    app: tauri::AppHandle,
     version: String,
     on_status: tauri::ipc::Channel<Value>,
 ) -> Result<(), String> {
     let version = semver::Version::parse(&version).map_err(|error| error.to_string())?;
     #[cfg(target_os = "android")]
     {
+        let _ = app;
         tauri::async_runtime::spawn_blocking(move || android_updater::install(&format!("v{version}"), on_status))
             .await
             .map_err(|error| error.to_string())?
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
-        let _ = (version, on_status);
-        Err("In-app installs are only available on Android".to_string())
+        tauri::async_runtime::spawn_blocking(move || install_macos_update(&version, &on_status))
+            .await
+            .map_err(|error| error.to_string())??;
+        app.request_restart();
+        Ok(())
     }
+    #[cfg(not(any(target_os = "android", all(target_os = "macos", target_arch = "aarch64"))))]
+    {
+        let _ = (app, version, on_status);
+        Err("In-app installs aren't available on this platform".to_string())
+    }
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn install_macos_update(
+    version: &semver::Version,
+    on_status: &tauri::ipc::Channel<Value>,
+) -> Result<(), String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // Stays set after a successful install, until the restart.
+    static INSTALLING: AtomicBool = AtomicBool::new(false);
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        return Err("An update is already running.".into());
+    }
+    let result = macos_update::running_bundle().and_then(|bundle| {
+        let staging = macos_update::staging_dir(&bundle)?;
+        let dmg = staging.join(MACOS_RELEASE_DMG);
+        let result = download_release_asset(version, MACOS_RELEASE_DMG, &dmg).and_then(|()| {
+            let _ = on_status.send(json!({ "state": "installing", "message": "" }));
+            macos_update::install_dmg(&bundle, &dmg, &staging, &version.to_string())
+        });
+        let _ = fs::remove_dir_all(&staging);
+        result
+    });
+    if result.is_err() {
+        INSTALLING.store(false, Ordering::SeqCst);
+    }
+    result
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn download_release_asset(version: &semver::Version, name: &str, path: &Path) -> Result<(), String> {
+    let url = format!("https://github.com/jonahclarsen/Balance/releases/download/v{version}/{name}");
+    let mut response = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(15 * 60))
+        .user_agent("Balance updater")
+        .build()
+        .map_err(|error| error.to_string())?
+        .get(url)
+        .send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|error| format!("Could not download the update: {error}"))?;
+    let mut file = fs::File::create(path).map_err(|error| error.to_string())?;
+    response
+        .copy_to(&mut file)
+        .map_err(|error| format!("Could not download the update: {error}"))?;
+    Ok(())
 }
 
 /// Android's last background relay pass, or nothing before the first one.
@@ -11318,7 +11394,7 @@ pub fn run() {
             set_macos_widget_hide_content_after_close,
             check_for_update,
             background_sync_status,
-            install_android_update,
+            install_update,
             save_export_file,
             get_export_settings,
             set_export_directory,
@@ -11602,42 +11678,45 @@ mod tests {
         }
     }
 
+    fn release(tag_name: &str) -> GitHubRelease {
+        GitHubRelease {
+            tag_name: tag_name.to_string(),
+            assets: vec![GitHubReleaseAsset {
+                name: MACOS_RELEASE_DMG.to_string(),
+            }],
+        }
+    }
+
     #[test]
     fn release_check_only_returns_strictly_newer_versions() {
         let current = semver::Version::parse("0.4.4").unwrap();
 
-        let newer = available_update(
-            &current,
-            GitHubRelease {
-                tag_name: "v0.5.0".to_string(),
-            },
-        )
+        let newer = available_update(&current, release("v0.5.0"))
         .unwrap()
         .unwrap();
         assert_eq!(newer.version, "0.5.0");
         assert_eq!(newer.url, GITHUB_LATEST_RELEASE_URL);
 
         for tag_name in ["v0.4.4", "v0.4.3"] {
-            assert!(available_update(
-                &current,
-                GitHubRelease {
-                    tag_name: tag_name.to_string(),
-                },
-            )
-            .unwrap()
-            .is_none());
+            assert!(available_update(&current, release(tag_name)).unwrap().is_none());
         }
+    }
+
+    #[test]
+    fn mac_release_check_waits_for_the_mac_app() {
+        let current = semver::Version::parse("0.4.4").unwrap();
+        let without_mac_app = GitHubRelease {
+            tag_name: "v0.5.0".to_string(),
+            assets: Vec::new(),
+        };
+        let update = available_update(&current, without_mac_app).unwrap();
+        assert_eq!(update.is_none(), MACOS_INSTALLS_UPDATES);
     }
 
     #[test]
     fn release_check_rejects_non_version_tags() {
         let current = semver::Version::parse("0.4.4").unwrap();
-        let result = available_update(
-            &current,
-            GitHubRelease {
-                tag_name: "latest".to_string(),
-            },
-        );
+        let result = available_update(&current, release("latest"));
 
         assert!(result.is_err());
     }

@@ -179,6 +179,10 @@ jobs:
             spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
           fi
 
+      - name: Test in-app update install
+        if: env.BALANCE_NOTARIZE == '1'
+        run: .github/scripts/macos-update-test.sh "$APP_PATH" Balance-macos-arm64.dmg "$APP_VERSION"
+
       - name: Upload app artifact
         uses: actions/upload-artifact@v7
         with:
