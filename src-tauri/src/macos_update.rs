@@ -59,9 +59,17 @@ pub fn install_dmg(bundle: &Path, dmg: &Path, staging: &Path, version: &str) -> 
     )
     .map_err(|error| format!("Could not open the downloaded update: {error}"))?;
     let staged = staging.join("Balance.app");
+    // The disk image's Finder layout adds metadata `codesign --strict` rejects;
+    // the signature covers file contents, not extended attributes.
     let copied = run(
         "ditto",
-        &[mount.join("Balance.app").as_os_str(), staged.as_os_str()],
+        &[
+            OsStr::new("--norsrc"),
+            OsStr::new("--noextattr"),
+            OsStr::new("--noacl"),
+            mount.join("Balance.app").as_os_str(),
+            staged.as_os_str(),
+        ],
     );
     let _ = run(
         "hdiutil",
