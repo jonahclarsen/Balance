@@ -210,7 +210,7 @@
     defaultExportDirectory: string
     usesDefaultExportDirectory: boolean
   }
-  type AvailableUpdate = { version: string; url: string }
+  type AvailableUpdate = { version: string; url: string; installable: boolean }
   type MacosWidgetSettings = { hideContentAfterClose: boolean }
   type MacosAltShortcut = { code: string; shiftKey: boolean; repeat: boolean }
   type CelebrationPreviewSession = {
@@ -2812,7 +2812,7 @@ return rows`
   }
 
   async function openLatestUpdate(update: AvailableUpdate) {
-    if (isAndroid) {
+    if (update.installable) {
       await installUpdate(update)
       return
     }
@@ -7161,12 +7161,15 @@ return rows`
     updateInstallState = 'downloading'
     updateInstallError = ''
     try {
+      // Installing closes this copy of Balance, so save first.
+      await plannerStore.flushPendingOperations()
       const onStatus = new Channel<{ state: 'idle' | 'installing'; message: string }>()
       onStatus.onmessage = ({ state, message }) => {
         updateInstallState = state
         updateInstallError = message
       }
-      await invoke('install_android_update', { version: update.version, onStatus })
+      // macOS restarts on the new version once it is in place.
+      await invoke('install_update', { version: update.version, onStatus })
     } catch (error) {
       updateInstallState = 'idle'
       updateInstallError = error instanceof Error ? error.message : String(error)
@@ -7175,7 +7178,7 @@ return rows`
 
   async function openAvailableUpdate() {
     if (!availableUpdate) return
-    if (isAndroid) {
+    if (availableUpdate.installable) {
       await installUpdate(availableUpdate)
       return
     }
@@ -7234,8 +7237,8 @@ return rows`
       <strong>Balance {availableUpdate.version} is available</strong>
       {#if updateInstallError}
         <span>{updateInstallError}</span>
-      {:else if isAndroid}
-        <span>{updateInstallState === 'idle' ? 'Update downloads and installs it in one step.' : 'Android will finish installing the update.'}</span>
+      {:else if availableUpdate.installable}
+        <span>{updateInstallState === 'idle' ? 'Update downloads and installs it in one step.' : isAndroid ? 'Android will finish installing the update.' : 'Balance restarts once the update is in place.'}</span>
       {:else}
         <span>A newer release is ready to download from GitHub.</span>
       {/if}
@@ -7243,7 +7246,7 @@ return rows`
     <div class="app-error-banner-actions">
       <button type="button" class="ghost" disabled={updateInstallState !== 'idle'} on:click={dismissAvailableUpdate}>Not now</button>
       <button type="button" class="primary" disabled={updateInstallState !== 'idle'} on:click={() => { void openAvailableUpdate() }}>
-        {#if !isAndroid}View release{:else if updateInstallState === 'downloading'}Downloading…{:else if updateInstallState === 'installing'}Installing…{:else}Update{/if}
+        {#if !availableUpdate.installable}View release{:else if updateInstallState === 'downloading'}Downloading…{:else if updateInstallState === 'installing'}Installing…{:else}Update{/if}
       </button>
     </div>
   </div>
@@ -8869,7 +8872,7 @@ return rows`
                 </button>
               {/if}
             </div>
-            {#if isAndroid && latestUpdate && updateInstallError}
+            {#if latestUpdate?.installable && updateInstallError}
               <p class="export-status error">{updateInstallError}</p>
             {:else if updateCheckState === 'error'}
               <p class="export-status error">{updateCheckError}</p>
