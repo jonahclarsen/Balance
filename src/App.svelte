@@ -65,7 +65,7 @@
   import CalendarCheckModal from './lib/CalendarCheckModal.svelte'
   import { calendarTaskAddedYesterday, createCalendarTask } from './lib/calendarCheck'
   import { projectRootTask, projectTasks } from './lib/projectTasks'
-  import { countIdeas, dueBacklogIdeas, dueIdeaReviews, ideaGroupItems, findIdea, IDEA_GROUPS, readActiveIdeaGroup, saveActiveIdeaGroup, noteIdeasSeen, ideasSeenRecently } from './lib/ideas'
+  import { countIdeas, dueAfterlifeSample, dueBacklogIdeas, dueIdeaReviews, ideaGroupItems, findIdea, IDEA_GROUPS, readActiveIdeaGroup, saveActiveIdeaGroup, noteIdeasSeen, ideasSeenRecently } from './lib/ideas'
   import { canTranscribe, transcribeClips, transcriptionStatus } from './lib/voiceTranscription'
   import { IDEA_REVIEW_LABELS, type IdeaReviewKind } from './lib/ideaLinks'
   import NotesPanel from './lib/NotesPanel.svelte'
@@ -3877,6 +3877,12 @@ return rows`
     for (const review of dueIdeaReviews($plannerStore.ideaBuckets)) {
       const queue = review.items.filter((item) => item.dayAssignmentDate !== date)
       if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS[review.kind], { addToDay, date, intro: { days: review.days } }))) return false
+    }
+    const afterlife = dueAfterlifeSample($plannerStore.ideaBuckets)
+    if (afterlife) {
+      if (afterlife.start) plannerStore.startAfterlifeSample(afterlife.start)
+      const queue = afterlife.items.filter((item) => item.dayAssignmentDate !== date)
+      if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS.afterlife, { addToDay, date, intro: { days: afterlife.days } }))) return false
     }
     const resurfaced = dueResurfacedNote($plannerStore.noteResurfacing, $plannerStore.notes, date)
     if (resurfaced && !(await askResurfacedNote(resurfaced.note.id, date))) return false

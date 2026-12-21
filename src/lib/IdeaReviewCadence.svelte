@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { beginHapticDrag, endHapticDrag, vibrateSteps } from './haptics'
-  import { backlogPerDay, BACKLOG_PER_DAY_MAX, ideaReviewDays, IDEA_REVIEW_MAX_DAYS, type ScheduledIdeaReviewKind } from './ideas'
+  import { afterlifePerReview, backlogPerDay, IDEA_COUNT_MAX, ideaReviewDays, IDEA_REVIEW_MAX_DAYS, type ScheduledIdeaReviewKind } from './ideas'
   import { plannerStore } from './store'
   import type { IdeaGroup } from './types'
 
-  // Scheduled groups set days between reviews; Backlog sets ideas per day.
+  // Scheduled groups set days between reviews; Backlog sets ideas per day;
+  // Idea Afterlife sets both its sample size and days between samples.
   export let kind: ScheduledIdeaReviewKind | 'backlog'
   export let groups: IdeaGroup[]
   export let label: string
@@ -14,80 +15,91 @@
 
   // Dragged like Today's times: one per step of the pointer.
   const PX_PER_STEP = 8
-  let preview: number | null = null
-  let drag: { originY: number; origin: number; steps: number; moved: boolean } | null = null
 
-  $: max = kind === 'backlog' ? BACKLOG_PER_DAY_MAX : IDEA_REVIEW_MAX_DAYS
-  $: value = kind === 'backlog' ? backlogPerDay(groups) : ideaReviewDays(groups, kind)
-  $: shown = preview ?? value
-  $: text = kind === 'backlog' ? `${shown} per day` : `Every ${shown} ${shown === 1 ? 'day' : 'days'}`
+  type Field = 'count' | 'days'
+  type Spinner = { field: Field; value: number; max: number; ariaLabel: string; text: (value: number) => string }
+  let preview: { field: Field; value: number } | null = null
+  let drag: { field: Field; originY: number; origin: number; steps: number; moved: boolean } | null = null
 
-  function clamp(next: number) {
-    return Math.min(max, Math.max(1, next))
+  const daysText = (value: number) => `${kind === 'afterlife' ? 'every' : 'Every'} ${value} ${value === 1 ? 'day' : 'days'}`
+  $: days = kind === 'backlog' ? null : ideaReviewDays(groups, kind)
+  $: spinners = [
+    ...(kind === 'backlog' ? [{ field: 'count', value: backlogPerDay(groups), max: IDEA_COUNT_MAX, ariaLabel: `${label} ideas per day`, text: (value: number) => `${value} per day` }] : []),
+    ...(kind === 'afterlife' ? [{ field: 'count', value: afterlifePerReview(groups), max: IDEA_COUNT_MAX, ariaLabel: `${label} ideas per review`, text: (value: number) => `${value} ${value === 1 ? 'idea' : 'ideas'}` }] : []),
+    ...(days === null ? [] : [{ field: 'days', value: days, max: IDEA_REVIEW_MAX_DAYS, ariaLabel: `${label} review days`, text: daysText }]),
+  ] as Spinner[]
+
+  function clamp(spinner: Spinner, next: number) {
+    return Math.min(spinner.max, Math.max(1, next))
   }
 
-  function save(next: number) {
-    if (next === value) return
-    if (kind === 'backlog') plannerStore.setBacklogPerDay(next)
-    else plannerStore.setIdeaReviewDays(kind, next)
+  function save(spinner: Spinner, next: number) {
+    if (next === spinner.value) return
+    if (spinner.field === 'days') plannerStore.setIdeaReviewDays(kind as ScheduledIdeaReviewKind, next)
+    else if (kind === 'backlog') plannerStore.setBacklogPerDay(next)
+    else plannerStore.setAfterlifePerReview(next)
   }
 
-  function begin(event: PointerEvent) {
+  function begin(spinner: Spinner, event: PointerEvent) {
     event.preventDefault()
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-    drag = { originY: event.clientY, origin: value, steps: 0, moved: false }
+    drag = { field: spinner.field, originY: event.clientY, origin: spinner.value, steps: 0, moved: false }
     beginHapticDrag()
   }
 
-  function move(event: PointerEvent) {
-    if (!drag) return
+  function move(spinner: Spinner, event: PointerEvent) {
+    if (!drag || drag.field !== spinner.field) return
     const steps = Math.round((drag.originY - event.clientY) / PX_PER_STEP)
     if (steps !== drag.steps) {
       vibrateSteps(Math.abs(steps - drag.steps))
       drag.steps = steps
       drag.moved = true
     }
-    preview = clamp(drag.origin + steps)
+    preview = { field: spinner.field, value: clamp(spinner, drag.origin + steps) }
   }
 
   function end(event?: PointerEvent) {
     if (!drag) return
     const tapped = event?.type === 'pointerup' && !drag.moved
+    const spinner = spinners.find((candidate) => candidate.field === drag!.field)
     drag = null
     endHapticDrag()
-    if (preview !== null) save(preview)
+    if (preview && spinner) save(spinner, preview.value)
     preview = null
     if (tapped) onTap?.()
   }
 
-  function key(event: KeyboardEvent) {
+  function key(spinner: Spinner, event: KeyboardEvent) {
     const delta = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0
     if (!delta) return
     event.preventDefault()
     event.stopPropagation()
-    save(clamp(value + delta * (event.shiftKey ? 7 : 1)))
+    save(spinner, clamp(spinner, spinner.value + delta * (event.shiftKey ? 7 : 1)))
   }
 
   onDestroy(() => end())
 </script>
 
 <span class="time-range idea-review-cadence">
-  <button
-    class="time-part"
-    type="button"
-    role="spinbutton"
-    aria-label={kind === 'backlog' ? `${label} ideas per day` : `${label} review days`}
-    aria-valuenow={shown}
-    aria-valuemin={1}
-    aria-valuemax={max}
-    aria-valuetext={text}
-    title="Drag up or down, or use the arrow keys"
-    on:pointerdown={begin}
-    on:pointermove={move}
-    on:pointerup={end}
-    on:pointercancel={() => end()}
-    on:keydown={key}
-  >{text}</button>
+  {#each spinners as spinner (spinner.field)}
+    {@const shown = preview?.field === spinner.field ? preview.value : spinner.value}
+    <button
+      class="time-part"
+      type="button"
+      role="spinbutton"
+      aria-label={spinner.ariaLabel}
+      aria-valuenow={shown}
+      aria-valuemin={1}
+      aria-valuemax={spinner.max}
+      aria-valuetext={spinner.text(shown)}
+      title="Drag up or down, or use the arrow keys"
+      on:pointerdown={(event) => begin(spinner, event)}
+      on:pointermove={(event) => move(spinner, event)}
+      on:pointerup={end}
+      on:pointercancel={() => end()}
+      on:keydown={(event) => key(spinner, event)}
+    >{spinner.text(shown)}</button>
+  {/each}
 </span>
 
 <style>

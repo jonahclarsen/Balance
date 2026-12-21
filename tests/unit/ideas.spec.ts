@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import {
   ideaUnlockDelay,
   ideaGroupKindForKey,
+  dueAfterlifeSample,
   dueBacklogIdeas,
   dueIdeaReviews,
   parseIdeaReviewDays,
@@ -105,6 +106,42 @@ test('undated ideas are due for review at once and empty groups never are', () =
   expect(due(ideaGroups({ genuine: [idea('Synthetic undated'), idea('Synthetic today', '2026-10-11T12:00:00')] }), '2026-10-11'))
     .toEqual([['genuine', ['Synthetic undated']]])
   expect(due(ideaGroups({ genuine: [], possible: [] }), '2027-01-01')).toEqual([])
+})
+
+test('Idea Afterlife shows 7 random ideas every 10 days, none repeating until all were shown', () => {
+  const old = '2026-10-01T12:00:00'
+  const items = Array.from({ length: 10 }, (_, index) => ({ ...idea(`Synthetic ${index}`, old), id: `a${index}` }))
+  const afterlife = (patch: Partial<IdeaGroup> = {}): IdeaGroup[] => [{ id: 'a', kind: 'afterlife', items, ...patch }]
+  expect(dueAfterlifeSample([], '2026-10-10')).toBeNull()
+
+  const first = dueAfterlifeSample(afterlife(), '2026-10-10')!
+  expect(first.days).toBe(10)
+  expect(first.items).toHaveLength(7)
+  expect(first.start!.sample).toEqual({ date: '2026-10-10', shownIdeaIds: first.items.map(({ id }) => id) })
+  expect(first.start!.seenIdeaIds).toEqual(first.start!.sample.shownIdeaIds)
+
+  // Closed after answering one: the rest resume until the next sample is due.
+  const answered = items.map((item) => item.id === first.items[0]!.id ? { ...item, bucketedAt: '2026-10-10T13:00:00' } : item)
+  const resumed = dueAfterlifeSample(afterlife({ items: answered, ...first.start! }), '2026-10-12')!
+  expect(resumed.start).toBeNull()
+  expect(resumed.items.map(({ id }) => id)).toEqual(first.items.slice(1).map(({ id }) => id))
+  const finished = items.map((item) => first.start!.seenIdeaIds.includes(item.id) ? { ...item, bucketedAt: '2026-10-10T13:00:00' } : item)
+  expect(dueAfterlifeSample(afterlife({ items: finished, ...first.start! }), '2026-10-19')).toBeNull()
+
+  // The next sample takes the 3 unseen ideas, then starts a new round with 4 others.
+  const second = dueAfterlifeSample(afterlife({ items: finished, ...first.start! }), '2026-10-20')!
+  const unseen = items.map(({ id }) => id).filter((id) => !first.start!.seenIdeaIds.includes(id))
+  expect(second.items.slice(0, 3).map(({ id }) => id).sort()).toEqual(unseen)
+  expect(second.items).toHaveLength(7)
+  expect(new Set(second.items.map(({ id }) => id)).size).toBe(7)
+  expect(second.start!.seenIdeaIds).toEqual(second.items.slice(3).map(({ id }) => id))
+})
+
+test('Idea Afterlife sample size and cadence are adjustable and skip ideas placed today', () => {
+  const items = [idea('Synthetic old', '2026-10-01T12:00:00'), idea('Synthetic today', '2026-10-10T12:00:00')]
+  const sample = dueAfterlifeSample([{ id: 'a', kind: 'afterlife', items, perReview: 1, reviewDays: 3, sample: { date: '2026-10-07', shownIdeaIds: [] } }], '2026-10-10')!
+  expect(sample.items.map(({ text }) => text)).toEqual(['Synthetic old'])
+  expect(dueAfterlifeSample([{ id: 'a', kind: 'afterlife', items, reviewDays: 3, sample: { date: '2026-10-08', shownIdeaIds: [] } }], '2026-10-10')).toBeNull()
 })
 
 test('each day takes the next Backlog ideas from the top, counting those already sorted for it', () => {

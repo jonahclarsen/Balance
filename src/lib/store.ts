@@ -158,7 +158,7 @@ import { dayThemePreferenceKey, normalizeReplicatedPreferences } from './prefere
 import { isNoteTrashExpired } from './noteTrash'
 import { copyNoteItemsWithNewIds, noteVersionGroupId } from './noteVersions'
 import { scheduleResurfacing } from './noteResurfacing'
-import { findIdea, ideaGroupId, IDEA_GROUP_KINDS, isIdeaTrashExpired, parseBacklogPerDay, parseIdeaReviewDays, type ScheduledIdeaReviewKind } from './ideas'
+import { findIdea, ideaGroupId, IDEA_GROUP_KINDS, isIdeaTrashExpired, parseIdeaCount, parseIdeaReviewDays, type AfterlifeSample, type ScheduledIdeaReviewKind } from './ideas'
 import { reconcileTaskNotifications } from './taskNotifications'
 import { reconcileVoiceClips } from './voiceClips'
 import { audioHTML, reconcileAudio, rememberAudio } from './audioMarkup'
@@ -2692,11 +2692,25 @@ function createPlannerStore() {
     },
 
     setBacklogPerDay(value: number) {
-      const perDay = parseBacklogPerDay(value)
+      const perDay = parseIdeaCount(value)
       if (perDay === null) return false
       commitEntities('set_backlog_per_day', { perDay }, (state) =>
         updateIdeaGroup(state, 'backlog', (group) => group.perDay === perDay ? group : { ...group, perDay }))
       return true
+    },
+
+    setAfterlifePerReview(value: number) {
+      const perReview = parseIdeaCount(value)
+      if (perReview === null) return false
+      commitEntities('set_afterlife_per_review', { perReview }, (state) =>
+        updateIdeaGroup(state, 'afterlife', (group) => group.perReview === perReview ? group : { ...group, perReview }))
+      return true
+    },
+
+    // Records a new Idea Afterlife sample so resuming or another device asks the same ideas.
+    startAfterlifeSample(start: NonNullable<AfterlifeSample['start']>) {
+      commitEntities('start_afterlife_sample', { date: start.sample.date }, (state) =>
+        updateIdeaGroup(state, 'afterlife', (group) => ({ ...group, sample: start.sample, seenIdeaIds: start.seenIdeaIds })), { undoable: false })
     },
 
     // Remembers which Backlog ideas a date's generation showed.

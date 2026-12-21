@@ -396,6 +396,12 @@ export type IdeaGroup = {
   // Backlog only: the last day it was sorted for and the ideas shown then, so
   // resuming or regenerating that day doesn't ask for more.
   daySort?: { date: string; shownIdeaIds: Id[] }
+  // Idea Afterlife only: ideas in each sample; absent uses the default.
+  perReview?: number
+  // Idea Afterlife only: the latest sample's date and ideas.
+  sample?: { date: string; shownIdeaIds: Id[] }
+  // Idea Afterlife only: ideas shown since the current round began.
+  seenIdeaIds?: Id[]
 }
 
 // A day's generation, keyed by its date: the template chosen for it and how

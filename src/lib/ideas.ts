@@ -117,10 +117,12 @@ export const IDEA_SORT_QUESTION = 'Is this worth the time and attention it would
 
 // ---- Scheduled reviews ---------------------------------------------------
 
-export type ScheduledIdeaReviewKind = 'genuine' | 'possible'
+// Genuinely and Possibly review every idea; Idea Afterlife shows a sample.
+export type ScheduledIdeaReviewKind = 'genuine' | 'possible' | 'afterlife'
 export const IDEA_REVIEW_SCHEDULE: readonly { kind: ScheduledIdeaReviewKind; days: number }[] = [
   { kind: 'genuine', days: 10 },
   { kind: 'possible', days: 45 },
+  { kind: 'afterlife', days: 10 },
 ]
 export const IDEA_REVIEW_MAX_DAYS = 365
 
@@ -138,7 +140,7 @@ export function ideaReviewDays(groups: IdeaGroup[], kind: ScheduledIdeaReviewKin
   return parseIdeaReviewDays(stored) ?? scheduledIdeaReviewDefault(kind)!
 }
 
-export type DueIdeaReview = { kind: ScheduledIdeaReviewKind; days: number; items: IdeaItem[] }
+export type DueIdeaReview = { kind: 'genuine' | 'possible'; days: number; items: IdeaItem[] }
 
 function bucketedDay(item: IdeaItem): string {
   const time = item.bucketedAt ? Date.parse(item.bucketedAt) : NaN
@@ -150,7 +152,7 @@ function bucketedDay(item: IdeaItem): string {
 // placed before today, so finishing it pushes the next one a full cadence out;
 // ideas sorted in today wait for the next one.
 export function dueIdeaReviews(groups: IdeaGroup[], today = todayISO()): DueIdeaReview[] {
-  return IDEA_REVIEW_SCHEDULE.flatMap(({ kind }) => {
+  return (['genuine', 'possible'] as const).flatMap((kind) => {
     const days = ideaReviewDays(groups, kind)
     const items = ideaGroupItems(groups, kind)
     if (items.length === 0) return []
@@ -162,18 +164,76 @@ export function dueIdeaReviews(groups: IdeaGroup[], today = todayISO()): DueIdea
   })
 }
 
+export const IDEA_COUNT_MAX = 100
+
+// Whole numbers from 1 to the maximum, or null for anything else.
+export function parseIdeaCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= IDEA_COUNT_MAX ? value : null
+}
+
+// ---- Idea Afterlife sample --------------------------------------------------
+
+export const AFTERLIFE_PER_REVIEW_DEFAULT = 7
+
+export function afterlifePerReview(groups: IdeaGroup[]): number {
+  return parseIdeaCount(groups.find((group) => group.kind === 'afterlife')?.perReview) ?? AFTERLIFE_PER_REVIEW_DEFAULT
+}
+
+export type AfterlifeSample = {
+  days: number
+  items: IdeaItem[]
+  // Set when this starts a new sample, for the store to record before asking.
+  start: { sample: { date: string; shownIdeaIds: Id[] }; seenIdeaIds: Id[] } | null
+}
+
+function shuffled<T>(items: T[], random: () => number): T[] {
+  const copy = [...items]
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(random() * (index + 1))
+    ;[copy[index], copy[other]] = [copy[other]!, copy[index]!]
+  }
+  return copy
+}
+
+// Every few days, a random handful of Idea Afterlife. None repeats until every
+// idea has been shown; then a new round begins. An unfinished sample resumes
+// with the ideas it has not yet asked about (each answer restamps its idea).
+export function dueAfterlifeSample(groups: IdeaGroup[], today = todayISO(), random = Math.random): AfterlifeSample | null {
+  const group = groups.find((candidate) => candidate.kind === 'afterlife')
+  if (!group || group.items.length === 0) return null
+  const days = ideaReviewDays(groups, 'afterlife')
+  const last = group.sample
+  if (last && today < shiftISODate(last.date, days)) {
+    const byId = new Map(group.items.map((item) => [item.id, item]))
+    const items = last.shownIdeaIds.flatMap((id) => byId.get(id) ?? []).filter((item) => bucketedDay(item) < last.date)
+    return items.length ? { days, items, start: null } : null
+  }
+  const eligible = group.items.filter((item) => bucketedDay(item) < today)
+  if (eligible.length === 0) return null
+  const count = afterlifePerReview(groups)
+  const seen = new Set(group.seenIdeaIds ?? [])
+  const unseen = shuffled(eligible.filter((item) => !seen.has(item.id)), random)
+  let items = unseen.slice(0, count)
+  let seenIdeaIds: Id[]
+  if (unseen.length <= count) {
+    // The round is complete; ideas topping up this sample open the next one.
+    const picked = new Set(items.map((item) => item.id))
+    const next = shuffled(eligible.filter((item) => !picked.has(item.id)), random).slice(0, count - items.length)
+    items = [...items, ...next]
+    seenIdeaIds = next.map((item) => item.id)
+  } else {
+    const present = new Set(group.items.map((item) => item.id))
+    seenIdeaIds = [...[...seen].filter((id) => present.has(id)), ...items.map((item) => item.id)]
+  }
+  return { days, items, start: { sample: { date: today, shownIdeaIds: items.map((item) => item.id) }, seenIdeaIds } }
+}
+
 // ---- Backlog ---------------------------------------------------------------
 
 export const BACKLOG_PER_DAY_DEFAULT = 5
-export const BACKLOG_PER_DAY_MAX = 100
-
-// Whole numbers from 1 to the maximum, or null for anything else.
-export function parseBacklogPerDay(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= BACKLOG_PER_DAY_MAX ? value : null
-}
 
 export function backlogPerDay(groups: IdeaGroup[]): number {
-  return parseBacklogPerDay(groups.find((group) => group.kind === 'backlog')?.perDay) ?? BACKLOG_PER_DAY_DEFAULT
+  return parseIdeaCount(groups.find((group) => group.kind === 'backlog')?.perDay) ?? BACKLOG_PER_DAY_DEFAULT
 }
 
 // The Backlog ideas still to sort before a date generates, next first. Ideas

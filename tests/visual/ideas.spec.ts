@@ -945,7 +945,7 @@ test('each scheduled group sets its review cadence from its card', async ({ page
   await open(page)
   await storeCall(page, "plannerStore.addIdea('Synthetic keep', 'genuine')")
   await openView(page, 'Ideas')
-  await expect(page.getByRole('spinbutton', { name: /review days/ })).toHaveCount(mobile ? 0 : 2)
+  await expect(page.getByRole('spinbutton', { name: /review days/ })).toHaveCount(mobile ? 0 : 3)
   if (mobile) await card(page, 'genuine').click()
   else await expect(page.getByRole('spinbutton', { name: 'Possibly Worth Doing review days' })).toHaveAttribute('aria-valuenow', '45')
   const genuine = page.getByRole('spinbutton', { name: 'Genuinely Worth Doing review days' })
@@ -1080,6 +1080,38 @@ test('a due review blocks day generation until every older idea is sorted', asyn
   const plan = page.getByRole('region', { name: 'Daily plan' })
   await expect(plan.locator('[data-plan-text-input]').first()).toHaveText('Synthetic keep')
   expect(await groups(page)).toMatchObject({ genuine: ['Synthetic fresh', 'Synthetic today'], possible: ['Synthetic maybe'] })
+})
+
+test('generating a day samples Idea Afterlife without repeats', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await storeCall(page, "for (const name of ['one', 'two', 'three']) plannerStore.addIdea('Synthetic ' + name, 'afterlife')")
+  await openView(page, 'Ideas')
+  const count = page.getByRole('spinbutton', { name: 'Idea Afterlife ideas per review' })
+  await expect(count).toHaveText('7 ideas')
+  await expect(page.getByRole('spinbutton', { name: 'Idea Afterlife review days' })).toHaveText('every 10 days')
+  await count.focus()
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press('ArrowDown')
+  await expect(count).toHaveText('2 ideas')
+
+  await page.clock.setSystemTime(new Date(NOW.getTime() + 24 * 60 * 60 * 1000))
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
+  await generateDay(page)
+  await expect(sorter(page)).toContainText('Review Idea Afterlife')
+  await expect(sorter(page).locator('.idea-sort-intro')).toContainText('2 ideas')
+  await page.keyboard.press('Enter')
+  const shown: string[] = []
+  for (let index = 0; index < 2; index += 1) {
+    shown.push((await sorter(page).locator('.idea-sort-card.current').textContent())!.trim())
+    await page.keyboard.press('n')
+    await page.clock.fastForward(1000)
+    await page.keyboard.press('a')
+  }
+  await expect(sorter(page)).toBeHidden()
+  const afterlife = await page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!).ideaBuckets.find((group: any) => group.kind === 'afterlife'))
+  expect(afterlife.seenIdeaIds).toHaveLength(2)
+  expect(new Set(shown).size).toBe(2)
 })
 
 test('sort new ideas leaves a long idea readable with every control in reach', async ({ page }) => {
