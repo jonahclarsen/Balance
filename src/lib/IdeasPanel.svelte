@@ -11,7 +11,7 @@
   import { plannerStore } from './store'
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
   import { focusTaskBelow } from './taskCompletionFocus'
-  import { ideaUnlockDelay, findIdea, ideaGroupId, ideaGroupKindForKey, ideaGroupMeta, IDEA_GROUPS, IDEA_TRASH_RETENTION_DAYS, scheduledIdeaReviewDefault, type ScheduledIdeaReviewKind } from './ideas'
+  import { ideaUnlockDelay, findIdea, ideaGroupId, ideaGroupKindForKey, ideaGroupMeta, IDEA_GROUPS, IDEA_TRASH_RETENTION_DAYS, openIdeas, scheduledIdeaReviewDefault, type ScheduledIdeaReviewKind } from './ideas'
   import { createPlanItem, findPlanItem, isURL, itemLinkFromAnchor, linkifyItemText, renderItemDisplayHTML, type ItemLink, type ItemTimeWarning } from './planner'
   import { openExternalURLFromShortcut, openRenderedLinkFromShortcut } from './externalLinks'
   import { clipsByIdea } from './voiceClips'
@@ -58,6 +58,10 @@
   let shaking: IdeaGroupKind | null = null
   let shakeTimer: number | null = null
   let openClipId: Id | null = null
+  // Completed ideas sit hidden below the list until shown.
+  let showCompleted = false
+  $: hideCompletedOn(activeGroup)
+  function hideCompletedOn(_kind: IdeaGroupKind) { showCompleted = false }
   const windowing = provideItemWindowing()
   $: windowing.setRenderAll(findOpen)
 
@@ -74,7 +78,7 @@
   $: openClip = openClipId ? voiceClips.find((clip) => clip.id === openClipId) ?? null : null
   $: openIdea = openClip ? findIdea(groups, openClip.ideaId) : null
   $: transcribing = $transcriptionStatus
-  // Drop rows that disappear (undo, sync, purge) or leave the showing group.
+  // Drop rows that disappear (undo, sync, purge, completing) or leave the showing group.
   $: dropMissingSelection(activeItems)
   $: selectedItemIdSet = new Set(selectedItemIds)
   // Missing groups render empty; the map keeps the template reactive to `groups`.
@@ -84,13 +88,16 @@
   $: activeMeta = ideaGroupMeta(activeGroup)
   $: activeCadence = cadenceKind(activeGroup)
   // An empty Backlog has no card unless it is open.
-  $: cards = IDEA_GROUPS.filter(({ kind }) => kind !== 'backlog' || activeGroup === kind || groupsByKind[kind].items.length > 0)
+  $: cards = IDEA_GROUPS.filter(({ kind }) => kind !== 'backlog' || activeGroup === kind || openIdeas(groupsByKind[kind].items).length > 0)
 
   function cadenceKind(kind: IdeaGroupKind): ScheduledIdeaReviewKind | 'backlog' | null {
     if (kind === 'backlog') return kind
     return scheduledIdeaReviewDefault(kind) === null ? null : kind as ScheduledIdeaReviewKind
   }
-  $: activeItems = groupsByKind[activeGroup].items
+  $: openItems = openIdeas(groupsByKind[activeGroup].items)
+  $: completedItems = groupsByKind[activeGroup].items.filter((item) => item.done)
+  // The rows showing, in order; selection and keys work through these.
+  $: activeItems = showCompleted ? [...openItems, ...completedItems] : openItems
 
   function dropMissingSelection(current: PlanItem[]) {
     const kept = selectedItemIds.filter((id) => findPlanItem(current, id))
@@ -497,8 +504,8 @@
     if (ids.length) setSelection(ids)
   }
 
-  // Cmd/Ctrl+D toggles done like on Today: the selected idea stays selected,
-  // and completing the idea being edited moves the caret to the one below.
+  // Cmd/Ctrl+D toggles done like on Today: completed ideas move to the hidden
+  // Completed section, and completing the one being edited moves the caret below.
   function toggleDoneFromKeyboard(event: KeyboardEvent) {
     if (selected) {
       event.preventDefault()
@@ -513,8 +520,20 @@
     event.preventDefault()
     if (event.repeat) return
     const done = !item.done
+    // A completed idea leaves the list, so the caret goes to the idea that was below it.
+    const rootIndex = openItems.findIndex((idea) => idea.id === item.id)
+    const below = done && rootIndex !== -1 ? openItems[rootIndex + 1]?.id : undefined
     plannerStore.patchIdeaItem(activeGroupRecord.id, item.id, { done })
-    if (done) void focusTaskBelow(activeGroupRecord.id, [item.id])
+    if (below) void focusIdea(below)
+    else if (done && rootIndex === -1) void focusTaskBelow(activeGroupRecord.id, [item.id])
+  }
+
+  async function focusIdea(itemId: Id) {
+    await tick()
+    await includeIdea(itemId)
+    document.querySelector<HTMLElement>(
+      `.ideas-panel [data-plan-text-focus-target-id="${CSS.escape(itemId)}"]`,
+    )?.focus()
   }
 
   async function toggleChildrenFromKeyboard() {
@@ -762,7 +781,7 @@
     <div class="page-actions">
       {#if mobile && activeCadence}<IdeaReviewCadence kind={activeCadence} {groups} label={activeMeta.label} />{/if}
       {#if activeGroup === 'proposition' || activeGroup === 'backlog'}
-        <button class="page-action" type="button" disabled={activeItems.length === 0} on:click={onSort}>Sort</button>
+        <button class="page-action" type="button" disabled={openItems.length === 0} on:click={onSort}>Sort</button>
       {:else if activeCadence}
         <button class="page-action" type="button" on:click={onReview}>Review</button>
       {:else if activeGroup === 'trash'}
@@ -786,7 +805,7 @@
   <div class="ideas-layout">
     <nav class="idea-group-cards" aria-label="Idea groups">
       {#each cards as meta (meta.kind)}
-        {@const items = groupsByKind[meta.kind].items}
+        {@const items = openIdeas(groupsByKind[meta.kind].items)}
         {@const preview = items.find((item) => item.text.trim())?.text}
         {@const cadence = mobile ? null : cadenceKind(meta.kind)}
         <div class="idea-group-slot">
@@ -822,10 +841,20 @@
           <button class="add-row add-row-top" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         {/if}
         {#key activeGroup}
-          <WindowedItems items={activeItems} renderItem={ideaEditor} />
+          <WindowedItems items={openItems} renderItem={ideaEditor} />
         {/key}
         {#if activeGroup !== 'proposition' && activeGroup !== 'trash'}
           <button class="add-row" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
+        {/if}
+        {#if completedItems.length > 0}
+          <button class="completed-toggle" type="button" aria-expanded={showCompleted} on:click={() => { showCompleted = !showCompleted }}>
+            {showCompleted ? 'Hide' : 'Show'} completed <span class="idea-group-count">{completedItems.length}</span>
+          </button>
+          {#if showCompleted}
+            <div class="completed-ideas" aria-label="Completed">
+              {#each completedItems as item (item.id)}{@render ideaEditor(item)}{/each}
+            </div>
+          {/if}
         {/if}
       </div>
       <!-- Keys move selected ideas on desktop; phones have no keys, so they get buttons. -->
@@ -920,6 +949,15 @@
   }
   .idea-group-count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .idea-group-pane { min-width: 0; }
+  .completed-toggle {
+    margin-top: 16px;
+    border-color: transparent;
+    background: none;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .completed-toggle:hover { color: var(--ink); }
+  .completed-ideas { margin-top: 6px; }
   .idea-group-note { color: var(--muted); font-size: 12px; }
   .voice-idea-error { margin: 0 0 12px; color: var(--danger); font-size: 13px; }
   .idea-move-strip {

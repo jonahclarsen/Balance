@@ -142,6 +142,7 @@
         { keys: ['X'], label: 'Cut the selected ideas (also with mod)' },
         { keys: ['mod', 'C'], label: 'Copy the selected ideas' },
         { keys: ['Y / N'], label: 'Sorting: answer the key question' },
+        { keys: ['C'], label: 'Sorting: mark the idea done, keeping it in its group' },
         { keys: ['B'], label: 'Sorting: back one idea', alt: ['left'] },
         { keys: ['M'], label: 'Sorting: append this idea to the previous one' },
         { keys: ['E'], label: 'Sorting: edit the idea' },

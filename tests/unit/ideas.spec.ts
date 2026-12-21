@@ -108,6 +108,14 @@ test('undated ideas are due for review at once and empty groups never are', () =
   expect(due(ideaGroups({ genuine: [], possible: [] }), '2027-01-01')).toEqual([])
 })
 
+test('completed ideas stay out of reviews, samples and Backlog sorts', () => {
+  const done = { ...idea('Synthetic done', '2026-01-01T12:00:00'), done: true }
+  expect(due(ideaGroups({ genuine: [done, idea('Synthetic open', '2026-10-05T12:00:00')] }), '2026-10-11')).toEqual([])
+  expect(due(ideaGroups({ possible: [done] }), '2027-01-01')).toEqual([])
+  expect(dueAfterlifeSample(ideaGroups({ afterlife: [done] }), '2026-10-10')).toBeNull()
+  expect(dueBacklogIdeas(ideaGroups({ backlog: [done, idea('Synthetic waiting')] }), '2026-10-10').items.map((item) => item.text)).toEqual(['Synthetic waiting'])
+})
+
 test('Idea Afterlife shows 7 random ideas every 10 days, none repeating until all were shown', () => {
   const old = '2026-10-01T12:00:00'
   const items = Array.from({ length: 10 }, (_, index) => ({ ...idea(`Synthetic ${index}`, old), id: `a${index}` }))

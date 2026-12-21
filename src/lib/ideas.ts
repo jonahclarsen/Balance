@@ -101,8 +101,14 @@ export function isIdeaTrashExpired(item: IdeaItem, now = Date.now()): boolean {
   return expiresAt !== null && expiresAt <= now
 }
 
+// Completed ideas stay in their group, hidden from the list, sorts and reviews.
+export function openIdeas(items: IdeaItem[]): IdeaItem[] {
+  return items.filter((item) => !item.done)
+}
+
+// A group's ideas still in play, in list order.
 export function ideaGroupItems(groups: IdeaGroup[], kind: IdeaGroupKind): IdeaItem[] {
-  return groups.find((group) => group.kind === kind)?.items ?? []
+  return openIdeas(groups.find((group) => group.kind === kind)?.items ?? [])
 }
 
 export function findIdea(groups: IdeaGroup[], itemId: Id): { group: IdeaGroup; item: IdeaItem; index: number } | null {
@@ -200,15 +206,16 @@ function shuffled<T>(items: T[], random: () => number): T[] {
 // with the ideas it has not yet asked about (each answer restamps its idea).
 export function dueAfterlifeSample(groups: IdeaGroup[], today = todayISO(), random = Math.random): AfterlifeSample | null {
   const group = groups.find((candidate) => candidate.kind === 'afterlife')
-  if (!group || group.items.length === 0) return null
+  const open = group ? openIdeas(group.items) : []
+  if (!group || open.length === 0) return null
   const days = ideaReviewDays(groups, 'afterlife')
   const last = group.sample
   if (last && today < shiftISODate(last.date, days)) {
-    const byId = new Map(group.items.map((item) => [item.id, item]))
+    const byId = new Map(open.map((item) => [item.id, item]))
     const items = last.shownIdeaIds.flatMap((id) => byId.get(id) ?? []).filter((item) => bucketedDay(item) < last.date)
     return items.length ? { days, items, start: null } : null
   }
-  const eligible = group.items.filter((item) => bucketedDay(item) < today)
+  const eligible = open.filter((item) => bucketedDay(item) < today)
   if (eligible.length === 0) return null
   const count = afterlifePerReview(groups)
   const seen = new Set(group.seenIdeaIds ?? [])
@@ -222,7 +229,7 @@ export function dueAfterlifeSample(groups: IdeaGroup[], today = todayISO(), rand
     items = [...items, ...next]
     seenIdeaIds = next.map((item) => item.id)
   } else {
-    const present = new Set(group.items.map((item) => item.id))
+    const present = new Set(open.map((item) => item.id))
     seenIdeaIds = [...[...seen].filter((id) => present.has(id)), ...items.map((item) => item.id)]
   }
   return { days, items, start: { sample: { date: today, shownIdeaIds: items.map((item) => item.id) }, seenIdeaIds } }
@@ -242,7 +249,7 @@ export function backlogPerDay(groups: IdeaGroup[]): number {
 export function dueBacklogIdeas(groups: IdeaGroup[], date: string): { sorted: number; items: IdeaItem[] } {
   const group = groups.find((candidate) => candidate.kind === 'backlog')
   if (!group) return { sorted: 0, items: [] }
-  const waiting = group.items.filter((item) => item.dayAssignmentDate !== date)
+  const waiting = openIdeas(group.items).filter((item) => item.dayAssignmentDate !== date)
   const waitingIds = new Set(waiting.map((item) => item.id))
   const shown = group.daySort?.date === date ? group.daySort.shownIdeaIds : []
   const sorted = shown.filter((id) => !waitingIds.has(id)).length

@@ -283,6 +283,15 @@
     advance()
   }
 
+  // Done keeps the idea in its group, among the completed ones.
+  function complete() {
+    if (!current || reading) return
+    pressed('Done')
+    record(snapshot(current.id))
+    onToggleDone(current.id, current.id, true)
+    advance()
+  }
+
   function advance() {
     if (index >= queue.length - 1) {
       onFinish(true)
@@ -470,6 +479,7 @@
     else if (key === 'm') appendToPrevious()
     else if (step === 'question' && key === 'y') answer('yes')
     else if (step === 'question' && key === 'n') answer('no')
+    else if (step === 'question' && key === 'c') complete()
     else if (step === 'yes' && key === 'g') choose('genuine')
     else if (step === 'yes' && key === 'p') choose('possible')
     else if (step === 'yes' && key === 'x') cut()
@@ -610,6 +620,7 @@
         <button class="primary shortcut-button" type="button" aria-keyshortcuts="Y" disabled={audioBusy} on:click={() => void answerAudio(true)}>{#if audioBusy}Compressing…{:else}<span>Yes</span><kbd class="nav-shortcut" aria-hidden="true">Y</kbd>{/if}</button>
         {#if audioError}<p class="idea-sort-audio-error" role="alert">{audioError}</p>{/if}
       {:else if step === 'question'}
+        <button class="shortcut-button" type="button" aria-keyshortcuts="C" disabled={!current} on:click={complete}><span>Done</span><kbd class="nav-shortcut" aria-hidden="true">C</kbd></button>
         <button class="shortcut-button" type="button" aria-keyshortcuts="N" on:click={() => answer('no')}><span>No</span><kbd class="nav-shortcut" aria-hidden="true">N</kbd></button>
         <button class="primary shortcut-button" type="button" aria-keyshortcuts="Y" on:click={() => answer('yes')}><span>Yes</span><kbd class="nav-shortcut" aria-hidden="true">Y</kbd></button>
       {:else}
