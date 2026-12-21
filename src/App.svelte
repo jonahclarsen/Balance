@@ -65,7 +65,7 @@
   import CalendarCheckModal from './lib/CalendarCheckModal.svelte'
   import { calendarTaskAddedYesterday, createCalendarTask } from './lib/calendarCheck'
   import { projectRootTask, projectTasks } from './lib/projectTasks'
-  import { countIdeas, dueAfterlifeSample, dueBacklogIdeas, dueIdeaReviews, ideaGroupItems, findIdea, IDEA_GROUPS, readActiveIdeaGroup, saveActiveIdeaGroup, noteIdeasSeen, ideasSeenRecently } from './lib/ideas'
+  import { backlogPerDay, countIdeas, dueAfterlifeSample, dueBacklogIdeas, dueIdeaReviews, ideaGroupItems, findIdea, IDEA_GROUPS, readActiveIdeaGroup, saveActiveIdeaGroup, noteIdeasSeen, ideasSeenRecently } from './lib/ideas'
   import { canTranscribe, transcribeClips, transcriptionStatus } from './lib/voiceTranscription'
   import { IDEA_REVIEW_LABELS, type IdeaReviewKind } from './lib/ideaLinks'
   import NotesPanel from './lib/NotesPanel.svelte'
@@ -467,7 +467,7 @@
     addToDay?: (itemId: Id) => void
     date?: string
     sortedBefore?: number
-    intro?: { days: number }
+    intro?: { cadence: string }
     readDelayMs?: number
     answeredYes?: boolean
     // Sorts of Proposition Party take every idea that reaches it while open,
@@ -3881,19 +3881,19 @@ return rows`
     const backlog = dueBacklogIdeas($plannerStore.ideaBuckets, date)
     if (backlog.items.length > 0) {
       plannerStore.showBacklogIdeas(date, backlog.items.map(({ id }) => id))
-      if (!(await askIdeaSort([...backlog.items].reverse(), 'Sort Backlog', { addToDay, date, sortedBefore: backlog.sorted }))) return false
+      if (!(await askIdeaSort([...backlog.items].reverse(), 'Sort Backlog', { addToDay, date, sortedBefore: backlog.sorted, intro: { cadence: `${backlogPerDay($plannerStore.ideaBuckets)} per day` } }))) return false
     }
     // Scheduled reviews block generation like new ideas do. Each decision
     // restamps its idea, so closing midway resumes with the rest.
     for (const review of dueIdeaReviews($plannerStore.ideaBuckets)) {
       const queue = review.items.filter((item) => item.dayAssignmentDate !== date)
-      if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS[review.kind], { addToDay, date, intro: { days: review.days } }))) return false
+      if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS[review.kind], { addToDay, date, intro: { cadence: `Every ${review.days} days` } }))) return false
     }
     const afterlife = dueAfterlifeSample($plannerStore.ideaBuckets)
     if (afterlife) {
       if (afterlife.start) plannerStore.startAfterlifeSample(afterlife.start)
       const queue = afterlife.items.filter((item) => item.dayAssignmentDate !== date)
-      if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS.afterlife, { addToDay, date, intro: { days: afterlife.days } }))) return false
+      if (queue.length > 0 && !(await askIdeaSort(queue, IDEA_REVIEW_LABELS.afterlife, { addToDay, date, intro: { cadence: `Every ${afterlife.days} days` } }))) return false
     }
     const resurfaced = dueResurfacedNote($plannerStore.noteResurfacing, $plannerStore.notes, date)
     if (resurfaced && !(await askResurfacedNote(resurfaced.note.id, date))) return false

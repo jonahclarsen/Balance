@@ -1094,6 +1094,8 @@ test('generating a day sorts the set number of Backlog ideas after new ones', as
   await expect(ideaCard).toContainText('Synthetic new')
   await trash()
   await expect(sorter(page)).toContainText('Sort Backlog')
+  await expect(sorter(page).locator('.idea-sort-intro')).toContainText('2 per day')
+  await page.keyboard.press('Enter')
   await expectIdea(page, 1, 2)
   await expect(ideaCard).toContainText('Synthetic one')
   await trash()
@@ -1103,6 +1105,8 @@ test('generating a day sorts the set number of Backlog ideas after new ones', as
 
   // Closing midway leaves only the rest of the day's share.
   await generateDay(page)
+  await expect(sorter(page).locator('.idea-sort-intro')).toContainText('1 idea')
+  await page.keyboard.press('Enter')
   await expectIdea(page, 2, 2)
   await expect(ideaCard).toContainText('Synthetic two')
   await page.keyboard.press('y')

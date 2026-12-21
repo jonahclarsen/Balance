@@ -45,8 +45,9 @@
   // the note an Add to new note created.
   export let onRestore: (snapshots: IdeaSnapshot[], noteId: Id | null) => void
   export let onFinish: (completed: boolean) => void
-  // Scheduled reviews open on a summary page before the first card.
-  export let intro: { days: number } | undefined = undefined
+  // Generation's Backlog share and scheduled reviews open on a summary page
+  // before the first card.
+  export let intro: { cadence: string } | undefined = undefined
   // Pasted items must be read: Yes and No answer at once, but every choice
   // after them stays locked until the card has been up this long.
   export let readDelayMs = 0
@@ -538,7 +539,7 @@
   {#if intro && introOpen}
     <div class="idea-sort-intro">
       <strong>{queue.length} {queue.length === 1 ? 'idea' : 'ideas'}</strong>
-      <span>Every {intro.days} days</span>
+      <span>{intro.cadence}</span>
       <button class="primary shortcut-button" type="button" aria-keyshortcuts="Enter" on:click={startSorting}><span>Start</span><kbd class="nav-shortcut" aria-hidden="true">Enter</kbd></button>
     </div>
   {:else}
