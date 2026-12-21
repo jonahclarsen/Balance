@@ -3,6 +3,7 @@
   import { plannerStore } from './store'
   import { encodeWebP } from './imageCompression'
   import { hydrateImages } from './imageEditing'
+  import type { ImageAsset } from './types'
   import { IMAGE_SELECTOR, initialImageScale, type ImageLayout } from './imageMarkup'
   import { decodeImage, imageAssets, imageError, imageImport, imageSources, imageViewer, selectedImage, setImageSaver, MAX_IMAGE_BYTES, IMAGE_SIZE_LIMIT_MESSAGE, type ImageImport } from './imageService'
 
@@ -30,24 +31,33 @@
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 
   onMount(() => {
-    setImageSaver((asset) => plannerStore.stageImage(asset))
+    // Images in an unsaved draft, such as Add idea, aren't in the store yet.
+    const drafts = new Map<string, ImageAsset>()
+    const addSource = (asset: ImageAsset) => {
+      imageAssets.set(asset.id, asset)
+      if (imageSources.has(asset.id)) return
+      const match = /^data:(image\/(?:png|jpeg|webp|gif|avif|bmp));base64,([A-Za-z0-9+/=]+)$/.exec(asset.dataURL)
+      if (!match) return
+      try {
+        const bytes = Uint8Array.from(atob(match[2]), (character) => character.charCodeAt(0))
+        imageSources.set(asset.id, URL.createObjectURL(new Blob([bytes], { type: match[1] })))
+      } catch { /* A malformed remote asset must not prevent the rest from loading. */ }
+    }
+    setImageSaver((asset) => {
+      plannerStore.stageImage(asset)
+      drafts.set(asset.id, asset)
+      addSource(asset)
+    })
     let previousImages: unknown = null
     const unsubscribe = plannerStore.subscribe((state) => {
       if (state.images === previousImages) return
       previousImages = state.images
+      for (const asset of state.images) drafts.delete(asset.id)
+      const assets = [...state.images, ...drafts.values()]
       imageAssets.clear()
-      for (const asset of state.images) imageAssets.set(asset.id, asset)
-      const keep = new Set(state.images.map((asset) => asset.id))
+      const keep = new Set(assets.map((asset) => asset.id))
       for (const [id, url] of imageSources) if (!keep.has(id)) { URL.revokeObjectURL(url); imageSources.delete(id) }
-      for (const asset of state.images) {
-        if (imageSources.has(asset.id)) continue
-        const match = /^data:(image\/(?:png|jpeg|webp|gif|avif|bmp));base64,([A-Za-z0-9+/=]+)$/.exec(asset.dataURL)
-        if (!match) continue
-        try {
-          const bytes = Uint8Array.from(atob(match[2]), (character) => character.charCodeAt(0))
-          imageSources.set(asset.id, URL.createObjectURL(new Blob([bytes], { type: match[1] })))
-        } catch { /* A malformed remote asset must not prevent the rest from loading. */ }
-      }
+      for (const asset of assets) addSource(asset)
       hydrateImages(document)
     })
     const observer = new MutationObserver((records) => {
@@ -78,7 +88,7 @@
   })
 
   $: if ($imageImport && $imageImport !== active) void beginImport($imageImport)
-  $: viewedAsset = $plannerStore.images.find((asset) => asset.id === $imageViewer)
+  $: viewedAsset = $plannerStore.images.find((asset) => asset.id === $imageViewer) ?? imageAssets.get($imageViewer ?? '')
   $: if ($imageViewer || $imageImport || $imageError) void openDialog()
   $: if (!$imageViewer && !$imageImport && !$imageError && dialog?.open) {
     dialog.close()

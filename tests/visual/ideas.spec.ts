@@ -106,6 +106,42 @@ test('links pasted into quick add are clickable, whatever their scheme', async (
   await expect.poll(() => page.evaluate(() => (window as any).openedURLs)).toEqual(['file:///tmp/synthetic.pdf'])
 })
 
+test('an image pasted into quick add shows in the draft and saves without text', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Add idea', exact: true }).click()
+  const input = page.getByRole('textbox', { name: 'New idea' })
+  await expect(input).toBeFocused()
+  await input.evaluate(async (element) => {
+    const canvas = document.createElement('canvas'); canvas.width = 100; canvas.height = 60
+    canvas.getContext('2d')!.fillRect(0, 0, 100, 60)
+    const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), 'image/png'))
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File([png], 'synthetic.png', { type: 'image/png' }))
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+  })
+  const loaded = (image: HTMLImageElement) => image.complete && image.naturalWidth
+  const draft = input.locator('img[data-balance-image]')
+  await expect.poll(() => draft.evaluate(loaded)).toBe(100)
+
+  // An unrelated change that updates the store's images keeps the draft's.
+  await storeCall(page, `
+    const id = 'a'.repeat(64)
+    plannerStore.stageImage({ id, dataURL: 'data:image/png;base64,AAAA', width: 1, height: 1, bytes: 3 })
+    plannerStore.addIdea('Synthetic other', 'possible', '<img data-balance-image="' + id + '" width="1" height="1">')
+  `)
+  await draft.dblclick()
+  const viewer = page.getByRole('dialog', { name: 'Image viewer' })
+  await expect.poll(() => viewer.getByAltText('Enlarged view').evaluate(loaded)).toBe(100)
+  await page.keyboard.press('Escape')
+  await expect(viewer).toBeHidden()
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(input).toBeHidden()
+  await page.reload()
+  await openView(page, 'Ideas')
+  await expect.poll(() => rows(page, 'proposition').locator('img[data-balance-image]').evaluate(loaded)).toBe(100)
+})
+
 test('quick-added ideas land in Proposition Party and move with timed unlocks', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
   await open(page)

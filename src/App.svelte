@@ -7,7 +7,7 @@
   import { blobDataURL, selectedImage } from './lib/imageService'
   import { copySelectedCode } from './lib/codeCopy'
   import { copiedCodeOnlyHTML, pasteCopiedCodeIntoField, rememberCopiedCode } from './lib/copiedCode'
-  import { clipboardHasDirectImage, IMAGE_CLIPBOARD_TYPE } from './lib/imageMarkup'
+  import { clipboardHasDirectImage, hasTextOrImage, IMAGE_CLIPBOARD_TYPE } from './lib/imageMarkup'
   import { onBackButtonPress } from '@tauri-apps/api/app'
   import SituatePanel from './lib/SituatePanel.svelte'
   import SituateQuiz from './lib/SituateQuiz.svelte'
@@ -598,6 +598,7 @@ return rows`
   let quickAddReturnFocus: FocusReturn | null = null
   let quickAddText = ''
   let quickAddHTML = ''
+  $: quickAddHasContent = hasTextOrImage(quickAddText, quickAddHTML)
   let recoveryEntries: RecoveryEntry[] = []
   let recoveryBusy = false
   let recoveryStatus = ''
@@ -3322,7 +3323,8 @@ return rows`
       return
     }
     // Erasing an idea being edited and saving deletes it.
-    if (!text && quickAddEditing) {
+    const hasContent = hasTextOrImage(text, quickAddHTML)
+    if (!hasContent && quickAddEditing) {
       const found = quickAddPendingId ? findIdea($plannerStore.ideaBuckets, quickAddPendingId) : null
       if (found) plannerStore.deleteIdeaItem(found.group.id, found.item.id)
       lastQuickAddedIdea = null
@@ -3338,7 +3340,7 @@ return rows`
       }
       return
     }
-    if (!text) return
+    if (!hasContent) return
     quickAddSaving = true
     try {
       // A rejected IPC acknowledgement can follow a successful commit.
@@ -6098,7 +6100,7 @@ return rows`
     }
     discardQuickAddRecording()
     plannerStore.importIdeas(items, 'proposition')
-    if (!quickAddText.trim() && $voiceRecording.state !== 'recording') {
+    if (!hasTextOrImage(quickAddText, quickAddHTML) && $voiceRecording.state !== 'recording') {
       await plannerStore.flushPendingOperations().catch(() => {})
       closeQuickAdd()
     }
@@ -9263,7 +9265,7 @@ return rows`
               onChange={(html, text) => {
                 quickAddHTML = html
                 quickAddText = text
-                if (text.trim()) discardQuickAddRecording()
+                if (hasTextOrImage(text, html)) discardQuickAddRecording()
               }}
               onKeyDown={handleQuickAddKeydown}
               onBeforeInput={handleQuickAddBeforeInput}
@@ -9289,7 +9291,7 @@ return rows`
         {#if quickAddAutoRecording || !(quickAddRecorded && $voiceRecording.state === 'recording')}
           <button type="button" on:click={closeQuickAdd} disabled={quickAddSaving}>Cancel</button>
         {/if}
-        <button class="primary" type="submit" disabled={quickAddSaving || (!quickAddText.trim() && !quickAddEditing && $voiceRecording.state !== 'recording')}>Save</button>
+        <button class="primary" type="submit" disabled={quickAddSaving || (!quickAddHasContent && !quickAddEditing && $voiceRecording.state !== 'recording')}>Save</button>
       </div>
     </form>
   </OverlayModal>

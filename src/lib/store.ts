@@ -161,6 +161,7 @@ import { scheduleResurfacing } from './noteResurfacing'
 import { findIdea, ideaGroupId, IDEA_GROUP_KINDS, isIdeaTrashExpired, parseIdeaCount, parseIdeaReviewDays, type AfterlifeSample, type ScheduledIdeaReviewKind } from './ideas'
 import { reconcileTaskNotifications } from './taskNotifications'
 import { reconcileVoiceClips } from './voiceClips'
+import { hasTextOrImage } from './imageMarkup'
 import { audioHTML, reconcileAudio, rememberAudio } from './audioMarkup'
 import { withListCompletionTime } from './listTiming'
 
@@ -2552,7 +2553,7 @@ function createPlannerStore() {
 
     addIdea(text: string, kind: IdeaGroupKind = 'proposition', html?: string) {
       const trimmed = text.trim()
-      if (!trimmed) return null
+      if (!hasTextOrImage(trimmed, html ?? '')) return null
       const item: IdeaItem = { ...createPlanItem(trimmed), ...(html ? { html } : {}), bucketedAt: nowISO() }
       commitEntities('add_idea', { kind, itemId: item.id }, (state) =>
         updateIdeaGroup(state, kind, (group) => withNewIdeas(group, [item])))
@@ -2562,7 +2563,7 @@ function createPlannerStore() {
     // The idea starts with any typed text; transcription adds below it.
     addVoiceIdea(recording: Pick<VoiceClip, 'dataURL' | 'durationMs' | 'peaks'> & Partial<Pick<VoiceClip, 'id' | 'createdAt'>>, typed?: { text: string; html: string }) {
       const text = typed?.text.trim() ?? ''
-      const item: IdeaItem = { ...createPlanItem(text), ...(text && typed?.html ? { html: typed.html } : {}), bucketedAt: nowISO() }
+      const item: IdeaItem = { ...createPlanItem(text), ...(typed && hasTextOrImage(text, typed.html) ? { html: typed.html } : {}), bucketedAt: nowISO() }
       const clip: VoiceClip = { id: createId('voice'), createdAt: nowISO(), ...recording, ideaId: item.id }
       commitEntities('add_voice_idea', { itemId: item.id, clipId: clip.id }, (state) => state.voiceClips.some((existing) => existing.id === clip.id) ? state : {
         ...updateIdeaGroup(state, 'proposition', (group) => withNewIdeas(group, [item])),
@@ -2581,12 +2582,12 @@ function createPlannerStore() {
         const found = findIdea(state.ideaBuckets, clip.ideaId)
         const spoken = transcript.text.trim()
         if (!found || !spoken || found.item.text.includes(spoken)) return { ...state, voiceClips }
-        const typed = found.item.text.trim()
+        const typed = hasTextOrImage(found.item.text, found.item.html)
         return {
           ...updateIdeaGroupById(state, found.group.id, (group) => ({
             ...group,
             items: updatePlanItem(group.items, clip.ideaId, (item) => typed
-              ? { ...item, text: `${item.text.trimEnd()}\n${spoken}`, html: `${item.html.replace(/(?:<br>|\s)+$/, '')}<br>${escapeHTML(spoken)}` }
+              ? { ...item, text: `${item.text.trimEnd()}\n${spoken}`.trimStart(), html: `${item.html.replace(/(?:<br>|\s)+$/, '')}<br>${escapeHTML(spoken)}` }
               : { ...item, text: spoken, html: escapeHTML(spoken) }),
           })),
           voiceClips,

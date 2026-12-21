@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store'
+import { hasTextOrImage } from './imageMarkup'
 import { createId } from './planner'
 import { plannerStore } from './store'
 import { appendVoiceChunk, removeVoiceChunks, unfinishedVoiceRecordings } from './voiceChunkStore'
@@ -437,7 +438,7 @@ export async function finishVoiceRecording(typed?: VoiceIdeaText) {
 }
 
 async function saveTyped(typed?: VoiceIdeaText) {
-  if (!typed?.text.trim()) return
+  if (!typed || !hasTextOrImage(typed.text, typed.html)) return
   plannerStore.addIdea(typed.text, 'proposition', typed.html)
   await plannerStore.flushPendingOperations()
 }

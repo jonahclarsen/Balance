@@ -15,6 +15,11 @@ export function sanitizeImage(element: Element): string {
   return imageHTML(element.getAttribute('data-balance-image') ?? '', Number(element.getAttribute('width')), Number(element.getAttribute('height')), layout === 'left' || layout === 'right' ? layout : 'inline')
 }
 
+// An image counts as content even though it adds nothing to an item's text.
+export function hasTextOrImage(text: string, html: string): boolean {
+  return Boolean(text.trim()) || html.includes('data-balance-image=')
+}
+
 export function initialImageScale(width: number, height: number): number {
   return Math.max(1, Math.min(100, Math.round(1500 / Math.min(width, height) * 100)))
 }

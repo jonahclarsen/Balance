@@ -10,6 +10,7 @@
   import { renderItemDisplayHTML, type ItemLink, type ItemTextSegment } from './planner'
   import { openClickedLink, openRenderedLinkFromShortcut } from './externalLinks'
   import type { AudioAsset, Id, IdeaGroup, IdeaGroupKind, IdeaItem, IdeaSnapshot, PlanItem, VoiceClip } from './types'
+  import { hasTextOrImage } from './imageMarkup'
   import { noteAudioFromClip } from './noteAudio'
 
   // Ideas are sorted one card at a time in queue order (bottom of the list first). Each card asks
@@ -417,7 +418,7 @@
     const text = editText.trim()
     // Blurring reports the rendered markup, which alone isn't an edit.
     const changed = text !== current.text || (editHTML !== (current.html ?? '') && editHTML !== renderIdeaHTML(current))
-    if (text && changed) onEdit(current.id, editHTML, text)
+    if (hasTextOrImage(text, editHTML) && changed) onEdit(current.id, editHTML, text)
     editing = false
   }
 
@@ -585,8 +586,8 @@
                   on:click={(event) => openClickedLink(event, onOpenLink)}
                   class="paste-review-text item-text item-text-display"
                   class:done={current.done}
-                  class:empty={!current.text?.trim() && !clip}
-                >{@html current.text?.trim() ? renderIdeaHTML(current) : clip ? '' : '(empty idea)'}</div>
+                  class:empty={!hasTextOrImage(current.text ?? '', current.html ?? '') && !clip}
+                >{@html hasTextOrImage(current.text ?? '', current.html ?? '') ? renderIdeaHTML(current) : clip ? '' : '(empty idea)'}</div>
               {/if}
               {#if clip}
                 <VoiceClipChip {clip} onOpen={() => { openClipId = clip.id }} />
