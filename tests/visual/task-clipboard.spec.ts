@@ -169,6 +169,30 @@ test('tasks copied from Today paste as rows in list and day templates', async ({
   )).toEqual(expected)
 })
 
+test('an HTML list pastes into a list as one row per item', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'desktop keyboard paste')
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await openView(page, 'Lists')
+  await page.getByRole('button', { name: 'New list' }).click()
+  await page.locator('[data-list-template-text-input]').first().fill('')
+  await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
+    'text/html': new Blob(['<meta charset="utf-8"><ul><li><p>Be <b>kind</b></p><ul><li>Anon</li></ul></li><li>Stay curious</li></ul>'], { type: 'text/html' }),
+    'text/plain': new Blob(['Be kind\nAnon\nStay curious'], { type: 'text/plain' }),
+  })]))
+  await page.keyboard.press('Meta+V')
+  await expect(page.locator('[data-list-template-text-input]')).toHaveCount(3)
+  const shape = (items: any[]): unknown => items.map((item) => ({ text: item.text, children: shape(item.children) }))
+  await expect.poll(async () => shape(
+    (await page.evaluate(() => JSON.parse(localStorage.getItem('balance.appState.v1')!))).listTemplates.at(-1).items,
+  )).toEqual([
+    { text: 'Be kind', children: [{ text: 'Anon', children: [] }] },
+    { text: 'Stay curious', children: [] },
+  ])
+})
+
 test('selected day and list template trees paste across template types with undo', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'desktop keyboard clipboard')
   await page.goto('/')

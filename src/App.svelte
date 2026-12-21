@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dayListExpansionsToListItems, itemRowsHTML, templateItemsToListTemplateItems, listTemplateItemsToTemplateItems, planItemsClipboardText, parsePlainTaskClipboard, planItemsToListTemplateItems, planItemsToTemplateItems } from './lib/taskClipboard'
+  import { dayListExpansionsToListItems, itemRowsHTML, parseClipboardHTMLList, templateItemsToListTemplateItems, listTemplateItemsToTemplateItems, planItemsClipboardText, parsePlainTaskClipboard, planItemsToListTemplateItems, planItemsToTemplateItems } from './lib/taskClipboard'
   import ImageLayer from './lib/ImageLayer.svelte'
   import { installAudioChips } from './lib/audioChips'
   import BackupBrowser from './lib/BackupBrowser.svelte'
@@ -6842,12 +6842,13 @@ return rows`
       if (nativeClipboard.structuredPayload || nativeClipboard.plainText || nativeClipboard.html || nativeClipboard.imageDataURL) return nativeClipboard
     }
 
+    let html: string | null = null
     if (navigator.clipboard?.read) {
       try {
         const items = await navigator.clipboard.read()
         for (const item of items) {
           if (item.types.includes('text/html')) {
-            const html = await (await item.getType('text/html')).text()
+            html ??= await (await item.getType('text/html')).text()
             if (html.includes('data-balance-image=')) return { structuredPayload: null, plainText: '', html }
           }
           const type = item.types.find((type) => type.startsWith('image/'))
@@ -6866,7 +6867,7 @@ return rows`
       ? JSON.stringify(browserItemClipboard)
       : null
     if (!structuredPayload) browserItemClipboard = null
-    return { structuredPayload, plainText, html: null }
+    return { structuredPayload, plainText, html }
   }
 
   function plainPlanItemClipboard(text: string | null): PlanItemClipboard | null {
@@ -6887,7 +6888,8 @@ return rows`
 
   function templateClipboardFromPlanItems(clipboard: ClipboardContents, surface: ItemSurface | null): TemplateItemClipboard | null {
     if (surface !== 'day-template' && surface !== 'list-template') return null
-    const items = (parsePlanItemClipboard(clipboard.structuredPayload) ?? plainPlanItemClipboard(clipboard.plainText))?.items
+    const items = (parsePlanItemClipboard(clipboard.structuredPayload) ?? plainPlanItemClipboard(clipboard.plainText))?.items ??
+      parseClipboardHTMLList(clipboard.html)
     if (!items) return null
     return surface === 'day-template'
       ? { kind: surface, items: planItemsToTemplateItems(items), cut: false }

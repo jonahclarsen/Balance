@@ -252,6 +252,43 @@ export function flattenClipboardHTML(html: string): string | null {
   return out.replace(/^(?:<br>)+/, '').replace(/(?:<br>)+$/, '')
 }
 
+// An HTML list (copied from a web page, Notes or a doc) pastes into a template
+// as rows: each top-level item becomes a row and nested lists its children.
+// Returns null unless the clipboard is lists only, with at least two items.
+export function parseClipboardHTMLList(html: string | null): PlanItem[] | null {
+  if (!html?.trim() || typeof DOMParser === 'undefined') return null
+  const body = new DOMParser().parseFromString(html, 'text/html').body
+  const lists: Element[] = []
+  const collect = (node: Element): boolean => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        if (child.textContent?.trim()) return false
+        continue
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue
+      const element = child as Element
+      if (SKIPPED_TAGS.has(element.tagName) || element.tagName === 'BR') continue
+      if (element.tagName === 'UL' || element.tagName === 'OL') lists.push(element)
+      else if (!collect(element)) return false
+    }
+    return true
+  }
+  if (!collect(body)) return null
+  const build = (list: Element): PlanItem[] => Array.from(list.children).filter((child) => child.tagName === 'LI').map((li) => {
+    const own = li.cloneNode(true) as Element
+    const nested = Array.from(own.children).filter((child) => child.tagName === 'UL' || child.tagName === 'OL')
+    for (const list of nested) list.remove()
+    const html = sanitizeInlineHTML(flattenClipboardHTML(own.innerHTML) ?? own.innerHTML.trim())
+    return {
+      id: crypto.randomUUID(), text: htmlToPlainText(html), html,
+      done: false, startMinutes: null, endMinutes: null,
+      children: Array.from(li.children).filter((child) => child.tagName === 'UL' || child.tagName === 'OL').flatMap(build),
+    }
+  })
+  const items = lists.flatMap(build)
+  return items.length >= 2 ? items : null
+}
+
 // Tasks copied from Today paste into templates as always-included rows. Store
 // pastes assign fresh ids, so only the content and hierarchy matter here.
 export function planItemsToTemplateItems(items: PlanItem[]): TemplateItem[] {
