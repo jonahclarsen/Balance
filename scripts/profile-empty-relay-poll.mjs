@@ -20,7 +20,15 @@ class ProfileStorage {
 
   async get(key) {
     this.gets += 1
-    return this.values.get(key)
+    if (!Array.isArray(key)) return this.values.get(key)
+    const found = new Map()
+    for (const entry of key) if (this.values.has(entry)) found.set(entry, this.values.get(entry))
+    return found
+  }
+
+  async list({ prefix = '' } = {}) {
+    this.gets += 1
+    return new Map([...this.values].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)))
   }
 
   async put(keyOrEntries, value) {
