@@ -5,19 +5,19 @@
   import { projectTasksText } from './projectTasks'
   import { escapeHTML, isURL, sanitizeInlineHTML } from './planner'
   import { openExternalURL } from './externalLinks'
-  import { activeFindQuery, findExcerpt } from './documentFind'
+  import { activeFindQuery, findSnippet, textOpening } from './documentFind'
   export let project: Project
   // Right-hand note: when it stops being active, or when it was completed or archived.
   export let note = ''
   export let active = false
   export let highlighted = false
   export let onOpen: (projectId: string) => void
-  // The Projects search; tasks it matches show their first lines and the lines it matches, as with find.
+  // The Projects search; while it runs, the card shows the tasks around the match, or their opening when only the name matches.
   export let search = ''
   $: tasksText = projectTasksText(project)
   $: nameHtml = withTasksColon(sanitizeInlineHTML(project.nameHtml ?? escapeHTML(project.name)), Boolean(tasksText))
   $: tasksPreview = previewLine(tasksText)
-  $: tasksExcerpt = findExcerpt(tasksText, search) ?? findExcerpt(tasksText, $activeFindQuery)
+  $: tasksExcerpt = findSnippet(tasksText, search) ?? findSnippet(tasksText, $activeFindQuery) ?? (search.trim() ? textOpening(tasksText) : undefined)
   // A trailing colon hints that the project has tasks; only the card shows it.
   function withTasksColon(html: string, hasTasks: boolean) {
     if (!hasTasks) return html
@@ -88,7 +88,7 @@
     .project-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   }
   .project-tasks-preview { color: var(--muted); font-size: 13px; }
-  .project-tasks-preview.found { white-space: pre-line; overflow-wrap: anywhere; }
+  .project-tasks-preview.found { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: pre-line; overflow-wrap: anywhere; }
   /* Keep the dot where it sits beside the one-line preview, centered on two empty
      lines of the same sizes. Line heights depend on the font, so nothing here can be a number. */
   .project-dot-slot { display: contents; }

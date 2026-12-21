@@ -78,39 +78,37 @@ export function findTextIncludes(text: string, query: string) {
   return Boolean(needle) && normalizeFindText(text).text.includes(needle)
 }
 
-// The lines of a multi-line text to show while a query matches it: the first
-// few, then each line a match touches, with an ellipsis line for each gap.
-export function findExcerpt(text: string, query: string, { leadingLines = 2, matchedLines = 5 } = {}) {
+// A short section of a text around the first place a query matches it,
+// starting on the match's line, with an ellipsis wherever text is left out.
+export function findSnippet(text: string, query: string, { before = 40, length = 240 } = {}) {
   const needle = normalizeFindText(query).text.trim()
   if (!needle) return undefined
   const { text: haystack, starts, ends } = normalizeFindText(text)
-  const lines = text.split('\n')
-  const lineStarts = [0]
-  for (const line of lines.slice(0, -1)) lineStarts.push(lineStarts.at(-1)! + line.length + 1)
-  const lineAt = (offset: number) => lineStarts.findLastIndex((start) => start <= offset)
-  const shown = new Set<number>()
-  for (let line = 0; line < Math.min(leadingLines, lines.length); line += 1) shown.add(line)
-  let matched = false
-  let extra = 0
-  for (let index = haystack.indexOf(needle); index !== -1 && extra < matchedLines; index = haystack.indexOf(needle, index + 1)) {
-    matched = true
-    const last = lineAt(ends[index + needle.length - 1] - 1)
-    for (let line = lineAt(starts[index]); line <= last && extra < matchedLines; line += 1) {
-      if (shown.has(line)) continue
-      shown.add(line)
-      extra += 1
-    }
+  const index = haystack.indexOf(needle)
+  if (index === -1) return undefined
+  const matchStart = starts[index]
+  const matchEnd = ends[index + needle.length - 1]
+  const lineStart = text.lastIndexOf('\n', matchStart - 1) + 1
+  let start = Math.max(lineStart, matchStart - before)
+  if (start > lineStart) {
+    // Begin at a word rather than partway through one.
+    const space = text.slice(start, matchStart).search(/\s/)
+    if (space !== -1) start += space + 1
   }
-  if (!matched) return undefined
-  const excerpt: string[] = []
-  let next = 0
-  for (const line of [...shown].sort((a, b) => a - b)) {
-    if (line > next) excerpt.push('…')
-    excerpt.push(lines[line])
-    next = line + 1
-  }
-  if (next < lines.length) excerpt.push('…')
-  return excerpt.join('\n')
+  return clip(text, start, Math.max(matchEnd, start + length), matchEnd)
+}
+
+// The first few lines of a text, for a search that matches only its title.
+export function textOpening(text: string, length = 240) {
+  return clip(text, 0, length)
+}
+
+function clip(text: string, start: number, end: number, keepUntil = start) {
+  if (end < text.length) {
+    const space = text.slice(start, end).search(/\s\S*$/)
+    if (space > 0 && start + space >= keepUntil) end = start + space
+  } else end = text.length
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`
 }
 
 // WebKit reports truncated text at its ellipsis, not where it would really sit.

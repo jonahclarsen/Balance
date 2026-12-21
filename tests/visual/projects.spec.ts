@@ -579,7 +579,7 @@ test('rapid adding keeps the cursor in place, and a project opens at the end of 
   expect(projects.find((project: any) => project.name.startsWith('Synthetic one')).name).toBe('Synthetic one plan')
 })
 
-test('Mod+F searches projects, showing the first and matching tasks only while the search matches one', async ({ page }) => {
+test('Mod+F searches projects, showing the tasks around a match instead of all of them', async ({ page }) => {
   await page.goto('/')
   await openView(page, 'Projects')
   await addProject(page, 'Synthetic find')
@@ -603,20 +603,24 @@ test('Mod+F searches projects, showing the first and matching tasks only while t
   await expect(page.getByLabel('Find text', { exact: true })).toHaveCount(0)
   for (const word of ['tulip', 'orchid']) {
     await page.keyboard.type(word)
+    await expect(description).toContainText(word)
     await expect(description).toContainText('Second line tulip')
+    await expect(description).not.toContainText('filler words '.repeat(10))
     expect(await description.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
     expect(Math.abs(await dotOffset() - previewDotOffset)).toBeLessThanOrEqual(1)
     await page.keyboard.press('ControlOrMeta+f')
     await expect(search).toBeFocused()
   }
 
-  // Tasks between and after the matches are left out.
+  // Tasks before the match are left out.
   await search.fill('daisy')
-  await expect(description).toHaveText(`${'filler words '.repeat(100)}orchid Second line tulip … Fourth line daisy …`)
+  await expect(description).toHaveText('…Fourth line daisy Fifth line')
 
-  // A match on the name leaves the preview alone.
+  // A match on the name shows only the opening few lines.
   await search.fill('Synthetic find')
-  await expect(description).toHaveText(preview)
+  await expect(description).toContainText('filler words')
+  await expect(description).not.toContainText('orchid')
+  await expect(description).not.toContainText('filler words '.repeat(30))
   await search.fill('')
   await expect(description).toHaveText(preview)
 })
