@@ -27,7 +27,7 @@
     if (target?.closest('input, textarea, [contenteditable="true"]')) return
     const key = event.key.toLowerCase()
     if (!viewing && (key === 'v' || event.key === 'Enter')) viewing = true
-    else if (viewing && key === 'd') onDone()
+    else if (viewing && event.key === 'Enter') onDone()
     else if (viewing && key === 'o') onOpen()
     else if (viewing && key === 'c') onCopy()
     else return
@@ -55,7 +55,7 @@
         {/each}
       </div>
       <div class="resurfaced-note-next">
-        <button class="primary shortcut-button" type="button" aria-keyshortcuts="D" on:click={onDone}><span>Done</span><kbd class="nav-shortcut" aria-hidden="true">D</kbd></button>
+        <button class="primary shortcut-button" type="button" aria-keyshortcuts="Enter" on:click={onDone}><span>Done</span><kbd class="nav-shortcut" aria-hidden="true">↩</kbd></button>
         <button class="shortcut-button" type="button" aria-keyshortcuts="O" on:click={onOpen}><span>Open note</span><kbd class="nav-shortcut" aria-hidden="true">O</kbd></button>
         <button class="shortcut-button" type="button" aria-keyshortcuts="C" on:click={onCopy}><span>Copy to new note</span><kbd class="nav-shortcut" aria-hidden="true">C</kbd></button>
       </div>
