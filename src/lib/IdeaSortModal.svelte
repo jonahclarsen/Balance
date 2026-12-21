@@ -89,10 +89,6 @@
   let shaking: Action | null = null
   let shakeTimer: number | null = null
   let openClipId: Id | null = null
-  // The pressed button vanishes as the step or card changes, so its label
-  // briefly floats above the buttons to confirm what was pressed.
-  let echo: { label: string; id: number } | null = null
-  let echoId = 0
   // The first card appears plainly; every later one warps in.
   let warpReady = false
   let warpFilter: SVGFilterElement
@@ -217,7 +213,7 @@
     if (readTimer !== null) window.clearTimeout(readTimer)
     reading = readDelayMs > 0
     readTimer = reading ? window.setTimeout(() => { readTimer = null; reading = false }, readDelayMs) : null
-    if (answeredYes) answer('yes', false)
+    if (answeredYes) answer('yes')
   }
 
   function startSorting() {
@@ -225,13 +221,7 @@
     shownAt = Date.now()
   }
 
-  function pressed(label: string) {
-    echoId += 1
-    echo = { label, id: echoId }
-  }
-
-  function answer(next: 'yes' | 'no', echo = true) {
-    if (echo) pressed(next === 'yes' ? 'Yes' : 'No')
+  function answer(next: 'yes' | 'no') {
     step = next
     answeredAt = Date.now()
     for (const timer of unlockTimers) window.clearTimeout(timer)
@@ -277,7 +267,6 @@
 
   function choose(kind: IdeaGroupKind) {
     if (!current || refuse(kind)) return
-    pressed(ideaGroupMeta(kind).label)
     record(snapshot(current.id))
     onDecide(current.id, kind)
     advance()
@@ -286,7 +275,6 @@
   // Done keeps the idea in its group, among the completed ones.
   function complete() {
     if (!current || reading) return
-    pressed('Done')
     record(snapshot(current.id))
     onToggleDone(current.id, current.id, true)
     advance()
@@ -303,19 +291,16 @@
   function goBack() {
     if (step === 'audio') {
       if (!audioBusy) {
-        pressed('Back')
         step = 'yes'
       }
       return
     }
     if (step !== 'question') {
-      pressed('Back')
       step = 'question'
       return
     }
     const last = history.at(-1)
     if (!last) return
-    pressed('Back')
     history = history.slice(0, -1)
     onRestore(last.snapshots, last.noteId)
     queue = [...last.queue, ...appended.filter((item) => !last.queue.some(({ id }) => id === item.id))]
@@ -328,14 +313,12 @@
     const previousId = queue[index - 1]!.id
     const snapshots = [...snapshot(previousId), ...snapshot(current.id)]
     if (!onAppendToPrevious(current.id, previousId)) return
-    pressed('Append to previous')
     record(snapshots)
     dropCurrent()
   }
 
   function cut() {
     if (!current || untranscribed || refuse('cut')) return
-    pressed('Cut')
     record(snapshot(current.id))
     onCut(current.id)
     dropCurrent()
@@ -343,7 +326,6 @@
 
   function addToDay() {
     if (!current || !onAddToDay || untranscribed || refuse('day')) return
-    pressed('Add to day')
     record(snapshot(current.id))
     onAddToDay(current.id)
     dropCurrent()
@@ -351,7 +333,6 @@
 
   function addToNote() {
     if (!current || untranscribed || refuse('note')) return
-    pressed('Add to new note')
     if (clip) {
       step = 'audio'
       audioError = ''
@@ -367,7 +348,6 @@
 
   async function answerAudio(include: boolean) {
     if (!current || audioBusy) return
-    pressed(include ? 'Yes' : 'No')
     if (!include || !noteAudio) {
       moveToNote()
       return
@@ -606,11 +586,6 @@
     </div>
 
     <div class="paste-review-actions idea-sort-actions">
-      {#if echo}
-        {#key echo.id}
-          <span class="idea-sort-echo" aria-hidden="true" on:animationend={() => { echo = null }}>{echo.label}</span>
-        {/key}
-      {/if}
       {#if editing}
         <button class="primary shortcut-button" type="button" aria-keyshortcuts="Enter" on:click={saveEdit}><span>Save</span><kbd class="nav-shortcut" aria-hidden="true">Enter</kbd></button>
         <button class="shortcut-button" type="button" aria-keyshortcuts="Escape" on:click={() => (editing = false)}><span>Cancel</span><kbd class="nav-shortcut" aria-hidden="true">Esc</kbd></button>
@@ -717,33 +692,6 @@
     margin-inline: -8px;
   }
   .idea-sort-audio-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 13px; }
-  .idea-sort-echo {
-    position: absolute;
-    bottom: calc(100% + 6px);
-    left: 50%;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: white;
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-    pointer-events: none;
-    animation: idea-sort-echo 520ms ease-out forwards;
-  }
-  @keyframes idea-sort-echo {
-    0% { opacity: 0; transform: translate(-50%, 6px) scale(.85); }
-    18% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
-    60% { opacity: 1; transform: translate(-50%, -4px) scale(1); }
-    100% { opacity: 0; transform: translate(-50%, -10px) scale(1); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .idea-sort-echo { animation-name: idea-sort-echo-fade; }
-    @keyframes idea-sort-echo-fade {
-      0%, 60% { opacity: 1; transform: translateX(-50%); }
-      100% { opacity: 0; transform: translateX(-50%); }
-    }
-  }
   .idea-sort-warp {
     position: absolute;
     width: 0;
