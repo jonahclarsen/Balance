@@ -837,25 +837,22 @@
 
     <section class="idea-group-pane" data-idea-pane={activeGroup} data-balance-link={`balance://idea-group/${activeGroup}`} aria-label={activeMeta.label}>
       <div class="list-panel idea-group-list" data-plan-item-scope={groupsByKind[activeGroup].id}>
-        {#if activeGroup === 'proposition' || activeGroup === 'trash'}
-          <button class="add-row add-row-top" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
-        {/if}
-        {#key activeGroup}
-          <WindowedItems items={openItems} renderItem={ideaEditor} />
-        {/key}
-        {#if activeGroup !== 'proposition' && activeGroup !== 'trash'}
-          <button class="add-row" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
-        {/if}
-        {#if completedItems.length > 0}
-          <button class="completed-toggle" type="button" aria-expanded={showCompleted} on:click={() => { showCompleted = !showCompleted }}>
-            {showCompleted ? 'Hide' : 'Show'} completed <span class="idea-group-count">{completedItems.length}</span>
-          </button>
-          {#if showCompleted}
-            <div class="completed-ideas" aria-label="Completed">
-              {#each completedItems as item (item.id)}{@render ideaEditor(item)}{/each}
-            </div>
+        <button class="add-row add-row-top" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
+        <div class="idea-group-scroll">
+          {#key activeGroup}
+            <WindowedItems items={openItems} renderItem={ideaEditor} />
+          {/key}
+          {#if completedItems.length > 0}
+            <button class="completed-toggle" type="button" aria-expanded={showCompleted} on:click={() => { showCompleted = !showCompleted }}>
+              {showCompleted ? 'Hide' : 'Show'} completed <span class="idea-group-count">{completedItems.length}</span>
+            </button>
+            {#if showCompleted}
+              <div class="completed-ideas" aria-label="Completed">
+                {#each completedItems as item (item.id)}{@render ideaEditor(item)}{/each}
+              </div>
+            {/if}
           {/if}
-        {/if}
+        </div>
       </div>
       <!-- Keys move selected ideas on desktop; phones have no keys, so they get buttons. -->
       {#if selected && mobile}
@@ -893,7 +890,7 @@
   .ideas-panel { display: grid; align-content: start; }
   .page-header h2 { margin: 0; }
   .add-row-top { margin: 0 0 12px; }
-  .idea-group-list > .add-row:first-child:last-child { margin: 0; }
+  .idea-group-list:not(:has(.idea-group-scroll :is([data-item-window-row], .completed-toggle))) > .add-row-top { margin: 0; }
   .ideas-layout {
     display: grid;
     grid-template-columns: 230px minmax(0, 1fr);
@@ -997,5 +994,28 @@
     }
     .idea-group-card small { display: none; }
     .idea-group-pane { --tree-sticky-base: calc(var(--mobile-header-height, 0px) + 56px); }
+  }
+  /* On desktop the page fits the window: the cards and the ideas below the
+     add button scroll separately. */
+  @media (min-width: 761px) {
+    .ideas-panel { display: flex; flex-direction: column; height: 100%; }
+    .ideas-layout { flex: 1 1 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; min-height: 0; }
+    .idea-group-cards {
+      position: static;
+      align-content: start;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .idea-group-pane { display: flex; flex-direction: column; min-height: 0; }
+    .idea-group-list { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+    .idea-group-list > .add-row-top { flex: none; }
+    .idea-group-scroll {
+      --tree-sticky-base: 0px;
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
   }
 </style>

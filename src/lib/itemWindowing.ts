@@ -152,6 +152,13 @@ function createItemWindowing() {
     return anchor ?? root.children[0]
   }
 
+  function scrollingAncestor(element: HTMLElement): HTMLElement | null {
+    for (let current = element.parentElement; current && current !== document.body; current = current.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(current).overflowY)) return current
+    }
+    return null
+  }
+
   function schedule() {
     if (frame !== undefined) return
     frame = requestAnimationFrame(() => {
@@ -163,10 +170,10 @@ function createItemWindowing() {
   async function update() {
     const root = [...lists.values()].find((list) => !list.nested)?.element
     if (!root?.isConnected) return
-    const workspace = root.closest<HTMLElement>('.workspace')
-    const scroller = workspace && /auto|scroll/.test(getComputedStyle(workspace).overflowY) ? workspace : document.scrollingElement
+    const container = scrollingAncestor(root)
+    const scroller = container ?? document.scrollingElement
     if (!scroller) return
-    const viewport = scroller === workspace ? workspace.getBoundingClientRect() : null
+    const viewport = container?.getBoundingClientRect() ?? null
     const top = viewport?.top ?? 0
     const bottom = viewport?.bottom ?? window.innerHeight
 

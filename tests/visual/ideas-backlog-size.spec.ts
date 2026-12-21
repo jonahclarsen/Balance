@@ -27,8 +27,9 @@ async function openLargeBacklog(page: Page, nested: boolean) {
 }
 
 const scrollTo = (page: Page, fraction: number) => page.evaluate((fraction) => {
-  const workspace = document.querySelector<HTMLElement>('.workspace')!
-  const scroller = workspace.scrollHeight > workspace.clientHeight + 1 ? workspace : document.scrollingElement!
+  const scroller = ['.idea-group-scroll', '.workspace']
+    .map((selector) => document.querySelector<HTMLElement>(selector)!)
+    .find((element) => element.scrollHeight > element.clientHeight + 1) ?? document.scrollingElement!
   scroller.scrollTop = scroller.scrollHeight * fraction
 }, fraction)
 
@@ -56,7 +57,8 @@ for (const nested of [false, true]) {
     // Editing continues normally far down the list.
     const last = row(page, `Idea ${TOTAL} with a few more words to fill the line`)
     await last.click()
-    await page.keyboard.press('End')
+    // The row can wrap, so End would stop at the end of its first line.
+    await last.evaluate((editor) => getSelection()!.collapse(editor, editor.childNodes.length))
     await page.keyboard.press('Enter')
     await page.keyboard.type('Added at the end')
     await expect(row(page, 'Added at the end')).toBeFocused()

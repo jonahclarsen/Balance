@@ -176,6 +176,25 @@ test('Add item starts at the top of Proposition Party and the bottom of other gr
   await expect(rows(page, 'genuine')).toHaveText(['Synthetic kept', 'Synthetic appended'])
 })
 
+test('long idea groups scroll below a pinned Add item, not the whole page', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Phones keep page scrolling under the pinned card strip')
+  await open(page)
+  await openView(page, 'Ideas')
+  await storeCall(page, `
+    for (let index = 0; index < 80; index += 1) plannerStore.addIdea('Synthetic idea ' + index, 'genuine')
+  `)
+  await card(page, 'genuine').click()
+
+  const list = pane(page, 'genuine').locator('.idea-group-scroll')
+  const add = pane(page, 'genuine').getByRole('button', { name: '+ Add item' })
+  await expect.poll(() => list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  const addTop = (await add.boundingBox())!.y
+  await list.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await expect(rows(page, 'genuine').last()).toBeInViewport()
+  expect((await add.boundingBox())!.y).toBe(addTop)
+  expect(await page.locator('.workspace').evaluate((element) => element.scrollTop)).toBe(0)
+})
+
 test('Cmd+Shift+A selects the idea being edited', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
   await open(page)
