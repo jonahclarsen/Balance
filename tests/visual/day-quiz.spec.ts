@@ -28,6 +28,12 @@ test('a question with a blank only answer takes a typed answer after the questio
   // Quiz letter shortcuts must not fire while typing.
   await page.keyboard.type('snack break')
   await expect(answer).toHaveValue('snack break')
+  // A long answer wraps onto more lines instead of scrolling sideways.
+  const oneLineHeight = await answer.evaluate((node) => node.getBoundingClientRect().height)
+  await answer.fill('snack break '.repeat(12).trim())
+  await expect.poll(() => answer.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThan(oneLineHeight + 10)
+  await expect.poll(() => answer.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await answer.fill('snack break')
   await page.keyboard.press('Enter')
 
   await expect(quiz).toBeHidden()

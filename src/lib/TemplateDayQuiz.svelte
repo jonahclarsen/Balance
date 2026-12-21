@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isTemplateQuizStepAsked, type TemplateQuizStep } from './planner'
   import type { Id, TemplateQuizAnswers } from './types'
+  import { autoGrow } from './autoGrow'
 
   export let steps: TemplateQuizStep[]
   export let onComplete: (answers: TemplateQuizAnswers) => void
@@ -31,9 +32,24 @@
     return current && typeof current === 'object' ? current.text.slice(prefix.length) : ''
   }
 
-  function focusInput(node: HTMLInputElement) {
+  function focusInput(node: HTMLTextAreaElement) {
     node.focus()
     node.select()
+  }
+
+  // Answers are one row, so the field wraps long text but Return submits.
+  function handleTypedKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.isComposing || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
+    event.preventDefault()
+    ;(event.currentTarget as HTMLTextAreaElement).form?.requestSubmit()
+  }
+
+  // Android keyboards can commit Return as newline text instead of a keydown.
+  function handleTypedInput(event: Event) {
+    const field = event.currentTarget as HTMLTextAreaElement
+    if (!field.value.includes('\n')) return
+    field.value = field.value.replace(/\r?\n/g, '')
+    field.form?.requestSubmit()
   }
 
   // Skipping leaves the row to its usual probability roll.
@@ -72,7 +88,7 @@
       else goBack()
       return
     }
-    if (event.target instanceof HTMLInputElement) return
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
     let handled = true
     if (key === 'b') goBack()
     else if (key === 's') skip()
@@ -96,7 +112,7 @@
       {@const prefix = step.typedAnswerPrefix}
       {#key step.itemId}
         <form class="day-quiz-typed" on:submit|preventDefault={(event) => answerTyped(new FormData(event.currentTarget).get('answer')?.toString() ?? '')}>
-          <input name="answer" type="text" aria-label={step.question} value={typedValue(current, prefix)} autocomplete="off" use:focusInput />
+          <textarea name="answer" rows="1" aria-label={step.question} value={typedValue(current, prefix)} autocomplete="off" enterkeyhint="next" use:autoGrow use:focusInput on:keydown={handleTypedKeydown} on:input={handleTypedInput}></textarea>
           <button type="submit">Next <kbd>↵</kbd></button>
         </form>
       {/key}
@@ -161,14 +177,19 @@
 
   .day-quiz-typed {
     display: flex;
+    align-items: flex-start;
     gap: 8px;
   }
 
-  .day-quiz-typed input {
+  .day-quiz-typed textarea {
     flex: 1;
     min-width: 0;
     padding: 12px 14px;
+    font: inherit;
     font-size: 16px;
+    line-height: 1.4;
+    resize: none;
+    overflow: hidden;
   }
 
   .day-quiz-answers {
