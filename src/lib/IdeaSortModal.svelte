@@ -94,7 +94,9 @@
   let warpFilter: SVGFilterElement
 
   // Ideas that stopped being top-level ideas elsewhere, such as indented under
-  // another idea while the sort waited on the Ideas page.
+  // another idea while the sort waited on the Ideas page, or that were decided
+  // without this sort knowing: on the Ideas page, or before a reload or hot
+  // update remounted the sort with its original queue.
   let placedElsewhere = 0
 
   $: sorted = sortedBefore + history.length + placedElsewhere
@@ -109,9 +111,19 @@
   $: options = step === 'yes' ? (['possible', 'genuine'] as const) : step === 'no' ? (['trash', 'afterlife'] as const) : []
   $: resetCard(index)
 
+  // Every decision restamps bucketedAt, marks the idea done (checking it off
+  // counts as Done) or reserves it for a day; Back restores the idea exactly, so it counts as undecided again.
+  function decidedSinceQueued(queued: IdeaItem, item: IdeaItem) {
+    return item.bucketedAt !== queued.bucketedAt || (item.done && !queued.done) || item.dayAssignmentDate !== queued.dayAssignmentDate
+  }
+
   function dropPlacedElsewhere(groups: IdeaGroup[]) {
     if (groups.length === 0) return
-    const gone = new Set(queue.filter((item) => !findIdea(groups, item.id)).map((item) => item.id))
+    // Cards already passed belong to this sort's own history.
+    const gone = new Set(queue.filter((item, at) => {
+      const found = findIdea(groups, item.id)
+      return !found || (at >= index && decidedSinceQueued(item, found.item))
+    }).map((item) => item.id))
     if (gone.size === 0) return
     const without = (items: IdeaItem[], at: number) => ({
       items: items.filter((item) => !gone.has(item.id)),
@@ -544,7 +556,7 @@
             <div class="paste-review-line">
               <TaskCheckbox
                 checked={current.done}
-                onChange={(event) => onToggleDone(current.id, current.id, event.currentTarget.checked)}
+                onChange={(event) => { if (event.currentTarget.checked) complete(); else onToggleDone(current.id, current.id, false) }}
               />
               {#if editing}
                 <RichTextEditor

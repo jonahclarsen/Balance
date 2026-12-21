@@ -1380,6 +1380,38 @@ test('an idea indented under another while the sort waits leaves the queue', asy
   await expect(sorter(page).locator('.idea-sort-card').first()).toContainText('Synthetic parent')
 })
 
+test('ideas decided outside the sort are skipped and count as sorted', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic later')
+    plannerStore.addIdea('Synthetic decided')
+    plannerStore.addIdea('Synthetic first')
+  `)
+  await generateDay(page)
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic later')
+  await page.keyboard.press('i')
+  await expect(sorter(page)).toBeHidden()
+  await storeCall(page, `
+    let state
+    plannerStore.subscribe(value => { state = value })()
+    const idea = state.ideaBuckets.find(b => b.kind === 'proposition').items.find(item => item.text === 'Synthetic decided')
+    plannerStore.moveIdeaToGroup(idea.id, 'possible')
+  `)
+
+  await openView(page, 'Today')
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic later')
+  await expectIdea(page, 2, 3)
+  await page.keyboard.press('n')
+  await page.clock.fastForward(3000)
+  await page.keyboard.press('t')
+  await expectIdea(page, 3, 3)
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic first')
+  await page.keyboard.press('b')
+  await expectIdea(page, 2, 3)
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic later')
+})
+
 test('idea deletion keeps content in Trash until it is deleted there', async ({ page }) => {
   await open(page)
   await storeCall(page, `
