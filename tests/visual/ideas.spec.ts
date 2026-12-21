@@ -1602,6 +1602,38 @@ test('Add idea opens over the generation sorter and the idea joins the end of it
   expect(await groups(page)).toMatchObject({ proposition: [], trash: ['Synthetic tiny note', 'Synthetic second', 'Synthetic first'] })
 })
 
+test('ideas reaching Proposition Party any other way join the end of its sort', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic first')
+    plannerStore.addIdea('Synthetic second')
+  `)
+  await openView(page, 'Ideas')
+  await page.locator('.ideas-panel').getByRole('button', { name: 'Sort', exact: true }).click()
+  await expectIdea(page, 1, 2)
+
+  // As a recording, a multi-item paste or another device would add them.
+  await storeCall(page, `plannerStore.importIdeas([
+    { id: 'synthetic-pasted-a', text: 'Synthetic pasted A', html: 'Synthetic pasted A', done: false, children: [] },
+    { id: 'synthetic-pasted-b', text: 'Synthetic pasted B', html: 'Synthetic pasted B', done: false, children: [] },
+  ], 'proposition')`)
+  await expectIdea(page, 1, 4)
+  for (const text of ['Synthetic first', 'Synthetic second']) {
+    await expect(sorter(page).locator('.idea-sort-card')).toContainText(text)
+    await page.keyboard.press('n')
+    await page.keyboard.press('t')
+  }
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic pasted')
+  await page.keyboard.press('n')
+  await page.keyboard.press('t')
+  await expect(sorter(page).locator('.idea-sort-card')).toContainText('Synthetic pasted')
+  await page.keyboard.press('n')
+  await page.keyboard.press('t')
+  await expect(sorter(page)).toBeHidden()
+  expect((await groups(page)).proposition).toEqual([])
+})
+
 test('Search opens over the idea sorter and keeps the letters typed into it', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
   await open(page)

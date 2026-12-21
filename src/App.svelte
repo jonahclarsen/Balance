@@ -470,11 +470,15 @@
     intro?: { days: number }
     readDelayMs?: number
     answeredYes?: boolean
-    // Sorts of Proposition Party take ideas saved in Add idea while open, last.
+    // Sorts of Proposition Party take every idea that reaches it while open,
+    // last: from Add idea, a recording, a paste or another device.
     onNewIdea?: (itemId: Id) => void
   }
   let ideaSort: IdeaSortOptions & { queue: import('./lib/types').IdeaItem[]; title: string; view: View; resolve: (completed: boolean) => void } | null = null
   let ideaSortModal: IdeaSortModal | null = null
+  // Proposition Party ideas already there when the sort opened or handed to it since.
+  let ideaSortKnownIds = new Set<Id>()
+  $: appendNewIdeasToSort($plannerStore.ideaBuckets, ideaSortModal)
   const IDEA_SORT_DAY_RETURN_MS = 5 * 60 * 1000
   let ideaSortDayLeftAt: number | null = null
   // Kept apart from ideaSortVisible: a sort opened during a reactive pass
@@ -3344,11 +3348,6 @@ return rows`
         plannerStore.patchIdeaItem(pending.group.id, pending.item.id, { text, html: quickAddHTML })
       } else {
         quickAddPendingId = plannerStore.addIdea(text, 'proposition', quickAddHTML)
-        const added = quickAddPendingId ? findIdea($plannerStore.ideaBuckets, quickAddPendingId) : null
-        if (added && ideaSort?.onNewIdea) {
-          ideaSortModal?.append(added.item)
-          ideaSort.onNewIdea(added.item.id)
-        }
       }
       // Closing the dialog acknowledges Save. Android can reclaim the WebView
       // immediately afterward, before a persistence debounce or lifecycle event.
@@ -3372,8 +3371,20 @@ return rows`
       // Only a sort opened over its own day can be left by switching days.
       const date = view === 'today' && options.date === $plannerStore.activePlanDate ? options.date : undefined
       ideaSortDayLeftAt = null
+      ideaSortKnownIds = new Set($plannerStore.ideaBuckets.find((group) => group.kind === 'proposition')?.items.map(({ id }) => id) ?? [])
       ideaSort = { ...options, date, queue: [...queue].reverse(), title, view, resolve }
     })
+  }
+
+  function appendNewIdeasToSort(groups: import('./lib/types').IdeaGroup[], modal: IdeaSortModal | null) {
+    const onNewIdea = ideaSort?.onNewIdea
+    if (!onNewIdea || !modal) return
+    for (const item of ideaGroupItems(groups, 'proposition')) {
+      if (ideaSortKnownIds.has(item.id) || item.dayAssignmentDate) continue
+      ideaSortKnownIds.add(item.id)
+      modal.append(item)
+      onNewIdea(item.id)
+    }
   }
 
   function followDateWithIdeaSort(activeDate: string) {
