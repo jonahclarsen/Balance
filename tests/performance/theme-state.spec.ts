@@ -120,7 +120,7 @@ test('today observation stays cheap with 3,264 historical themes', async ({ page
     return state?.preferences?.[`dayTheme/${day}`]
   }, date)).toBe('graphite')
 
-  const profile = await page.evaluate(async ({ date, batches, callsPerBatch }) => {
+  const profile = await page.evaluate(async ({ date, batches, callsPerBatch, changedSamples }) => {
     const runtime = globalThis as ThemePerformanceRuntime
     const loadStore = new Function('return import("/src/lib/store.ts")') as () => Promise<{
       plannerStore: {
@@ -151,7 +151,7 @@ test('today observation stays cheap with 3,264 historical themes', async ({ page
     runtime.__balanceSuppressAppStateWrites = true
     const changedCommitSamples: number[] = []
     let changedCount = 0
-    for (let index = 0; index < CHANGED_COMMIT_SAMPLES; index += 1) {
+    for (let index = 0; index < changedSamples; index += 1) {
       const changedStarted = performance.now()
       if (plannerStore.recordDayTheme(`2099-01-${String(index + 1).padStart(2, '0')}`, 'ocean')) changedCount += 1
       changedCommitSamples.push(performance.now() - changedStarted)
@@ -172,7 +172,7 @@ test('today observation stays cheap with 3,264 historical themes', async ({ page
       changedOperationBytes: JSON.stringify(latestOperation).length,
       changedOperationDelta: changedCount,
     }
-  }, { date, batches: NO_OP_BATCHES, callsPerBatch: NO_OP_CALLS_PER_BATCH })
+  }, { date, batches: NO_OP_BATCHES, callsPerBatch: NO_OP_CALLS_PER_BATCH, changedSamples: CHANGED_COMMIT_SAMPLES })
 
   const output = {
     kind: 'today-theme-no-op',
