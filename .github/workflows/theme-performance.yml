@@ -88,10 +88,10 @@ jobs:
           fi
           grep -q 'intentional theme profile diagnostic failure' "$results/theme-native-performance.log"
           jq -e '
-            .samples == 30 and
-            (.deviceAppearance.openSamplesMs | length == 30) and
-            (.deviceAppearance.encryptedMetadataWriteSamplesMs | length == 30) and
-            (.dayTheme.sampleTimings | length == 30) and
+            .samples == 60 and
+            (.deviceAppearance.openSamplesMs | length == 60) and
+            (.deviceAppearance.encryptedMetadataWriteSamplesMs | length == 60) and
+            (.dayTheme.sampleTimings | length == 60) and
             (.dayTheme.sampleTimings | all(
               .phases | has("preferenceProcessingMs") and has("preferenceSqlWriteMs") and
               has("otherSqlWorkMs") and has("commitMs") and has("housekeepingMs") and

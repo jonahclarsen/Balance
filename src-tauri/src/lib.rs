@@ -142,7 +142,9 @@ mod task_notifications;
 mod situate;
 mod window_buttons;
 mod fullscreen;
-#[cfg(any(test, target_os = "android", target_os = "macos"))]
+// Device appearance validation uses its theme IDs on every platform; only
+// Android and macOS render widgets.
+#[cfg_attr(not(any(test, target_os = "android", target_os = "macos")), allow(dead_code))]
 mod widget;
 
 const APP_DATABASE_FILE: &str = "balance.sqlite3";
@@ -11451,7 +11453,7 @@ pub fn run() {
         }
 
         #[cfg(not(target_os = "macos"))]
-        let _ = event;
+        let _ = (app_handle, event);
     });
 }
 
@@ -17391,7 +17393,8 @@ mod tests {
     }
 
     fn run_theme_state_performance_profile(force_failure: bool) {
-        const SAMPLE_COUNT: usize = 30;
+        // p95 of 60 tolerates three runner-stall samples; 30 failed on two.
+        const SAMPLE_COUNT: usize = 60;
         const HISTORICAL_DAY_COUNT: usize = 3_264;
         let database = TestDatabase::new("theme-state-performance");
         let recovery_key = generate_recovery_key();

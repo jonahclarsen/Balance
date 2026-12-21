@@ -10,6 +10,7 @@ const STARTUP_WARMUPS = 5
 const STARTUP_SAMPLES = 40
 const NO_OP_BATCHES = 40
 const NO_OP_CALLS_PER_BATCH = 250
+const CHANGED_COMMIT_SAMPLES = 15
 
 function stats(samples: number[]) {
   const sorted = [...samples].sort((left, right) => left - right)
@@ -145,23 +146,31 @@ test('today observation stays cheap with 3,264 historical themes', async ({ page
     }
 
     const appStateWrites = runtime.__balanceThemeStorageWrites?.['balance.appState.v1'] ?? 0
+    // One commit takes ~20 ms under 6x slowdown and a single sample swings
+    // with runner load, so time several new days and keep the median.
     runtime.__balanceSuppressAppStateWrites = true
-    const changedStarted = performance.now()
-    const changed = plannerStore.recordDayTheme('2099-01-01', 'ocean')
-    const changedCommitMs = performance.now() - changedStarted
+    const changedCommitSamples: number[] = []
+    let changedCount = 0
+    for (let index = 0; index < CHANGED_COMMIT_SAMPLES; index += 1) {
+      const changedStarted = performance.now()
+      if (plannerStore.recordDayTheme(`2099-01-${String(index + 1).padStart(2, '0')}`, 'ocean')) changedCount += 1
+      changedCommitSamples.push(performance.now() - changedStarted)
+    }
     runtime.__balanceSuppressAppStateWrites = false
     const latestOperation = liveState!.operations.at(-1)
     unsubscribe()
+    changedCommitSamples.sort((a, b) => a - b)
     return {
       samples,
       calls: batches * callsPerBatch,
       reportedChanges,
-      operationDelta: liveState!.localSequence - sequenceBefore - (changed ? 1 : 0),
+      operationDelta: liveState!.localSequence - sequenceBefore - changedCount,
       appStateWrites,
       historicalDayThemes: 3_264,
-      changedCommitMs,
+      changedCommitMs: changedCommitSamples[Math.floor(changedCommitSamples.length / 2)],
+      changedCommitMaxMs: changedCommitSamples.at(-1),
       changedOperationBytes: JSON.stringify(latestOperation).length,
-      changedOperationDelta: changed ? 1 : 0,
+      changedOperationDelta: changedCount,
     }
   }, { date, batches: NO_OP_BATCHES, callsPerBatch: NO_OP_CALLS_PER_BATCH })
 
@@ -176,6 +185,7 @@ test('today observation stays cheap with 3,264 historical themes', async ({ page
     networkOperations: profile.operationDelta,
     historicalDayThemes: profile.historicalDayThemes,
     changedCommitMs: profile.changedCommitMs,
+    changedCommitMaxMs: profile.changedCommitMaxMs,
     changedOperationBytes: profile.changedOperationBytes,
     changedOperationDelta: profile.changedOperationDelta,
   }
@@ -184,6 +194,6 @@ test('today observation stays cheap with 3,264 historical themes', async ({ page
   expect(output.operationDelta).toBe(0)
   expect(output.appStateWrites).toBe(0)
   expect(output.p95Ms).toBeLessThan(0.1)
-  expect(output.changedOperationDelta).toBe(1)
+  expect(output.changedOperationDelta).toBe(CHANGED_COMMIT_SAMPLES)
   expect(output.changedCommitMs).toBeLessThan(25)
 })
