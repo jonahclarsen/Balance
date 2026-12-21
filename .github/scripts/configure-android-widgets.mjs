@@ -468,7 +468,7 @@ object BalanceWidgets {
     }
 
     private fun attachActions(context: Context, views: RemoteViews) {
-        views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
+        views.setOnClickPendingIntent(android.R.id.background, openAppIntent(context))
         val addIdea = Intent(context, MainActivity::class.java)
             .setData(android.net.Uri.parse("balance://add-idea"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -974,7 +974,7 @@ function retroHomeLayout(theme) {
     : ''
   return `<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/balance_widget_${theme.id}_background"
@@ -1078,7 +1078,7 @@ function homeLayout(theme) {
   if (theme.window) return retroHomeLayout(theme)
   return `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/balance_widget_${theme.id}_background"
