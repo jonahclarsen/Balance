@@ -9,7 +9,13 @@ import {
   syncRelayOnce,
   type SyncPassResult,
 } from './store'
-import { isLargeDownload, SYNC_PROGRESS_EVENT, syncDownloadProgress, type SyncDownloadProgress } from './syncProgress'
+import {
+  advanceSyncProgress,
+  isLargeDownload,
+  SYNC_PROGRESS_EVENT,
+  syncDownloadProgress,
+  type SyncDownloadProgress,
+} from './syncProgress'
 
 const EDIT_DEBOUNCE_MS = 2_000
 const ACTIVE_CHANGE_POLL_MS = 2_000
@@ -450,7 +456,7 @@ export function startAutomaticSync(): () => void {
   const stopProgress = isTauri()
     ? listen<SyncDownloadProgress>(SYNC_PROGRESS_EVENT, ({ payload }) => {
       if (!running) return
-      syncDownloadProgress.set(payload)
+      syncDownloadProgress.update((previous) => advanceSyncProgress(previous, payload))
       if (isLargeDownload(payload)) {
         automaticSyncStatus.update((status) => (
           status.running && !status.showActivity ? { ...status, showActivity: true } : status

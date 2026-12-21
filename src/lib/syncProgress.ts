@@ -9,20 +9,31 @@ export type SyncDownloadProgress = {
   expectedBytes: number
 }
 
+/** The running relay pass's download, with the percent it has shown so far. */
+export type SyncDownloadState = SyncDownloadProgress & { percent: number }
+
 /** The running relay pass's download, while there is one. */
-export const syncDownloadProgress = writable<SyncDownloadProgress | null>(null)
+export const syncDownloadProgress = writable<SyncDownloadState | null>(null)
 
 export function isLargeDownload(progress: SyncDownloadProgress | null): progress is SyncDownloadProgress {
   return Boolean(progress && progress.expectedBytes >= SHOWN_FROM_BYTES)
 }
 
-/** "3.2/15 MB" for a large download, otherwise empty. */
-export function formatSyncProgress(progress: SyncDownloadProgress | null): string {
-  if (!isLargeDownload(progress)) return ''
-  const megabytes = (bytes: number) => {
-    const value = bytes / 1_000_000
-    return value < 10 ? value.toFixed(1) : Math.round(value).toString()
-  }
-  const received = Math.min(progress.receivedBytes, progress.expectedBytes)
-  return `${megabytes(received)}/${megabytes(progress.expectedBytes)} MB`
+/**
+ * Fold a native report into the pass's progress. The total grows as the pass
+ * finds more to fetch and shrinks as short last chunks settle it, so the
+ * percent only moves forward, and stays below 100 until the pass ends.
+ */
+export function advanceSyncProgress(
+  previous: SyncDownloadState | null,
+  report: SyncDownloadProgress,
+): SyncDownloadState {
+  const ratio = report.expectedBytes > 0 ? report.receivedBytes / report.expectedBytes : 0
+  const percent = Math.min(99, Math.max(previous?.percent ?? 0, Math.floor(ratio * 100)))
+  return { ...report, percent }
+}
+
+/** "42%" for a large download, otherwise empty. */
+export function formatSyncProgress(progress: SyncDownloadState | null): string {
+  return isLargeDownload(progress) ? `${progress.percent}%` : ''
 }

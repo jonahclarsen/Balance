@@ -1,15 +1,24 @@
 import { expect, test } from '@playwright/test'
-import { formatSyncProgress } from '../../src/lib/syncProgress'
+import { advanceSyncProgress, formatSyncProgress, type SyncDownloadProgress } from '../../src/lib/syncProgress'
 
-test('only a large download shows a count', () => {
+const fold = (reports: SyncDownloadProgress[]) => reports.reduce(
+  (state, report) => advanceSyncProgress(state, report),
+  null as ReturnType<typeof advanceSyncProgress> | null,
+)
+
+test('only a large download shows a percent', () => {
   expect(formatSyncProgress(null)).toBe('')
-  expect(formatSyncProgress({ receivedBytes: 200_000, expectedBytes: 900_000 })).toBe('')
-  expect(formatSyncProgress({ receivedBytes: 0, expectedBytes: 1_000_000 })).toBe('0.0/1.0 MB')
+  expect(formatSyncProgress(fold([{ receivedBytes: 200_000, expectedBytes: 900_000 }]))).toBe('')
+  expect(formatSyncProgress(fold([{ receivedBytes: 0, expectedBytes: 1_000_000 }]))).toBe('0%')
+  expect(formatSyncProgress(fold([{ receivedBytes: 3_240_000, expectedBytes: 15_400_000 }]))).toBe('21%')
 })
 
-test('counts read in megabytes, with a decimal below ten', () => {
-  expect(formatSyncProgress({ receivedBytes: 3_240_000, expectedBytes: 15_400_000 })).toBe('3.2/15 MB')
-  expect(formatSyncProgress({ receivedBytes: 12_600_000, expectedBytes: 15_400_000 })).toBe('13/15 MB')
-  // Received never reads past the total.
-  expect(formatSyncProgress({ receivedBytes: 16_000_000, expectedBytes: 15_400_000 })).toBe('15/15 MB')
+test('the percent never moves back as the total grows, and waits for the pass to reach 100', () => {
+  const state = fold([
+    { receivedBytes: 6_000_000, expectedBytes: 10_000_000 },
+    { receivedBytes: 7_000_000, expectedBytes: 20_000_000 },
+  ])
+  expect(formatSyncProgress(state)).toBe('60%')
+  expect(formatSyncProgress(advanceSyncProgress(state, { receivedBytes: 16_000_000, expectedBytes: 20_000_000 }))).toBe('80%')
+  expect(formatSyncProgress(advanceSyncProgress(state, { receivedBytes: 20_000_000, expectedBytes: 20_000_000 }))).toBe('99%')
 })
