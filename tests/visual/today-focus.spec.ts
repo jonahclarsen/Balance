@@ -95,6 +95,50 @@ test('Option+F folds Today around the task at the caret or in the selection, and
   await expect(row('second-grandchild')).toBeVisible()
 })
 
+test('Option+F always changes the folds, even when Today is already folded or no task has the caret', async ({ page }) => {
+  const date = '2026-10-20'
+  const now = `${date}T17:00:00Z`
+  const task = (id: string, children: ReturnType<typeof createPlanItem>[] = []) => ({
+    ...createPlanItem(id), id, children,
+  })
+  const state = createInitialState()
+  state.activePlanDate = date
+  state.plans = [{
+    id: 'focus_plan', date, title: 'Synthetic day', dailyReminder: '',
+    generatedFromTemplateId: null, createdAt: now,
+    items: [
+      task('first', [task('leaf-a'), task('leaf-b')]),
+      task('second', [task('second-child', [task('second-grandchild')])]),
+    ],
+  }]
+  // Already folded around the first task, with nothing to restore, as after a reload.
+  state.todayTaskCollapses = [{ id: 'second', collapsed: true }, { id: 'second-child', collapsed: true }]
+  await page.clock.setFixedTime(new Date(now))
+  await page.addInitScript(state => localStorage.setItem('balance.appState.v1', JSON.stringify(state)), state)
+  await page.goto('/')
+  await openView(page, 'Today')
+
+  const row = (id: string) => page.locator(`[data-plan-item-id="${id}"]`)
+  const editor = (id: string) => row(id).locator('[data-plan-text-input]')
+  await editor('leaf-a').click()
+  await expect(row('second-child')).toHaveCount(0)
+  await page.keyboard.press('Alt+f')
+  await expect(row('second-grandchild')).toBeVisible()
+  await page.keyboard.press('Alt+f')
+  await expect(row('second-child')).toHaveCount(0)
+
+  // A sibling needs the same folds, so the press there restores instead.
+  await editor('leaf-b').click()
+  await page.keyboard.press('Alt+f')
+  await expect(row('second-grandchild')).toBeVisible()
+
+  // Without the caret, it uses the task that last had it.
+  await editor('leaf-b').evaluate(element => (element as HTMLElement).blur())
+  await page.keyboard.press('Alt+f')
+  await expect(row('second-child')).toHaveCount(0)
+  await expect(row('leaf-b')).toBeVisible()
+})
+
 test('native undo of a fold rewinds only the collapses it set', async ({ page }) => {
   await page.route('**/today-focus-history', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }))
   await page.goto('/today-focus-history')

@@ -4506,7 +4506,7 @@ return rows`
       ) {
         const itemId = selectionFocusId && selectedItemIds.includes(selectionFocusId)
           ? selectionFocusId
-          : selectedItemIds.at(-1) ?? activeFocusedItemId()
+          : selectedItemIds.at(-1) ?? activeFocusedItemId() ?? rememberedCaretItemId(activePlan)
         if (itemId) {
           event.preventDefault()
           event.stopPropagation()
@@ -5013,7 +5013,8 @@ return rows`
   }
 
   // Option+F's collapses right after a fold, and the ones it replaced. Pressing
-  // it again on the same task before any collapse changes restores them.
+  // it again on the same task before any collapse changes restores them. So does
+  // pressing it on another task when the day is already folded around that one.
   let todayFocusRestore: { planId: Id; itemId: Id; before: ReadonlySet<Id>; after: ReadonlySet<Id> } | null = null
 
   function sameIds(left: ReadonlySet<Id>, right: ReadonlySet<Id>) {
@@ -5023,17 +5024,6 @@ return rows`
   async function focusTodayTask(plan: DailyPlan, itemId: Id) {
     const current = get(todayCollapsedPlanItemIds)
     const untouched = todayFocusRestore?.planId === plan.id && sameIds(todayFocusRestore.after, current)
-    if (untouched && todayFocusRestore?.itemId === itemId) {
-      const { before } = todayFocusRestore
-      todayFocusRestore = null
-      plannerStore.setTodayTaskCollapses([
-        ...[...before].filter(id => !current.has(id)).map(id => [id, true] as const),
-        ...[...current].filter(id => !before.has(id)).map(id => [id, false] as const),
-      ], { undoable: true })
-      await revealTodayTask(plan, itemId)
-      return
-    }
-
     // Fold every branch except the task's ancestors, and open its whole subtree.
     const collapsed = new Map<Id, boolean>()
 
@@ -5049,6 +5039,18 @@ return rows`
     }
 
     if (!visit(plan.items, false)) return
+
+    const alreadyFolded = [...collapsed].every(([id, folded]) => current.has(id) === folded)
+    if (alreadyFolded || (untouched && todayFocusRestore?.itemId === itemId)) {
+      const before = untouched ? todayFocusRestore?.before : undefined
+      todayFocusRestore = null
+      // With nothing to restore, such as after a reload, open the whole day.
+      plannerStore.setTodayTaskCollapses(before && !sameIds(before, current)
+        ? [...new Set([...before, ...current])].map(id => [id, before.has(id)] as const)
+        : [...collapsed.keys()].map(id => [id, false] as const), { undoable: true })
+      await revealTodayTask(plan, itemId)
+      return
+    }
 
     if (selectedItemIds.length > 1) selectSingleItem(itemId)
     // Successive folds restore to the state before the first one.
@@ -5483,6 +5485,13 @@ return rows`
     const active = document.activeElement
     const row = active instanceof Element ? active.closest<HTMLElement>(itemRowSelector()) : null
     return row ? rowItemId(row) : null
+  }
+
+  // The task last edited in this plan, for when a click elsewhere, such as on a
+  // checkbox, has taken the caret away.
+  function rememberedCaretItemId(plan: DailyPlan): Id | null {
+    const inputId = itemCaretsByContext[`plan:${plan.id}`]?.inputId
+    return inputId && findPlanItem(plan.items, inputId) ? inputId : null
   }
 
   function beginItemSelection(itemId: Id, event: PointerEvent) {
