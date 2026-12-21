@@ -551,7 +551,6 @@
     </div>
   {:else}
   <div class="paste-review">
-    <ProgressBar done={sorted} {total} label="Ideas sorted" />
     <p class="idea-sort-question">{step === 'audio' ? 'Include the recording?' : IDEA_SORT_QUESTION}</p>
     <div class="paste-review-list" aria-label="Idea being sorted">
       {#if current}
@@ -668,9 +667,12 @@
       </div>
     {/if}
 
-    <p class="paste-review-hint">
-      {sorted} sorted · {total - sorted} remaining
-    </p>
+    <div class="idea-sort-progress">
+      <p class="paste-review-hint">
+        {sorted} sorted · {total - sorted} remaining
+      </p>
+      <ProgressBar done={sorted} {total} label="Ideas sorted" />
+    </div>
   </div>
   {/if}
 </OverlayModal>
@@ -702,6 +704,18 @@
 {/if}
 
 <style>
+  /* The bar sits under the count, only a little wider than its text. */
+  .idea-sort-progress {
+    display: grid;
+    gap: 4px;
+    width: fit-content;
+    margin-inline: auto;
+  }
+  .idea-sort-progress :global(.list-progress) {
+    width: calc(100% + 16px);
+    height: 4px;
+    margin-inline: -8px;
+  }
   .idea-sort-audio-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 13px; }
   .idea-sort-echo {
     position: absolute;
