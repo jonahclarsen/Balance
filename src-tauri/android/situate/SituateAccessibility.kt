@@ -25,6 +25,10 @@ class SituateAccessibility : AccessibilityService() {
     private fun trace(message: String) { if (tracing) android.util.Log.i("BalanceSituate", message) }
     private var gate: LinearLayout? = null
     private var gateTitle: TextView? = null
+    private var gateStatus: TextView? = null
+    private var gateButton: Button? = null
+    /** Shows the button if a quiz that opened by itself hasn't arrived. */
+    private var gateStalled: Runnable? = null
     private var gatePackage = ""
     private var gateLeaving: Runnable? = null
     private var quizUrl = ""
@@ -201,7 +205,7 @@ class SituateAccessibility : AccessibilityService() {
             view.animate().cancel()
             view.alpha = 1f
             setGateTouchable(view, true)
-            if (autoQuiz) openQuiz()
+            if (autoQuiz) { showOpening(true); openQuiz() }
             return
         }
         val themed = ContextThemeWrapper(this, applicationInfo.theme)
@@ -223,7 +227,10 @@ class SituateAccessibility : AccessibilityService() {
         }
         val heading = TextView(themed).apply { text = title; textSize = 28f }
         layout.addView(heading)
-        layout.addView(Button(themed).apply { text = "Open quiz"; setOnClickListener { openQuiz() } })
+        val status = TextView(themed).apply { text = "Opening quiz…"; textSize = 18f }
+        layout.addView(status)
+        val button = Button(themed).apply { text = "Open quiz"; setOnClickListener { openQuiz() } }
+        layout.addView(button)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -233,6 +240,8 @@ class SituateAccessibility : AccessibilityService() {
             getSystemService(WindowManager::class.java).addView(layout, params)
             gate = layout
             gateTitle = heading
+            gateStatus = status
+            gateButton = button
             layout.post {
                 if (Build.VERSION.SDK_INT >= 33 && gate === layout) layout.findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
@@ -242,7 +251,19 @@ class SituateAccessibility : AccessibilityService() {
             android.util.Log.w("BalanceSituate", "App gate unavailable: " + error.javaClass.simpleName)
             // Retry on the next tick; never mark a failed window as displayed.
         }
+        if (gate === layout) showOpening(autoQuiz)
         if (autoQuiz) openQuiz()
+    }
+    // While a quiz opens by itself, say so instead of offering a button for it.
+    // Android can hold the launch for up to 5 seconds after Home; past that, offer the button.
+    private fun showOpening(opening: Boolean) {
+        gateStalled?.let { main.removeCallbacks(it); gateStalled = null }
+        gateStatus?.visibility = if (opening) View.VISIBLE else View.GONE
+        gateButton?.visibility = if (opening) View.GONE else View.VISIBLE
+        if (!opening) return
+        val stalled = Runnable { gateStalled = null; showOpening(false) }
+        gateStalled = stalled
+        main.postDelayed(stalled, 8000)
     }
     private fun openQuiz() {
         if (quizUrl.isBlank()) return
@@ -298,9 +319,13 @@ class SituateAccessibility : AccessibilityService() {
         val view = gate ?: return
         gateLeaving?.let { main.removeCallbacks(it) }
         gateLeaving = null
+        gateStalled?.let { main.removeCallbacks(it) }
+        gateStalled = null
         view.animate().cancel()
         gate = null
         gateTitle = null
+        gateStatus = null
+        gateButton = null
         gatePackage = ""
         quizUrl = ""
         quizRequestedAt = 0
