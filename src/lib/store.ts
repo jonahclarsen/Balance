@@ -2859,6 +2859,24 @@ function createPlannerStore() {
         updateIdeaGroupById(state, groupId, (group) => ({ ...group, items: movePlanItemWithinLevel(group.items, itemId, direction) })))
     },
 
+    indentIdeaItems(groupId: Id, itemIds: Id[]) {
+      if (itemIds.length === 0) return
+      commitEntities('indent_idea_items', { groupId, itemIds }, (state) =>
+        updateIdeaGroupById(state, groupId, (group) => {
+          const items = indentPlanItemsInTree(group.items, itemIds)
+          return items === group.items ? group : { ...group, items }
+        }))
+    },
+
+    outdentIdeaItems(groupId: Id, itemIds: Id[]) {
+      if (itemIds.length === 0) return
+      commitEntities('outdent_idea_items', { groupId, itemIds }, (state) =>
+        updateIdeaGroupById(state, groupId, (group) => {
+          const items = outdentPlanItemsInTree(group.items, itemIds)
+          return items === group.items ? group : { ...group, items }
+        }))
+    },
+
     outdentIdeaItem(groupId: Id, itemId: Id) {
       commitEntities('outdent_idea_item', { groupId, itemId }, (state) =>
         updateIdeaGroupById(state, groupId, (group) => {

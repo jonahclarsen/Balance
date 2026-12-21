@@ -255,6 +255,33 @@ test('nested ideas check off, select and leave editing like tasks on Today', asy
   await expect(rows(page, 'backlog')).toHaveText(['Synthetic parent', 'Synthetic child', ''])
 })
 
+test('Tab indents selected ideas and Cmd+Shift+arrows select from the text, as on Today', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await openView(page, 'Ideas')
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic third')
+    plannerStore.addIdea('Synthetic second')
+    plannerStore.addIdea('Synthetic first')
+  `)
+  const tree = () => storeCall(page, "let value; plannerStore.subscribe((state) => { value = state })(); const shape = (item) => item.children.length ? { [item.text]: item.children.map(shape) } : item.text; return value.ideaBuckets.find((group) => group.kind === 'proposition').items.map(shape)")
+
+  await rows(page, 'proposition').nth(1).click()
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowDown')
+  await expect(selectedRows(page, 'proposition')).toHaveCount(2)
+  await page.keyboard.press('Tab')
+  await expect.poll(tree).toEqual([{ 'Synthetic first': ['Synthetic second', 'Synthetic third'] }])
+  await expect(selectedRows(page, 'proposition')).toHaveCount(2)
+
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(tree).toEqual(['Synthetic first', 'Synthetic second', 'Synthetic third'])
+
+  // Shrinking back to where the selection started returns to editing it.
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowUp')
+  await expect(selectedRows(page, 'proposition')).toHaveCount(0)
+  await expect(rows(page, 'proposition').nth(1)).toBeFocused()
+})
+
 test('quick add reopens the idea saved within the last 5 minutes', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
   await open(page)

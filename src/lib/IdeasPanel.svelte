@@ -650,6 +650,14 @@
       return
     }
     if (event.ctrlKey || event.altKey || event.repeat || editingText()) return
+    // Tab and Shift+Tab indent or outdent the selected rows, as on Today.
+    if (selected && event.key === 'Tab' && !event.metaKey) {
+      event.preventDefault()
+      const ids = topmostSelectedIds()
+      if (event.shiftKey) plannerStore.outdentIdeaItems(activeGroupRecord.id, ids)
+      else plannerStore.indentIdeaItems(activeGroupRecord.id, ids)
+      return
+    }
     // Backspace and Cmd+Backspace both delete selected ideas, to Trash unless already there.
     if (selected && (event.key === 'Backspace' || event.key === 'Delete')) {
       event.preventDefault()

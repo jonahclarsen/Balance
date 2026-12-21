@@ -137,6 +137,7 @@
         { keys: ['mod', 'shift', 'A'], label: 'Select the focused idea or subidea, then all' },
         { keys: ['up'], label: 'Select the previous / next idea', alt: ['down'] },
         { keys: ['left'], label: 'Edit selection from start / end', alt: ['right'] },
+        { keys: ['tab'], label: 'Indent / outdent the selected ideas', alt: ['shift', 'tab'] },
         { keys: ['shift', 'up'], label: 'Select the idea above / below too (also with mod, or from an idea\'s text)', alt: ['shift', 'down'] },
         { keys: ['del'], label: 'Move the selected ideas to Trash' },
         { keys: ['X'], label: 'Cut the selected ideas (also with mod)' },
