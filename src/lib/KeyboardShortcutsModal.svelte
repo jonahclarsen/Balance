@@ -88,12 +88,12 @@
       shortcuts: [
         { keys: ['mod', 'A'], label: 'Select all items' },
         { keys: ['mod', 'shift', 'A'], label: 'Select focused item, then all items' },
-        { keys: ['enter'], label: 'Add a task after the selection on Today' },
+        { keys: ['enter'], label: 'Add a task or idea after the selection' },
         { keys: ['up'], label: 'Edit selection from start', alt: ['left'] },
         { keys: ['down'], label: 'Edit selection from end', alt: ['right'] },
         { keys: ['shift', 'up'], label: 'Extend selection', alt: ['shift', 'down'] },
         { keys: ['mod', 'shift', 'up'], label: 'Directly select / extend items', alt: ['mod', 'shift', 'down'] },
-        { keys: ['esc'], label: 'Clear selection / leave task editor on Today' },
+        { keys: ['esc'], label: 'Clear selection / leave the task or idea editor' },
       ],
     },
     {
@@ -134,8 +134,9 @@
       shortcuts: [
         { keys: ['mod', 'V'], label: 'Paste copied items into the open bucket' },
         { keys: ['G / P / A / T / U / B'], label: 'Move the selected ideas to Genuinely / Possibly / Afterlife / Trash / Proposition Party / Backlog' },
-        { keys: ['mod', 'shift', 'A'], label: 'Select the focused idea' },
+        { keys: ['mod', 'shift', 'A'], label: 'Select the focused idea or subidea, then all' },
         { keys: ['up'], label: 'Select the previous / next idea', alt: ['down'] },
+        { keys: ['left'], label: 'Edit selection from start / end', alt: ['right'] },
         { keys: ['shift', 'up'], label: 'Select the idea above / below too (also with mod, or from an idea\'s text)', alt: ['shift', 'down'] },
         { keys: ['del'], label: 'Move the selected ideas to Trash' },
         { keys: ['X'], label: 'Cut the selected ideas (also with mod)' },

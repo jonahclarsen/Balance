@@ -12,7 +12,7 @@
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
   import { focusTaskBelow } from './taskCompletionFocus'
   import { ideaUnlockDelay, findIdea, ideaGroupId, ideaGroupKindForKey, ideaGroupMeta, IDEA_GROUPS, IDEA_TRASH_RETENTION_DAYS, scheduledIdeaReviewDefault, type ScheduledIdeaReviewKind } from './ideas'
-  import { isURL, itemLinkFromAnchor, linkifyItemText, renderItemDisplayHTML, type ItemLink, type ItemTimeWarning } from './planner'
+  import { createPlanItem, findPlanItem, isURL, itemLinkFromAnchor, linkifyItemText, renderItemDisplayHTML, type ItemLink, type ItemTimeWarning } from './planner'
   import { openExternalURLFromShortcut, openRenderedLinkFromShortcut } from './externalLinks'
   import { clipsByIdea } from './voiceClips'
   import { voiceRecording, voiceRecordingError } from './voiceRecorder'
@@ -40,8 +40,8 @@
 
   const noTimeWarnings: ReadonlyMap<Id, ItemTimeWarning> = new Map()
 
-  // Root ideas in the showing group, in list order. The anchor is where a
-  // range starts; the focus is the end Shift+arrows move.
+  // Rows in the showing group, nested ones included, in list order. The anchor
+  // is where a range starts; the focus is the end Shift+arrows move.
   let selectedItemIds: Id[] = []
   let selectionAnchorId: Id | null = null
   let selectionFocusId: Id | null = null
@@ -61,17 +61,21 @@
   const windowing = provideItemWindowing()
   $: windowing.setRenderAll(findOpen)
 
-  $: selectedIdeas = selectedItemIds.flatMap((id) => findIdea(groups, id) ?? [])
+  $: activeGroupRecord = groupsByKind[activeGroup]
+  $: selectedIdeas = selectedItemIds.flatMap((id) => {
+    const item = findPlanItem(activeGroupRecord.items, id)
+    return item ? [{ group: activeGroupRecord, item }] : []
+  })
   $: selected = selectedIdeas[0] ?? null
+  $: selectedRootCount = new Set(selectedItemIds.map((id) =>
+    activeItems.find((item) => item.id === id || findPlanItem(item.children, id))?.id)).size
   $: clipForIdea = clipsByIdea(voiceClips)
   $: untranscribed = voiceClips.filter((clip) => !clip.transcript)
   $: openClip = openClipId ? voiceClips.find((clip) => clip.id === openClipId) ?? null : null
   $: openIdea = openClip ? findIdea(groups, openClip.ideaId) : null
   $: transcribing = $transcriptionStatus
-  // Drop the selection once its idea disappears (undo, sync, purge).
-  $: dropMissingSelection(groups)
-  // An idea stays selected only while its group is the one showing.
-  $: if (selected && selected.group.kind !== activeGroup) clearSelection()
+  // Drop rows that disappear (undo, sync, purge) or leave the showing group.
+  $: dropMissingSelection(activeItems)
   $: selectedItemIdSet = new Set(selectedItemIds)
   // Missing groups render empty; the map keeps the template reactive to `groups`.
   $: groupsByKind = Object.fromEntries(IDEA_GROUPS.map((meta) => [
@@ -88,22 +92,50 @@
   }
   $: activeItems = groupsByKind[activeGroup].items
 
-  function dropMissingSelection(current: IdeaGroup[]) {
-    const kept = selectedItemIds.filter((id) => findIdea(current, id))
+  function dropMissingSelection(current: PlanItem[]) {
+    const kept = selectedItemIds.filter((id) => findPlanItem(current, id))
     if (kept.length === selectedItemIds.length) return
     selectedItemIds = kept
     if (!kept.includes(selectionAnchorId ?? '')) selectionAnchorId = kept[0] ?? null
     if (!kept.includes(selectionFocusId ?? '')) selectionFocusId = kept.at(-1) ?? null
   }
 
-  function rootIds(): Id[] {
-    return activeItems.map((item) => item.id)
+  // Rows on screen, in order: collapsed ideas hide their children.
+  function visibleIds(): Id[] {
+    const ids: Id[] = []
+    const walk = (items: PlanItem[]) => {
+      for (const item of items) {
+        ids.push(item.id)
+        if (!$collapsedPlanItemIds.has(item.id)) walk(item.children)
+      }
+    }
+    walk(activeItems)
+    return ids
   }
 
-  // Selections hold root ideas; a nested row stands for the idea it is in.
   function rootIdOf(itemId: Id): Id | null {
     const contains = (items: PlanItem[]): boolean => items.some((item) => item.id === itemId || contains(item.children))
     return activeItems.find((item) => item.id === itemId || contains(item.children))?.id ?? null
+  }
+
+  // Selected rows minus those inside another selected row, in list order.
+  function topmostSelectedIds(): Id[] {
+    const chosen = new Set(selectedItemIds)
+    const ids: Id[] = []
+    const walk = (items: PlanItem[]) => {
+      for (const item of items) {
+        if (chosen.has(item.id)) ids.push(item.id)
+        else walk(item.children)
+      }
+    }
+    walk(activeItems)
+    return ids
+  }
+
+  // Groups hold whole ideas, so a move carries the ideas the selected rows are in.
+  function selectedRootIds(): Id[] {
+    return [...new Set(selectedItemIds.flatMap((id) => rootIdOf(id) ?? []))]
+      .sort((a, b) => activeItems.findIndex((item) => item.id === a) - activeItems.findIndex((item) => item.id === b))
   }
 
   // Mounts an idea or subtask that may be scrolled out of view.
@@ -129,7 +161,7 @@
 
   function setSelection(ids: Id[], anchorId: Id | null = ids[0] ?? null, focusId: Id | null = ids.at(-1) ?? null) {
     const wanted = new Set(ids)
-    const next = ids.length ? rootIds().filter((id) => wanted.has(id)) : []
+    const next = ids.length ? visibleIds().filter((id) => wanted.has(id)) : []
     const previous = new Set(selectedItemIds)
     const added = next.some((id) => !previous.has(id))
     selectedItemIds = next
@@ -171,7 +203,7 @@
   }
 
   function selectRange(fromId: Id, toId: Id, additive = false) {
-    const ids = rootIds()
+    const ids = visibleIds()
     const from = ids.indexOf(fromId)
     const to = ids.indexOf(toId)
     if (from === -1 || to === -1) return
@@ -187,7 +219,7 @@
   }
 
   function locked(kind: IdeaGroupKind, _tick: number): boolean {
-    return Date.now() < selectedAt + ideaUnlockDelay(selected?.group.kind ?? null, kind)
+    return Date.now() < selectedAt + ideaUnlockDelay(selected ? activeGroup : null, kind)
   }
 
   function handleSelectionPointerDown(rowId: Id, event: PointerEvent) {
@@ -195,7 +227,7 @@
     event.preventDefault()
     event.stopPropagation()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    const itemId = rootIdOf(rowId)
+    const itemId = rootIdOf(rowId) ? rowId : null
     if (!itemId) return
     if (event.shiftKey && selectionAnchorId) selectRange(selectionAnchorId, itemId, event.metaKey || event.ctrlKey)
     else if (event.metaKey || event.ctrlKey) toggleSelected(itemId)
@@ -226,16 +258,15 @@
     const target = event.target instanceof Element ? event.target : null
     const input = target?.closest<HTMLElement>('.ideas-panel .idea-group-list [data-rich-text-input]')
     const rowId = input?.closest<HTMLElement>('[data-plan-item-id]')?.dataset.planItemId
-    const itemId = rowId ? rootIdOf(rowId) : null
+    const itemId = rowId && rootIdOf(rowId) ? rowId : null
     if (!input || !itemId) return
     keepSelectionUntil = 0
     // Shift-clicking another idea while editing one selects both and those between.
     const editingId = focusedIdeaId()
-    const editingRoot = editingId ? rootIdOf(editingId) : null
-    if (event.shiftKey && editingRoot && editingRoot !== itemId) {
+    if (event.shiftKey && editingId && editingId !== itemId) {
       event.preventDefault()
       event.stopPropagation()
-      selectRange(editingRoot, itemId)
+      selectRange(editingId, itemId)
       return
     }
     textDragOrigin = { itemId, input }
@@ -250,8 +281,7 @@
       dragSelecting = true
     }
     if (!dragSelecting || !selectionAnchorId) return
-    const rowId = rowIdAtPoint(event.clientX, event.clientY)
-    const itemId = rowId ? rootIdOf(rowId) : null
+    const itemId = rowIdAtPoint(event.clientX, event.clientY)
     if (itemId && itemId !== selectionFocusId) selectRange(selectionAnchorId, itemId)
   }
 
@@ -274,18 +304,17 @@
   }
 
   // Shift+Up/Down from an idea's text selects it and its neighbour.
-  function selectWithAdjacent(rowId: Id, direction: 'up' | 'down') {
-    const itemId = rootIdOf(rowId)
-    if (!itemId) return
-    const ids = rootIds()
+  function selectWithAdjacent(itemId: Id, direction: 'up' | 'down') {
+    const ids = visibleIds()
     const index = ids.indexOf(itemId)
+    if (index === -1) return
     const target = ids[direction === 'up' ? Math.max(0, index - 1) : Math.min(ids.length - 1, index + 1)]!
     selectRange(itemId, target)
   }
 
   // Shift+Up/Down moves the selection's free end; meeting the anchor returns to editing it.
   async function extendSelection(direction: 'up' | 'down') {
-    const ids = rootIds()
+    const ids = visibleIds()
     const anchorId = selectionAnchorId ?? selectedItemIds[0]
     const focusIndex = ids.indexOf(selectionFocusId ?? selectedItemIds.at(-1) ?? '')
     if (!anchorId || focusIndex === -1) return
@@ -315,7 +344,7 @@
       shake(kind)
       return
     }
-    plannerStore.moveIdeasToGroup(selectedIdeas.map(({ item }) => item.id), kind)
+    plannerStore.moveIdeasToGroup(selectedRootIds(), kind)
     clearSelection()
   }
 
@@ -344,14 +373,14 @@
         shake(kind)
         return
       }
-      const carriesSelection = selectedItemIds.includes(itemId)
-      plannerStore.moveIdeasToGroup(carriesSelection ? selectedItemIds : [itemId], kind)
+      const carriesSelection = selectedItemIds.some((id) => rootIdOf(id) === itemId)
+      plannerStore.moveIdeasToGroup(carriesSelection ? selectedRootIds() : [itemId], kind)
       if (carriesSelection) clearSelection()
     },
   }
 
   function moveSelection(direction: -1 | 1) {
-    const ids = rootIds()
+    const ids = visibleIds()
     if (ids.length === 0) return
     const index = selectionFocusId ? ids.indexOf(selectionFocusId) : -1
     const next = index === -1 ? (direction === 1 ? 0 : ids.length - 1) : Math.min(ids.length - 1, Math.max(0, index + direction))
@@ -445,7 +474,7 @@
     const active = document.activeElement
     const itemId = focusedIdeaId() ??
       (active === document.body || active?.closest('.ideas-panel') ? selectionFocusId : null)
-    const item = itemId ? findIdea(groups, itemId)?.item : null
+    const item = itemId ? findPlanItem(activeItems, itemId) : null
     if (!item) return false
     return openRenderedLinkFromShortcut(
       renderItemDisplayHTML(item.html, item.text, linkifyItemText(item.text, listTemplates, metrics, notes)),
@@ -453,13 +482,19 @@
     )
   }
 
-  // Cmd/Ctrl+Shift+A selects the idea being edited, like on Today.
+  // Cmd/Ctrl+Shift+A selects the row being edited, then every idea, like on Today.
   function selectFocusedIdea(event: KeyboardEvent) {
     const itemId = focusedIdeaId()
-    if (!itemId) return
+    if (!itemId && !selected) return
     event.preventDefault()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    select(itemId)
+    if (itemId) select(itemId)
+    else selectAll()
+  }
+
+  function selectAll() {
+    const ids = visibleIds()
+    if (ids.length) setSelection(ids)
   }
 
   // Cmd/Ctrl+D toggles done like on Today: the selected idea stays selected,
@@ -473,13 +508,13 @@
       return
     }
     const target = focusedIdeaId()
-    const found = target ? findIdea(groups, target) : null
-    if (!found) return
+    const item = target ? findPlanItem(activeItems, target) : null
+    if (!item) return
     event.preventDefault()
     if (event.repeat) return
-    const done = !found.item.done
-    plannerStore.patchIdeaItem(found.group.id, found.item.id, { done })
-    if (done) void focusTaskBelow(found.group.id, [found.item.id])
+    const done = !item.done
+    plannerStore.patchIdeaItem(activeGroupRecord.id, item.id, { done })
+    if (done) void focusTaskBelow(activeGroupRecord.id, [item.id])
   }
 
   async function toggleChildrenFromKeyboard() {
@@ -506,8 +541,50 @@
     }
   }
 
+  async function focusIdeaText(itemId: Id, position: 'start' | 'end') {
+    await includeIdea(itemId)
+    await tick()
+    const input = document.querySelector<HTMLElement>(
+      `.ideas-panel [data-plan-text-focus-target-id="${CSS.escape(itemId)}"]`,
+    )
+    if (!input) return
+    input.focus()
+    if (!input.isContentEditable) return
+    const range = document.createRange()
+    range.selectNodeContents(input)
+    range.collapse(position === 'start')
+    document.getSelection()?.removeAllRanges()
+    document.getSelection()?.addRange(range)
+  }
+
+  // Left/Right edits the selection's first or last row, as on Today.
+  function editSelectionBoundary(position: 'start' | 'end') {
+    const ordered = visibleIds().filter((id) => selectedItemIds.includes(id))
+    const target = position === 'start' ? ordered[0] : ordered.at(-1)
+    if (!target) return
+    clearSelection()
+    void focusIdeaText(target, position)
+  }
+
+  // Enter adds an idea after the selection, as on Today.
+  function addIdeaAfterSelection() {
+    const last = visibleIds().filter((id) => selectedItemIds.includes(id)).at(-1)
+    if (!last) return
+    const [itemId] = plannerStore.pasteIdeaItems(activeGroupRecord.id, [createPlanItem()], last, 'after')
+    if (!itemId) return
+    clearSelection()
+    void focusIdeaText(itemId, 'start')
+  }
+
   function handleKeydown(event: KeyboardEvent) {
     if (openClip) return
+    // Escape stops editing, as on Today.
+    if (event.key === 'Escape' && !event.defaultPrevented && editingText() && focusedIdeaId()) {
+      event.preventDefault()
+      releaseTextFocus()
+      clearSelection()
+      return
+    }
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'r') {
       event.preventDefault()
       if (!event.repeat) void toggleChildrenFromKeyboard()
@@ -519,6 +596,13 @@
     }
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.shiftKey && event.key.toLowerCase() === 'a') {
       selectFocusedIdea(event)
+      return
+    }
+    // Cmd/Ctrl+A outside text selects every idea, like on Today.
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a' &&
+        !event.defaultPrevented && !editingText() && !mobile && !document.querySelector('[role="dialog"]')) {
+      event.preventDefault()
+      selectAll()
       return
     }
     if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyG' &&
@@ -542,7 +626,7 @@
       event.preventDefault()
       event.stopPropagation()
       if (event.repeat) return
-      onCopyItems(selected.group.id, selectedIdeas.map(({ item }) => item.id), key === 'x')
+      onCopyItems(selected.group.id, topmostSelectedIds(), key === 'x')
       if (key === 'x') clearSelection()
       return
     }
@@ -550,7 +634,7 @@
     // Backspace and Cmd+Backspace both delete selected ideas, to Trash unless already there.
     if (selected && (event.key === 'Backspace' || event.key === 'Delete')) {
       event.preventDefault()
-      plannerStore.deleteIdeaItems(selected.group.id, selectedIdeas.map(({ item }) => item.id))
+      plannerStore.deleteIdeaItems(selected.group.id, topmostSelectedIds())
       clearSelection()
       return
     }
@@ -566,6 +650,16 @@
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.shiftKey) {
       event.preventDefault()
       moveSelection(event.key === 'ArrowDown' ? 1 : -1)
+      return
+    }
+    if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.shiftKey) {
+      event.preventDefault()
+      editSelectionBoundary(event.key === 'ArrowLeft' ? 'start' : 'end')
+      return
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !mobile) {
+      event.preventDefault()
+      addIdeaAfterSelection()
       return
     }
     const kind = ideaGroupKindForKey(event.key)
@@ -639,8 +733,8 @@
     selectionDragging={dragSelecting}
     onSelectionPointerDown={handleSelectionPointerDown}
     onTextShiftArrow={selectWithAdjacent}
-    onMobileSelectionStart={(itemId) => { const root = rootIdOf(itemId); if (root) select(root) }}
-    onMobileSelectionToggle={(itemId) => { const root = rootIdOf(itemId); if (root) toggleSelected(root) }}
+    onMobileSelectionStart={select}
+    onMobileSelectionToggle={toggleSelected}
     {mobile}
     mobileSelectionMode={mobile && selectedItemIds.length > 0}
     {listTemplates}
@@ -736,7 +830,7 @@
       </div>
       <!-- Keys move selected ideas on desktop; phones have no keys, so they get buttons. -->
       {#if selected && mobile}
-        <div class="idea-move-strip" role="group" aria-label={selectedIdeas.length > 1 ? `Move ${selectedIdeas.length} ideas to` : 'Move idea to'}>
+        <div class="idea-move-strip" role="group" aria-label={selectedRootCount > 1 ? `Move ${selectedRootCount} ideas to` : 'Move idea to'}>
           {#each IDEA_GROUPS.filter((target) => target.kind !== activeGroup) as target (target.kind)}
             <button
               type="button"

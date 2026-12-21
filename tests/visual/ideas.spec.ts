@@ -194,6 +194,48 @@ test('Cmd+Shift+A selects the idea being edited', async ({ page }, testInfo) => 
   await expect(pane(page, 'proposition').locator('[data-plan-item-id].selected')).toHaveText(/Synthetic first/)
 })
 
+test('nested ideas check off, select and leave editing like tasks on Today', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await openView(page, 'Ideas')
+  await storeCall(page, `
+    const parent = plannerStore.addIdea('Synthetic parent', 'backlog')
+    const child = plannerStore.addIdea('Synthetic child', 'backlog')
+    plannerStore.moveIdeaItem('bucket_backlog', child, parent, 'inside')
+  `)
+  await card(page, 'backlog').click()
+  const child = rows(page, 'backlog').nth(1)
+  await expect(child).toHaveText('Synthetic child')
+  const childDone = () => storeCall(page, "let value; plannerStore.subscribe((state) => { value = state })(); return value.ideaBuckets.find((group) => group.kind === 'backlog').items[0].children[0].done")
+
+  await child.click()
+  await page.keyboard.press('ControlOrMeta+d')
+  await expect.poll(childDone).toBe(true)
+
+  await child.click()
+  await page.keyboard.press('ControlOrMeta+Shift+A')
+  await expect(selectedRows(page, 'backlog')).toHaveCount(1)
+  await expect(selectedRows(page, 'backlog')).toHaveText(/Synthetic child/)
+  await page.keyboard.press('ControlOrMeta+d')
+  await expect.poll(childDone).toBe(false)
+  await expect(selectedRows(page, 'backlog')).toHaveCount(1)
+
+  await page.keyboard.press('Escape')
+  await expect(selectedRows(page, 'backlog')).toHaveCount(0)
+
+  await child.click()
+  await expect(child).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(child).not.toBeFocused()
+
+  await page.keyboard.press('ControlOrMeta+a')
+  await expect(selectedRows(page, 'backlog')).toHaveCount(2)
+  await page.keyboard.press('Enter')
+  await expect(rows(page, 'backlog')).toHaveCount(3)
+  await expect(rows(page, 'backlog').nth(2)).toBeFocused()
+  await expect(rows(page, 'backlog')).toHaveText(['Synthetic parent', 'Synthetic child', ''])
+})
+
 test('quick add reopens the idea saved within the last 5 minutes', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
   await open(page)
