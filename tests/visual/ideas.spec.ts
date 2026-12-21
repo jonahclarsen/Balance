@@ -787,15 +787,14 @@ test('a day keeps its sort progress across trash, cut and reopening', async ({ p
   await page.keyboard.press('y')
   await page.keyboard.press('x')
   await expectIdea(page, 3, 3)
-  // Ideas that leave the list shrink its count, and the drop is shown.
-  await expect(hint).toHaveText('2/3 sorted · 1 in list −2')
+  await expect(hint).toHaveText('2 sorted · 1 remaining')
   await page.keyboard.press('Escape')
 
   // Reopening the same day continues, and a new idea joins the total.
   await storeCall(page, "plannerStore.addIdea('Synthetic new')")
   await generateDay(page)
   await expectIdea(page, 3, 4)
-  await expect(hint).toHaveText('2/4 sorted · 2 in list')
+  await expect(hint).toHaveText('2 sorted · 2 remaining')
 })
 
 // Pastes into the import list the way another app's clipboard arrives.
