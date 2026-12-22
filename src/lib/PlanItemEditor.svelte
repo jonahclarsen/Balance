@@ -609,9 +609,7 @@
     return targets.some((target) => target.itemId === item.id) ? targets : null
   }
 
-  function collectSelectedTimedItems(items: PlanItem[], selectedIds: Set<Id>): TimeShiftTarget[] {
-    const targets: TimeShiftTarget[] = []
-
+  function collectSelectedTimedItems(items: PlanItem[], selectedIds: Set<Id>, targets: TimeShiftTarget[] = []): TimeShiftTarget[] {
     for (const planItem of items) {
       if (selectedIds.has(planItem.id) && hasActiveTimeRange(planItem)) {
         targets.push({
@@ -621,7 +619,7 @@
         })
       }
 
-      targets.push(...collectSelectedTimedItems(planItem.children, selectedIds))
+      if (planItem.children.length) collectSelectedTimedItems(planItem.children, selectedIds, targets)
     }
 
     return targets

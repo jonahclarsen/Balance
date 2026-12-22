@@ -5141,10 +5141,11 @@ return rows`
   }
 
   function collectSelectedTimeItems<T extends { id: Id; children: T[] }>(items: T[], selectedIds: Set<Id>): T[] {
-    return items.flatMap((item) => [
-      ...(selectedIds.has(item.id) ? [item] : []),
-      ...collectSelectedTimeItems(item.children, selectedIds),
-    ])
+    const selected: T[] = []
+    visitItemTree(items, (item) => {
+      if (selectedIds.has(item.id)) selected.push(item)
+    })
+    return selected
   }
 
   function timeItemsForIds(itemIds: Id[]): Array<PlanItem | TemplateItem> {
@@ -5168,7 +5169,7 @@ return rows`
     for (const item of items) {
       const timedTarget = hasActiveTimeRange(item) ? item : nearestTimedAncestor
       if (selectedIds.has(item.id) && timedTarget) targets.add(timedTarget)
-      collectTimedTargetItems(item.children as T[], selectedIds, timedTarget, targets)
+      if (item.children.length) collectTimedTargetItems(item.children as T[], selectedIds, timedTarget, targets)
     }
     return targets
   }
