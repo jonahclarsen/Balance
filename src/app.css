@@ -6519,6 +6519,13 @@ textarea.note-title {
     color: var(--ink);
   }
 
+  /* Five Today buttons leave a 360px phone too little room for the page title. */
+  @media (max-width: 380px) {
+    .mobile-header-actions button {
+      width: 40px;
+    }
+  }
+
   .mobile-app-header svg {
     width: 22px;
     height: 22px;
