@@ -107,9 +107,9 @@
   export let projectName = false
 
   $: hasChildren = item.children.length > 0
-  $: collapseIds = planDate ? $todayCollapsedPlanItemIds : $collapsedPlanItemIds
   $: setCollapsed = planDate ? setTodayTaskCollapsed : setPlanItemCollapsed
-  $: savedCollapsed = collapsible && hasChildren && collapseIds.has(item.id)
+  $: savedCollapsed = collapsible && hasChildren
+    && (planDate ? $todayCollapsedPlanItemIds : $collapsedPlanItemIds).has(item.id)
   // Cmd+F opens collapsed subtasks to show a match until find closes.
   $: childrenCollapsed = savedCollapsed && !$findRevealedIds.has(item.id)
   // Find searches collapsed subtasks it can match, rendered hidden.
