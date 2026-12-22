@@ -312,7 +312,7 @@
   const launchDate = todayISO()
   // Start on Today each day, then resume the last page on subsequent launches.
   const resumesLastView = import.meta.env.VITE_BALANCE_START_VIEW === 'today' || storedWorkspaceViewState?.launchDate === launchDate
-  const recentPages = createRecentPages()
+  const recentPages = createRecentPages(['today', 'templates', 'listTemplates', 'lists'])
   $: recentPages.visit(view)
   onDestroy(() => recentPages.destroy())
 
