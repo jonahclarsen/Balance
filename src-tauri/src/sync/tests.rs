@@ -118,11 +118,7 @@ impl ReferenceRelay {
             request = request.json(&body);
         }
         let response = request.send().unwrap();
-        assert!(
-            response.status().is_success(),
-            "debug {path}: {}",
-            response.status()
-        );
+        assert!(response.status().is_success(), "debug {path}: {}", response.status());
         response.json().unwrap()
     }
 
@@ -133,23 +129,16 @@ impl ReferenceRelay {
             .as_array()
             .unwrap()
             .iter()
-            .map(|entry| {
-                format!(
-                    "{} {}",
-                    entry["method"].as_str().unwrap(),
-                    entry["path"].as_str().unwrap()
-                )
-            })
+            .map(|entry| format!("{} {}", entry["method"].as_str().unwrap(), entry["path"].as_str().unwrap()))
             .collect()
     }
 
     /// Chunks in the current relay checkpoint.
     fn checkpoint_chunks(&self) -> usize {
-        let manifest: Value =
-            reqwest::blocking::get(format!("{}/v3/manifest?epoch=&after=0", self.url))
-                .unwrap()
-                .json()
-                .unwrap();
+        let manifest: Value = reqwest::blocking::get(format!("{}/v3/manifest?epoch=&after=0", self.url))
+            .unwrap()
+            .json()
+            .unwrap();
         manifest["checkpoint"]["chunks"].as_u64().unwrap() as usize
     }
 
@@ -167,11 +156,7 @@ impl ReferenceRelay {
     /// Let `after` more blob or asset chunk downloads succeed, then fail the
     /// rest until called again with `None`.
     fn fail_downloads_after(&self, after: Option<usize>) {
-        self.debug_request(
-            reqwest::Method::POST,
-            "fail-downloads",
-            Some(json!({ "after": after })),
-        );
+        self.debug_request(reqwest::Method::POST, "fail-downloads", Some(json!({ "after": after })));
     }
 
     fn expire_previous(&self) {
@@ -179,11 +164,7 @@ impl ReferenceRelay {
     }
 
     fn delete_asset(&self, token: &str) {
-        self.debug_request(
-            reqwest::Method::POST,
-            "delete-asset",
-            Some(json!({ "token": token })),
-        );
+        self.debug_request(reqwest::Method::POST, "delete-asset", Some(json!({ "token": token })));
     }
 
     /// `(token, ciphertext bytes, complete)` for each asset the relay holds.
@@ -1316,17 +1297,10 @@ fn a_large_relay_bootstrap_finishes_in_background_and_foreground() {
     assert!(uploaded.checkpoint_committed);
 
     let background = relay_client::sync_once(
-        &b,
-        &relay.url,
-        &key,
-        relay_client::SyncOptions::background(),
-    )
-    .unwrap();
+        &b, &relay.url, &key, relay_client::SyncOptions::background(),
+    ).unwrap();
     assert!(background.pulled_operations > 0);
-    assert_eq!(
-        domain(&read_app_state_from_database(&b).unwrap().unwrap()),
-        domain(&read_app_state_from_database(&a).unwrap().unwrap())
-    );
+    assert_eq!(domain(&read_app_state_from_database(&b).unwrap().unwrap()), domain(&read_app_state_from_database(&a).unwrap().unwrap()));
 
     // Foreground status permits both large downloads and safe compare-and-swap
     // relay compaction, regardless of which device originally created the room.
@@ -3175,12 +3149,8 @@ fn image_note(id: &str, asset: &Value) -> Value {
 
 fn image_note_operation(device: &str, sequence: i64, note: Option<Value>) -> Value {
     let changes = match note {
-        Some(note) => {
-            json!({ "version": 1, "upserts": [{ "collection": "notes", "key": note["id"], "position": 0, "value": note }], "deletes": [] })
-        }
-        None => {
-            json!({ "version": 1, "upserts": [], "deletes": [{ "collection": "notes", "key": "original" }] })
-        }
+        Some(note) => json!({ "version": 1, "upserts": [{ "collection": "notes", "key": note["id"], "position": 0, "value": note }], "deletes": [] }),
+        None => json!({ "version": 1, "upserts": [], "deletes": [{ "collection": "notes", "key": "original" }] })
     };
     json!({ "id": format!("op_{device}_{sequence}"), "deviceId": device, "sequence": sequence,
         "timestamp": crate::current_timestamp(), "type": "apply_entity_changes", "payload": { "entityChanges": changes } })
@@ -3196,43 +3166,18 @@ fn images_survive_history_and_are_collected_on_all_synced_devices_after_the_last
     initial["notes"] = json!([image_note("original", &asset)]);
     let mut a = open_seeded(&a_path.path, "image-test-a", &initial);
     let b = open_seeded(&b_path.path, "image-test-b", &state("B", json!([])));
-    enable_primary(&a).unwrap();
-    enable_joiner(&b).unwrap();
+    enable_primary(&a).unwrap(); enable_joiner(&b).unwrap();
     merge_and_rematerialize(&b, all_ops(&a).unwrap()).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&b).unwrap().unwrap()["images"],
-        json!([asset.clone()])
-    );
-    let next = metadata_value(&a, "local_sequence")
-        .unwrap()
-        .unwrap()
-        .parse::<i64>()
-        .unwrap()
-        + 1;
+    assert_eq!(read_app_state_from_database(&b).unwrap().unwrap()["images"], json!([asset.clone()]));
+    let next = metadata_value(&a, "local_sequence").unwrap().unwrap().parse::<i64>().unwrap() + 1;
     persist_operation_to_database(&mut a, &image_note_operation("A", next, None)).unwrap();
     checkpoint_operation_log_preserving_history(&a).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&a).unwrap().unwrap()["images"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1,
-        "undo still references the image"
-    );
+    assert_eq!(read_app_state_from_database(&a).unwrap().unwrap()["images"].as_array().unwrap().len(), 1, "undo still references the image");
     checkpoint_operation_log(&a).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&a).unwrap().unwrap()["images"],
-        json!([])
-    );
+    assert_eq!(read_app_state_from_database(&a).unwrap().unwrap()["images"], json!([]));
     merge_and_rematerialize(&b, all_ops(&a).unwrap()).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&b).unwrap().unwrap()["images"],
-        json!([])
-    );
-    assert!(!all_ops(&a)
-        .unwrap()
-        .iter()
-        .any(|op| op.payload_json.contains(asset["dataURL"].as_str().unwrap())));
+    assert_eq!(read_app_state_from_database(&b).unwrap().unwrap()["images"], json!([]));
+    assert!(!all_ops(&a).unwrap().iter().any(|op| op.payload_json.contains(asset["dataURL"].as_str().unwrap())));
 }
 
 #[test]
@@ -3245,20 +3190,10 @@ fn an_offline_image_reference_survives_a_remote_collection_checkpoint_and_resync
     initial["notes"] = json!([image_note("original", &asset)]);
     let mut a = open_seeded(&a_path.path, "image-test-a", &initial);
     let mut b = open_seeded(&b_path.path, "image-test-b", &state("B", json!([])));
-    enable_primary(&a).unwrap();
-    enable_joiner(&b).unwrap();
+    enable_primary(&a).unwrap(); enable_joiner(&b).unwrap();
     merge_and_rematerialize(&b, all_ops(&a).unwrap()).unwrap();
-    persist_operation_to_database(
-        &mut b,
-        &image_note_operation("B", 1, Some(image_note("offline-copy", &asset))),
-    )
-    .unwrap();
-    let next = metadata_value(&a, "local_sequence")
-        .unwrap()
-        .unwrap()
-        .parse::<i64>()
-        .unwrap()
-        + 1;
+    persist_operation_to_database(&mut b, &image_note_operation("B", 1, Some(image_note("offline-copy", &asset)))).unwrap();
+    let next = metadata_value(&a, "local_sequence").unwrap().unwrap().parse::<i64>().unwrap() + 1;
     persist_operation_to_database(&mut a, &image_note_operation("A", next, None)).unwrap();
     checkpoint_operation_log(&a).unwrap();
     merge_and_rematerialize(&b, all_ops(&a).unwrap()).unwrap();
@@ -3266,15 +3201,9 @@ fn an_offline_image_reference_survives_a_remote_collection_checkpoint_and_resync
     assert_eq!(b_state["images"], json!([asset.clone()]));
     assert_eq!(b_state["notes"][0]["id"], "offline-copy");
     merge_and_rematerialize(&a, all_ops(&b).unwrap()).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&a).unwrap().unwrap()["images"],
-        b_state["images"]
-    );
+    assert_eq!(read_app_state_from_database(&a).unwrap().unwrap()["images"], b_state["images"]);
     checkpoint_operation_log_preserving_history(&a).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&a).unwrap().unwrap()["images"],
-        b_state["images"]
-    );
+    assert_eq!(read_app_state_from_database(&a).unwrap().unwrap()["images"], b_state["images"]);
 }
 
 #[test]
@@ -3286,13 +3215,8 @@ fn corrupted_image_bytes_are_rejected_without_mutating_state() {
     let operation = json!({ "id": "op_A_1", "deviceId": "A", "sequence": 1, "timestamp": crate::current_timestamp(), "type": "add_image", "payload": {
         "entityChanges": { "version": 1, "upserts": [{ "collection": "images", "key": asset["id"], "position": 0, "value": asset }], "deletes": [] }
     } });
-    assert!(persist_operation_to_database(&mut conn, &operation)
-        .unwrap_err()
-        .contains("does not match"));
-    assert_eq!(
-        read_app_state_from_database(&conn).unwrap().unwrap()["images"],
-        json!([])
-    );
+    assert!(persist_operation_to_database(&mut conn, &operation).unwrap_err().contains("does not match"));
+    assert_eq!(read_app_state_from_database(&conn).unwrap().unwrap()["images"], json!([]));
 }
 
 #[test]
@@ -3301,10 +3225,7 @@ fn first_image_reference_and_bytes_are_atomic_and_undo_retains_redo_bytes() {
     let mut conn = open_seeded(&path.path, "image-atomic", &state("A", json!([])));
     let asset = image_fixture();
     let mut operation = image_note_operation("A", 1, Some(image_note("original", &asset)));
-    operation["payload"]["entityChanges"]["upserts"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({ "collection": "images", "key": asset["id"], "position": 0, "value": asset }));
+    operation["payload"]["entityChanges"]["upserts"].as_array_mut().unwrap().push(json!({ "collection": "images", "key": asset["id"], "position": 0, "value": asset }));
     persist_operation_to_database(&mut conn, &operation).unwrap();
     checkpoint_operation_log_preserving_history(&conn).unwrap();
     crate::undo_last_operation_in_database(&mut conn).unwrap();
@@ -3312,23 +3233,13 @@ fn first_image_reference_and_bytes_are_atomic_and_undo_retains_redo_bytes() {
     assert_eq!(undone["notes"], json!([]));
     assert_eq!(undone["images"].as_array().unwrap().len(), 1);
     checkpoint_operation_log_preserving_history(&conn).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&conn).unwrap().unwrap()["images"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    assert_eq!(read_app_state_from_database(&conn).unwrap().unwrap()["images"].as_array().unwrap().len(), 1);
 }
 
 #[test]
 fn legacy_history_preserves_fields_added_by_a_future_peer() {
     let scratch = Scratch::new("legacy-history-future-fields");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "legacy-history-test",
-        &state("old-editor", json!([])),
-    );
+    let mut conn = open_seeded(&scratch.path, "legacy-history-test", &state("old-editor", json!([])));
     enable_primary(&conn).unwrap();
     for (sequence, title) in [(1, "Before"), (2, "After")] {
         persist_operation_to_database(&mut conn, &json!({
@@ -3342,38 +3253,15 @@ fn legacy_history_preserves_fields_added_by_a_future_peer() {
         "collection": "notes", "key": "n", "position": null, "value": {"id": "n"},
         "patches": [{"kind": "object", "fields": {"futureLink": {"kind": "replace", "value": "future-project"}}, "remove": []}]
     }], "deletes": []}});
-    merge_and_rematerialize(
-        &conn,
-        vec![Op {
-            id: "future-note-link".into(),
-            device_id: "future-writer".into(),
-            sequence: 1,
-            op_type: "apply_entity_changes".into(),
-            timestamp: "2099-01-01T00:00:00Z".into(),
-            payload_json: payload.to_string(),
-        }],
-    )
-    .unwrap();
-    crate::undo_last_operation_in_database(&mut conn)
-        .unwrap()
-        .unwrap();
-    let note = crate::current_entity(&conn, "notes", "n")
-        .unwrap()
-        .unwrap()
-        .1;
+    merge_and_rematerialize(&conn, vec![Op { id: "future-note-link".into(), device_id: "future-writer".into(), sequence: 1,
+        op_type: "apply_entity_changes".into(), timestamp: "2099-01-01T00:00:00Z".into(), payload_json: payload.to_string() }]).unwrap();
+    crate::undo_last_operation_in_database(&mut conn).unwrap().unwrap();
+    let note = crate::current_entity(&conn, "notes", "n").unwrap().unwrap().1;
     assert_eq!(note["title"], "Before");
     assert_eq!(note["futureLink"], "future-project");
-    crate::redo_last_operation_in_database(&mut conn)
-        .unwrap()
-        .unwrap();
+    crate::redo_last_operation_in_database(&mut conn).unwrap().unwrap();
     let expected = entities::snapshot(&conn).unwrap();
-    assert_eq!(
-        crate::current_entity(&conn, "notes", "n")
-            .unwrap()
-            .unwrap()
-            .1["title"],
-        "After"
-    );
+    assert_eq!(crate::current_entity(&conn, "notes", "n").unwrap().unwrap().1["title"], "After");
     checkpoint_operation_log_preserving_history(&conn).unwrap();
     rematerialize(&conn).unwrap();
     assert_eq!(entities::snapshot(&conn).unwrap(), expected);
@@ -3382,22 +3270,14 @@ fn legacy_history_preserves_fields_added_by_a_future_peer() {
 #[test]
 fn unknown_collection_survives_checkpoint_reopen_and_a_failed_batch_rolls_back() {
     let scratch = Scratch::new("unknown-collections");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "unknown-test",
-        &state("foundation", json!([])),
-    );
+    let mut conn = open_seeded(&scratch.path, "unknown-test", &state("foundation", json!([])));
     enable_primary(&conn).unwrap();
     let value = json!({"id": "future-row", "goalData": {"arbitraryFutureField": true}, "nested": {"unknown": 42}});
     let payload = json!({"action": "future_operation_name", "entityChanges": {"version": 2, "upserts": [{
         "collection": "futureFeatureRecords", "key": "future-row", "position": 17, "value": value, "patches": []
     }], "deletes": []}});
-    persist_operation_to_database(
-        &mut conn,
-        &json!({"id": "future-record", "deviceId": "foundation", "sequence": 1,
-        "type": "apply_entity_changes", "timestamp": "2026-09-08T12:00:01Z", "payload": payload}),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut conn, &json!({"id": "future-record", "deviceId": "foundation", "sequence": 1,
+        "type": "apply_entity_changes", "timestamp": "2026-09-08T12:00:01Z", "payload": payload})).unwrap();
     let before = entities::snapshot(&conn).unwrap();
     checkpoint_operation_log_preserving_history(&conn).unwrap();
     drop(conn);
@@ -3407,25 +3287,13 @@ fn unknown_collection_survives_checkpoint_reopen_and_a_failed_batch_rolls_back()
     let before_ops = all_ops(&conn).unwrap();
     let valid = Op { id: "valid-part".into(), device_id: "peer".into(), sequence: 1, op_type: "apply_entity_changes".into(),
         timestamp: "2099-01-01T00:00:00Z".into(), payload_json: json!({"entityChanges": {"version": 2, "upserts": [], "deletes": [{"collection": "futureFeatureRecords", "key": "future-row"}]}}).to_string() };
-    let covered_unsupported = Op {
-        id: "covered-unsupported".into(),
-        device_id: "foundation".into(),
-        sequence: 1,
-        payload_json: json!({"entityChanges": {"version": 77, "upserts": [], "deletes": []}})
-            .to_string(),
-        ..valid.clone()
-    };
-    assert!(merge_and_rematerialize(&conn, vec![covered_unsupported])
-        .unwrap_err()
-        .to_string()
-        .contains("Update required"));
+    let covered_unsupported = Op { id: "covered-unsupported".into(), device_id: "foundation".into(), sequence: 1,
+        payload_json: json!({"entityChanges": {"version": 77, "upserts": [], "deletes": []}}).to_string(), ..valid.clone() };
+    assert!(merge_and_rematerialize(&conn, vec![covered_unsupported]).unwrap_err().to_string().contains("Update required"));
     let invalid = Op { id: "invalid-part".into(), sequence: 2, payload_json: json!({"entityChanges": {"version": 2,
         "upserts": [{"collection": "futureFeatureRecords", "key": "bad-row", "position": 0, "value": {"id": "bad-row"},
             "patches": [{"kind": "records", "entries": {}, "remove": []}]}], "deletes": []}}).to_string(), ..valid.clone() };
-    assert!(merge_and_rematerialize(&conn, vec![valid, invalid])
-        .unwrap_err()
-        .to_string()
-        .contains("Update required"));
+    assert!(merge_and_rematerialize(&conn, vec![valid, invalid]).unwrap_err().to_string().contains("Update required"));
     assert_eq!(entities::snapshot(&conn).unwrap(), before);
     assert_eq!(all_ops(&conn).unwrap(), before_ops);
 }
@@ -3433,17 +3301,13 @@ fn unknown_collection_survives_checkpoint_reopen_and_a_failed_batch_rolls_back()
 #[test]
 fn split_creation_survives_anchor_conflicts_undo_checkpoint_and_later_deletion() {
     for deleted in [false, true] {
-        for (placement, transfer_children) in
-            [("after", false), ("before", true), ("firstChild", false)]
-        {
+        for (placement, transfer_children) in [("after", false), ("before", true), ("firstChild", false)] {
             let sa = Scratch::new("split-anchor-primary");
             let sb = Scratch::new("split-anchor-phone");
-            let item = |id: &str, text: &str| {
-                json!({
-                    "id": id, "text": text, "html": text, "done": false,
-                    "startMinutes": null, "endMinutes": null, "children": [],
-                })
-            };
+            let item = |id: &str, text: &str| json!({
+                "id": id, "text": text, "html": text, "done": false,
+                "startMinutes": null, "endMinutes": null, "children": [],
+            });
             let mut anchor = item("anchor", "Original anchor");
             anchor["children"] = json!([item("child", "Existing child")]);
             let mut initial = state("desktop", json!([]));
@@ -3464,8 +3328,7 @@ fn split_creation_survives_anchor_conflicts_undo_checkpoint_and_later_deletion()
             let mut moved = anchor.clone();
             moved["text"] = json!("Remote anchor");
             moved["html"] = json!("Remote anchor");
-            desktop.write(|conn| {
-                persist_operation_to_database(conn, &json!({
+            desktop.write(|conn| persist_operation_to_database(conn, &json!({
                 "id":"remote-change", "deviceId":"desktop", "sequence":1,
                 "timestamp":"2026-09-09T10:00:00Z",
                 "type": if deleted {"delete_plan_item"} else {"move_plan_item_to_plan"},
@@ -3473,8 +3336,7 @@ fn split_creation_survives_anchor_conflicts_undo_checkpoint_and_later_deletion()
                     json!({"sourcePlanId":"day", "targetPlanId":"other-day", "itemId":"anchor",
                         "targetId":null, "placement":"after", "item":moved})
                 }
-            })).unwrap()
-            });
+            })).unwrap());
             phone.write(|conn| persist_operation_to_database(conn, &json!({
                 "id":"phone-split", "deviceId":"phone", "sequence":1,
                 "timestamp":"2026-09-09T11:00:00Z", "type":"split_plan_item",
@@ -3484,85 +3346,41 @@ fn split_creation_survives_anchor_conflicts_undo_checkpoint_and_later_deletion()
             })).unwrap());
             let verify = |store: &TestStore, expected: bool| {
                 let current = store.state();
-                let day = current["plans"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|p| p["id"] == "day")
-                    .unwrap();
+                let day = current["plans"].as_array().unwrap().iter().find(|p| p["id"] == "day").unwrap();
                 let mut ids = Vec::new();
-                for plan in current["plans"].as_array().unwrap() {
-                    plan_item_ids(&plan["items"], &mut ids);
-                }
-                assert_eq!(
-                    ids.iter().filter(|id| id.as_str() == "new-task").count(),
-                    if expected { 1 } else { 0 }
-                );
-                if expected {
-                    assert_eq!(day["items"][0]["text"], "Right");
-                }
+                for plan in current["plans"].as_array().unwrap() { plan_item_ids(&plan["items"], &mut ids); }
+                assert_eq!(ids.iter().filter(|id| id.as_str() == "new-task").count(), if expected { 1 } else { 0 });
+                if expected { assert_eq!(day["items"][0]["text"], "Right"); }
                 if !deleted {
-                    let other = current["plans"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .find(|p| p["id"] == "other-day")
-                        .unwrap();
-                    assert_eq!(
-                        other["items"][0]["text"], "Remote anchor",
-                        "undo must not overwrite the moved anchor"
-                    );
+                    let other = current["plans"].as_array().unwrap().iter().find(|p| p["id"] == "other-day").unwrap();
+                    assert_eq!(other["items"][0]["text"], "Remote anchor", "undo must not overwrite the moved anchor");
                     assert_eq!(other["items"][0]["children"][0]["id"], "child");
                 }
             };
-            for _ in 0..3 {
-                exchange(&phone, &desktop, &key);
-            }
+            for _ in 0..3 { exchange(&phone, &desktop, &key); }
             verify(&phone, true);
             verify(&desktop, true);
-            phone.write(|conn| {
-                crate::undo_last_operation_in_database(conn)
-                    .unwrap()
-                    .unwrap();
-            });
+            phone.write(|conn| { crate::undo_last_operation_in_database(conn).unwrap().unwrap(); });
             exchange(&desktop, &phone, &key);
             verify(&phone, false);
             verify(&desktop, false);
-            phone.write(|conn| {
-                crate::redo_last_operation_in_database(conn)
-                    .unwrap()
-                    .unwrap();
-            });
+            phone.write(|conn| { crate::redo_last_operation_in_database(conn).unwrap().unwrap(); });
             exchange(&phone, &desktop, &key);
             verify(&phone, true);
             verify(&desktop, true);
-            desktop.read(|conn| {
-                checkpoint_operation_log_preserving_history(conn).unwrap();
-            });
+            desktop.read(|conn| { checkpoint_operation_log_preserving_history(conn).unwrap(); });
             exchange(&desktop, &phone, &key);
             verify(&phone, true);
             assert_eq!(domain(&phone.state()), domain(&desktop.state()));
-            let reopened =
-                crate::open_database_at(&sb.path, &test_database_key("split-phone-key")).unwrap();
-            assert_eq!(
-                domain(&read_app_state_from_database(&reopened).unwrap().unwrap()),
-                domain(&phone.state())
-            );
+            let reopened = crate::open_database_at(&sb.path, &test_database_key("split-phone-key")).unwrap();
+            assert_eq!(domain(&read_app_state_from_database(&reopened).unwrap().unwrap()), domain(&phone.state()));
             drop(reopened);
-            desktop.write(|conn| {
-                persist_operation_to_database(
-                    conn,
-                    &json!({
-                        "id":"delete-new-task", "deviceId":"desktop", "sequence":2,
-                        "timestamp":"2026-09-09T12:00:00Z", "type":"delete_plan_item",
-                        "payload":{"planId":"day", "itemId":"new-task"}
-                    }),
-                )
-                .unwrap()
-            });
-            for _ in 0..3 {
-                exchange(&phone, &desktop, &key);
-            }
+            desktop.write(|conn| persist_operation_to_database(conn, &json!({
+                "id":"delete-new-task", "deviceId":"desktop", "sequence":2,
+                "timestamp":"2026-09-09T12:00:00Z", "type":"delete_plan_item",
+                "payload":{"planId":"day", "itemId":"new-task"}
+            })).unwrap());
+            for _ in 0..3 { exchange(&phone, &desktop, &key); }
             verify(&phone, false);
             verify(&desktop, false);
         }
@@ -3590,11 +3408,7 @@ fn regeneration_operation(legacy: bool) -> Value {
 #[test]
 fn regeneration_insert_positions_put_new_rows_above_kept_rows() {
     let scratch = Scratch::new("regeneration-top");
-    let mut desktop = open_seeded(
-        &scratch.path,
-        "regeneration-test",
-        &regeneration_state("desktop"),
-    );
+    let mut desktop = open_seeded(&scratch.path, "regeneration-test", &regeneration_state("desktop"));
     enable_primary(&desktop).unwrap();
     persist_operation_to_database(&mut desktop, &json!({"id":"desktop-regenerate","deviceId":"desktop","sequence":1,
         "timestamp":"2026-09-09T11:00:00Z","type":"regenerate_plan","payload":{
@@ -3603,12 +3417,8 @@ fn regeneration_insert_positions_put_new_rows_above_kept_rows() {
             "generatedPlan":{"id":"original-day","date":"2026-09-09","title":"Regenerated day","dailyReminder":"",
                 "createdAt":"2026-09-09T11:00:00Z","items":[regeneration_item("top-task"),regeneration_item("fresh-task")]}}})).unwrap();
     let order = |conn: &Connection| -> Vec<String> {
-        read_app_state_from_database(conn).unwrap().unwrap()["plans"][0]["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|item| item["id"].as_str().unwrap().to_string())
-            .collect()
+        read_app_state_from_database(conn).unwrap().unwrap()["plans"][0]["items"].as_array().unwrap()
+            .iter().map(|item| item["id"].as_str().unwrap().to_string()).collect()
     };
     let expected = ["top-task", "template-task", "fresh-task"];
     assert_eq!(order(&desktop), expected);
@@ -3623,35 +3433,16 @@ fn regeneration_preserves_offline_creation_and_edits_in_both_orders() {
             for method in ["add", "child", "split", "paste", "edit"] {
                 let sa = Scratch::new("regeneration-desktop");
                 let sb = Scratch::new("regeneration-phone");
-                let mut desktop = open_seeded(
-                    &sa.path,
-                    "regeneration-test",
-                    &regeneration_state("desktop"),
-                );
-                let mut phone =
-                    open_seeded(&sb.path, "regeneration-test", &state("phone", json!([])));
-                enable_primary(&desktop).unwrap();
-                enable_joiner(&phone).unwrap();
+                let mut desktop = open_seeded(&sa.path, "regeneration-test", &regeneration_state("desktop"));
+                let mut phone = open_seeded(&sb.path, "regeneration-test", &state("phone", json!([])));
+                enable_primary(&desktop).unwrap(); enable_joiner(&phone).unwrap();
                 merge_and_rematerialize(&phone, all_ops(&desktop).unwrap()).unwrap();
-                persist_operation_to_database(&mut desktop, &regeneration_operation(legacy))
-                    .unwrap();
+                persist_operation_to_database(&mut desktop, &regeneration_operation(legacy)).unwrap();
                 let (ty, payload) = match method {
-                    "add" | "child" => (
-                        "add_plan_item",
-                        json!({"planId":"original-day","parentId":if method == "child" {json!("template-task")} else {Value::Null},"item":regeneration_item("offline-task")}),
-                    ),
-                    "split" => (
-                        "split_plan_item",
-                        json!({"planId":"original-day","itemId":"template-task","patch":{"text":"Edited anchor"},"newItem":regeneration_item("offline-task"),"placement":"after"}),
-                    ),
-                    "paste" => (
-                        "paste_plan_items",
-                        json!({"planId":"original-day","targetId":"template-task","placement":"after","items":[regeneration_item("offline-task")]}),
-                    ),
-                    _ => (
-                        "patch_plan_item",
-                        json!({"planId":"original-day","itemId":"template-task","patch":{"text":"Offline edit","html":"Offline edit"}}),
-                    ),
+                    "add" | "child" => ("add_plan_item", json!({"planId":"original-day","parentId":if method == "child" {json!("template-task")} else {Value::Null},"item":regeneration_item("offline-task")})),
+                    "split" => ("split_plan_item", json!({"planId":"original-day","itemId":"template-task","patch":{"text":"Edited anchor"},"newItem":regeneration_item("offline-task"),"placement":"after"})),
+                    "paste" => ("paste_plan_items", json!({"planId":"original-day","targetId":"template-task","placement":"after","items":[regeneration_item("offline-task")]})),
+                    _ => ("patch_plan_item", json!({"planId":"original-day","itemId":"template-task","patch":{"text":"Offline edit","html":"Offline edit"}})),
                 };
                 persist_operation_to_database(&mut phone, &json!({"id":"phone-edit","deviceId":"phone","sequence":1,
                     "timestamp": if before {"2026-09-09T10:00:00Z"} else {"2026-09-09T12:00:00Z"},"type":ty,"payload":payload})).unwrap();
@@ -3664,32 +3455,18 @@ fn regeneration_preserves_offline_creation_and_edits_in_both_orders() {
                     assert_eq!(current["plans"].as_array().unwrap().len(), 1);
                     let plan = &current["plans"][0];
                     assert_eq!(plan["id"], "original-day");
-                    let target = if method == "edit" {
-                        "template-task"
-                    } else {
-                        "offline-task"
-                    };
-                    let item = crate::read_plan_item_snapshot(conn, target)
-                        .unwrap()
-                        .unwrap_or_else(|| panic!("{legacy} {before} {method}: missing {target}"));
+                    let target = if method == "edit" {"template-task"} else {"offline-task"};
+                    let item = crate::read_plan_item_snapshot(conn, target).unwrap().unwrap_or_else(|| panic!("{legacy} {before} {method}: missing {target}"));
                     assert_eq!(item.plan_id, "original-day");
-                    if method == "edit" {
-                        assert_eq!(item.item["text"], "Offline edit");
-                    }
+                    if method == "edit" { assert_eq!(item.item["text"], "Offline edit"); }
                 };
-                verify(&desktop);
-                verify(&phone);
+                verify(&desktop); verify(&phone);
                 checkpoint_operation_log_preserving_history(&desktop).unwrap();
                 merge_and_rematerialize(&phone, all_ops(&desktop).unwrap()).unwrap();
-                rematerialize(&phone).unwrap();
-                verify(&phone);
-                let reopened =
-                    open_database_at(&sb.path, &test_database_key("regeneration-test")).unwrap();
+                rematerialize(&phone).unwrap(); verify(&phone);
+                let reopened = open_database_at(&sb.path, &test_database_key("regeneration-test")).unwrap();
                 verify(&reopened);
-                assert_eq!(
-                    domain(&read_app_state_from_database(&desktop).unwrap().unwrap()),
-                    domain(&read_app_state_from_database(&phone).unwrap().unwrap())
-                );
+                assert_eq!(domain(&read_app_state_from_database(&desktop).unwrap().unwrap()), domain(&read_app_state_from_database(&phone).unwrap().unwrap()));
             }
         }
     }
@@ -3698,11 +3475,7 @@ fn regeneration_preserves_offline_creation_and_edits_in_both_orders() {
 #[test]
 fn regeneration_aliases_survive_checkpoint_and_date_context_handles_old_checkpoints() {
     let scratch = Scratch::new("regeneration-aliases");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "regeneration-test",
-        &regeneration_state("desktop"),
-    );
+    let mut conn = open_seeded(&scratch.path, "regeneration-test", &regeneration_state("desktop"));
     enable_primary(&conn).unwrap();
     persist_operation_to_database(&mut conn, &regeneration_operation(true)).unwrap();
     checkpoint_operation_log_preserving_history(&conn).unwrap();
@@ -3712,89 +3485,42 @@ fn regeneration_aliases_survive_checkpoint_and_date_context_handles_old_checkpoi
             "parentId":null,"item":regeneration_item(&format!("late-{index}"))}})).unwrap();
     }
     rematerialize(&conn).unwrap();
-    assert_eq!(
-        crate::read_plan_item_snapshot(&conn, "late-0")
-            .unwrap()
-            .unwrap()
-            .plan_id,
-        "original-day"
-    );
-    assert_eq!(
-        crate::read_plan_item_snapshot(&conn, "late-1")
-            .unwrap()
-            .unwrap()
-            .plan_id,
-        "original-day"
-    );
+    assert_eq!(crate::read_plan_item_snapshot(&conn, "late-0").unwrap().unwrap().plan_id, "original-day");
+    assert_eq!(crate::read_plan_item_snapshot(&conn, "late-1").unwrap().unwrap().plan_id, "original-day");
 }
 
 #[test]
 fn regeneration_undo_and_explicit_deletion_preserve_independent_work() {
     let scratch = Scratch::new("regeneration-undo");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "regeneration-test",
-        &regeneration_state("desktop"),
-    );
+    let mut conn = open_seeded(&scratch.path, "regeneration-test", &regeneration_state("desktop"));
     enable_primary(&conn).unwrap();
     persist_operation_to_database(&mut conn, &regeneration_operation(false)).unwrap();
     merge_and_rematerialize(&conn, vec![Op {id:"offline-add".into(),device_id:"phone".into(),sequence:1,
         timestamp:"2026-09-09T12:00:00Z".into(),op_type:"add_plan_item".into(),payload_json:json!({"planId":"original-day","parentId":null,"item":regeneration_item("offline-task")}).to_string()}]).unwrap();
-    crate::undo_last_operation_in_database(&mut conn)
-        .unwrap()
-        .unwrap();
-    assert!(crate::read_plan_item_snapshot(&conn, "offline-task")
-        .unwrap()
-        .is_some());
-    assert!(crate::read_plan_item_snapshot(&conn, "template-task")
-        .unwrap()
-        .is_some());
-    assert!(crate::read_plan_item_snapshot(&conn, "fresh-task")
-        .unwrap()
-        .is_none());
-    crate::redo_last_operation_in_database(&mut conn)
-        .unwrap()
-        .unwrap();
-    assert!(crate::read_plan_item_snapshot(&conn, "offline-task")
-        .unwrap()
-        .is_some());
-    assert!(crate::read_plan_item_snapshot(&conn, "fresh-task")
-        .unwrap()
-        .is_some());
+    crate::undo_last_operation_in_database(&mut conn).unwrap().unwrap();
+    assert!(crate::read_plan_item_snapshot(&conn, "offline-task").unwrap().is_some());
+    assert!(crate::read_plan_item_snapshot(&conn, "template-task").unwrap().is_some());
+    assert!(crate::read_plan_item_snapshot(&conn, "fresh-task").unwrap().is_none());
+    crate::redo_last_operation_in_database(&mut conn).unwrap().unwrap();
+    assert!(crate::read_plan_item_snapshot(&conn, "offline-task").unwrap().is_some());
+    assert!(crate::read_plan_item_snapshot(&conn, "fresh-task").unwrap().is_some());
     for (seq, ty, payload) in [
         (4, "delete_plan_item", json!({"itemId":"template-task"})),
-        (
-            5,
-            "patch_plan_item",
-            json!({"itemId":"template-task","patch":{"text":"Stale edit after explicit deletion"}}),
-        ),
+        (5, "patch_plan_item", json!({"itemId":"template-task","patch":{"text":"Stale edit after explicit deletion"}})),
         (6, "delete_plan_item", json!({"itemId":"offline-task"})),
     ] {
-        persist_operation_to_database(
-            &mut conn,
-            &json!({"id":format!("delete-{seq}"),"deviceId":"desktop","sequence":seq,
-            "timestamp":format!("2099-01-01T00:00:{seq}Z"),"type":ty,"payload":payload}),
-        )
-        .unwrap();
+        persist_operation_to_database(&mut conn, &json!({"id":format!("delete-{seq}"),"deviceId":"desktop","sequence":seq,
+            "timestamp":format!("2099-01-01T00:00:{seq}Z"),"type":ty,"payload":payload})).unwrap();
     }
-    checkpoint_operation_log_preserving_history(&conn).unwrap();
-    rematerialize(&conn).unwrap();
-    assert!(crate::read_plan_item_snapshot(&conn, "template-task")
-        .unwrap()
-        .is_none());
-    assert!(crate::read_plan_item_snapshot(&conn, "offline-task")
-        .unwrap()
-        .is_none());
+    checkpoint_operation_log_preserving_history(&conn).unwrap(); rematerialize(&conn).unwrap();
+    assert!(crate::read_plan_item_snapshot(&conn, "template-task").unwrap().is_none());
+    assert!(crate::read_plan_item_snapshot(&conn, "offline-task").unwrap().is_none());
 }
 
 #[test]
 fn regeneration_recovery_restores_saved_text_without_replacing_the_current_day() {
     let scratch = Scratch::new("regeneration-recovery");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "regeneration-test",
-        &regeneration_state("phone"),
-    );
+    let mut conn = open_seeded(&scratch.path, "regeneration-test", &regeneration_state("phone"));
     enable_primary(&conn).unwrap();
     let creation = json!({"id":"phone-add","deviceId":"phone","sequence":1,"timestamp":"2026-09-09T10:00:00Z",
         "type":"add_plan_item","payload":{"planId":"original-day","planDate":"2026-09-09","parentId":null,"item":regeneration_item("lost-task")}});
@@ -3803,75 +3529,36 @@ fn regeneration_recovery_restores_saved_text_without_replacing_the_current_day()
         "type":"patch_plan_item","payload":{"planId":"original-day","itemId":"lost-task","patch":{"text":"Synthetic final saved text","html":"<b>Synthetic final saved text</b>"}}})).unwrap();
     // Model the materialized output of a pre-fix replacement, then compact it.
     // Retained local history is the only remaining copy of this task.
-    conn.execute("delete from plans where id = 'original-day'", [])
-        .unwrap();
+    conn.execute("delete from plans where id = 'original-day'", []).unwrap();
     crate::insert_plan(&conn, &json!({"id":"old-client-replacement","date":"2026-09-09","title":"Current day","dailyReminder":"",
         "createdAt":"2026-09-09T11:00:00Z","items":[regeneration_item("current-task")]})).unwrap();
     checkpoint_operation_log_preserving_history(&conn).unwrap();
     let entries = crate::list_recovery_entries_from_database(&conn).unwrap();
-    let entry = entries["entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|entry| entry["operationId"] == "phone-add")
-        .unwrap();
+    let entry = entries["entries"].as_array().unwrap().iter().find(|entry| entry["operationId"] == "phone-add").unwrap();
     assert_eq!(entry["restoredItemCount"], 1);
     assert_eq!(entry["preview"], "Synthetic final saved text");
-    crate::restore_recovery_entry_in_database(&mut conn, entry["historyId"].as_str().unwrap())
-        .unwrap();
-    let restored = crate::read_plan_item_snapshot(&conn, "lost-task")
-        .unwrap()
-        .unwrap();
+    crate::restore_recovery_entry_in_database(&mut conn, entry["historyId"].as_str().unwrap()).unwrap();
+    let restored = crate::read_plan_item_snapshot(&conn, "lost-task").unwrap().unwrap();
     assert_eq!(restored.plan_id, "old-client-replacement");
     assert_eq!(restored.item["text"], "Synthetic final saved text");
-    assert!(crate::restore_recovery_entry_in_database(
-        &mut conn,
-        entry["historyId"].as_str().unwrap()
-    )
-    .unwrap()
-    .is_none());
-    crate::undo_last_operation_in_database(&mut conn)
-        .unwrap()
-        .unwrap();
-    assert!(crate::read_plan_item_snapshot(&conn, "lost-task")
-        .unwrap()
-        .is_none());
-    crate::redo_last_operation_in_database(&mut conn)
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        crate::read_plan_item_snapshot(&conn, "lost-task")
-            .unwrap()
-            .unwrap()
-            .item,
-        restored.item
-    );
-    assert!(crate::read_plan_item_snapshot(&conn, "current-task")
-        .unwrap()
-        .is_some());
+    assert!(crate::restore_recovery_entry_in_database(&mut conn, entry["historyId"].as_str().unwrap()).unwrap().is_none());
+    crate::undo_last_operation_in_database(&mut conn).unwrap().unwrap();
+    assert!(crate::read_plan_item_snapshot(&conn, "lost-task").unwrap().is_none());
+    crate::redo_last_operation_in_database(&mut conn).unwrap().unwrap();
+    assert_eq!(crate::read_plan_item_snapshot(&conn, "lost-task").unwrap().unwrap().item, restored.item);
+    assert!(crate::read_plan_item_snapshot(&conn, "current-task").unwrap().is_some());
     rematerialize(&conn).unwrap();
-    assert_eq!(
-        crate::read_plan_item_snapshot(&conn, "lost-task")
-            .unwrap()
-            .unwrap()
-            .item,
-        restored.item
-    );
+    assert_eq!(crate::read_plan_item_snapshot(&conn, "lost-task").unwrap().unwrap().item, restored.item);
 }
 
 #[test]
 fn regeneration_edit_and_alias_survive_repeated_replacement_before_offline_sync() {
     let scratch = Scratch::new("regeneration-repeated");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "regeneration-test",
-        &regeneration_state("desktop"),
-    );
+    let mut conn = open_seeded(&scratch.path, "regeneration-test", &regeneration_state("desktop"));
     enable_primary(&conn).unwrap();
     persist_operation_to_database(&mut conn, &regeneration_operation(true)).unwrap();
     let mut second = regeneration_operation(false);
-    second["id"] = json!("regenerate-again");
-    second["sequence"] = json!(2);
+    second["id"] = json!("regenerate-again"); second["sequence"] = json!(2);
     second["timestamp"] = json!("2026-09-09T12:00:00Z");
     second["payload"]["replaceItems"] = json!([regeneration_item("fresh-task")]);
     second["payload"]["requireUntouched"] = json!(false);
@@ -3879,50 +3566,21 @@ fn regeneration_edit_and_alias_survive_repeated_replacement_before_offline_sync(
     persist_operation_to_database(&mut conn, &second).unwrap();
     checkpoint_operation_log_preserving_history(&conn).unwrap();
     for (sequence, ty, payload) in [
-        (
-            1,
-            "patch_plan_item",
-            json!({"planId":"replacement-day","itemId":"template-task","patch":{"text":"Late saved edit"}}),
-        ),
-        (
-            2,
-            "add_plan_item",
-            json!({"planId":"replacement-day","parentId":"fresh-task","item":regeneration_item("late-child")}),
-        ),
+        (1, "patch_plan_item", json!({"planId":"replacement-day","itemId":"template-task","patch":{"text":"Late saved edit"}})),
+        (2, "add_plan_item", json!({"planId":"replacement-day","parentId":"fresh-task","item":regeneration_item("late-child")})),
     ] {
-        persist_operation_to_database(
-            &mut conn,
-            &json!({"id":format!("late-{sequence}"),"deviceId":"phone","sequence":sequence,
-            "timestamp":"2099-01-01T00:00:00Z","type":ty,"payload":payload}),
-        )
-        .unwrap();
+        persist_operation_to_database(&mut conn, &json!({"id":format!("late-{sequence}"),"deviceId":"phone","sequence":sequence,
+            "timestamp":"2099-01-01T00:00:00Z","type":ty,"payload":payload})).unwrap();
     }
-    checkpoint_operation_log_preserving_history(&conn).unwrap();
-    rematerialize(&conn).unwrap();
-    assert_eq!(
-        crate::read_plan_item_snapshot(&conn, "template-task")
-            .unwrap()
-            .unwrap()
-            .item["text"],
-        "Late saved edit"
-    );
-    assert_eq!(
-        crate::read_plan_item_snapshot(&conn, "late-child")
-            .unwrap()
-            .unwrap()
-            .parent_id,
-        None
-    );
+    checkpoint_operation_log_preserving_history(&conn).unwrap(); rematerialize(&conn).unwrap();
+    assert_eq!(crate::read_plan_item_snapshot(&conn, "template-task").unwrap().unwrap().item["text"], "Late saved edit");
+    assert_eq!(crate::read_plan_item_snapshot(&conn, "late-child").unwrap().unwrap().parent_id, None);
 }
 
 #[test]
 fn regeneration_legacy_undo_merges_the_previous_day_without_deleting_offline_work() {
     let scratch = Scratch::new("regeneration-legacy-undo");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "regeneration-test",
-        &regeneration_state("desktop"),
-    );
+    let mut conn = open_seeded(&scratch.path, "regeneration-test", &regeneration_state("desktop"));
     enable_primary(&conn).unwrap();
     persist_operation_to_database(&mut conn, &regeneration_operation(true)).unwrap();
     persist_operation_to_database(&mut conn, &json!({"id":"add-after-legacy","deviceId":"desktop","sequence":2,
@@ -3934,25 +3592,16 @@ fn regeneration_legacy_undo_merges_the_previous_day_without_deleting_offline_wor
             {"type":"insert_plan","payload":{"plan":previous}},
             {"type":"set_active_plan_date","payload":{"date":"2026-09-09"}}
         ]}}}})).unwrap();
-    checkpoint_operation_log_preserving_history(&conn).unwrap();
-    rematerialize(&conn).unwrap();
-    assert!(crate::read_plan_item_snapshot(&conn, "offline-task")
-        .unwrap()
-        .is_some());
-    assert!(crate::read_plan_item_snapshot(&conn, "template-task")
-        .unwrap()
-        .is_some());
+    checkpoint_operation_log_preserving_history(&conn).unwrap(); rematerialize(&conn).unwrap();
+    assert!(crate::read_plan_item_snapshot(&conn, "offline-task").unwrap().is_some());
+    assert!(crate::read_plan_item_snapshot(&conn, "template-task").unwrap().is_some());
     assert_eq!(crate::read_plans(&conn).unwrap().len(), 1);
 }
 
 #[test]
 fn regeneration_preserves_future_fields_in_native_checkpoint_records() {
     let scratch = Scratch::new("regeneration-future-records");
-    let mut conn = open_seeded(
-        &scratch.path,
-        "regeneration-test",
-        &regeneration_state("desktop"),
-    );
+    let mut conn = open_seeded(&scratch.path, "regeneration-test", &regeneration_state("desktop"));
     enable_primary(&conn).unwrap();
     let tx = conn.transaction().unwrap();
     crate::apply_entity_changes(&tx, &json!({"version":2,"deletes":[],"upserts":[
@@ -3964,28 +3613,11 @@ fn regeneration_preserves_future_fields_in_native_checkpoint_records() {
     tx.commit().unwrap();
     checkpoint_operation_log_preserving_history(&conn).unwrap();
     let mut generation = regeneration_operation(false);
-    generation["sequence"] = json!(
-        metadata_value(&conn, "local_sequence")
-            .unwrap()
-            .unwrap()
-            .parse::<i64>()
-            .unwrap()
-            + 1
-    );
+    generation["sequence"] = json!(metadata_value(&conn, "local_sequence").unwrap().unwrap().parse::<i64>().unwrap() + 1);
     persist_operation_to_database(&mut conn, &generation).unwrap();
-    checkpoint_operation_log_preserving_history(&conn).unwrap();
-    rematerialize(&conn).unwrap();
-    assert_eq!(
-        crate::current_entity(&conn, "planDateAliases", "original-day")
-            .unwrap()
-            .unwrap()
-            .1["futureRouting"]["enabled"],
-        true
-    );
-    let archived = crate::current_entity(&conn, "regeneratedPlanItems", "template-task")
-        .unwrap()
-        .unwrap()
-        .1;
+    checkpoint_operation_log_preserving_history(&conn).unwrap(); rematerialize(&conn).unwrap();
+    assert_eq!(crate::current_entity(&conn,"planDateAliases","original-day").unwrap().unwrap().1["futureRouting"]["enabled"], true);
+    let archived = crate::current_entity(&conn,"regeneratedPlanItems","template-task").unwrap().unwrap().1;
     assert_eq!(archived["futureRetention"]["enabled"], true);
     assert_eq!(archived["item"]["futureTaskField"], 9);
 }
@@ -4019,26 +3651,14 @@ fn nearby_devices_converge_over_the_authenticated_local_transport() {
     a.write(|conn| {
         persist_operation_to_database(
             conn,
-            &set_active_plan_date_op(
-                "op-a-1",
-                "device-A",
-                1,
-                "2026-06-23T12:00:00.000Z",
-                "2027-01-01",
-            ),
+            &set_active_plan_date_op("op-a-1", "device-A", 1, "2026-06-23T12:00:00.000Z", "2027-01-01"),
         )
         .unwrap()
     });
     b.write(|conn| {
         persist_operation_to_database(
             conn,
-            &set_active_plan_date_op(
-                "op-b-1",
-                "device-B",
-                1,
-                "2026-06-23T13:00:00.000Z",
-                "2028-02-02",
-            ),
+            &set_active_plan_date_op("op-b-1", "device-B", 1, "2026-06-23T13:00:00.000Z", "2028-02-02"),
         )
         .unwrap()
     });
@@ -4145,13 +3765,7 @@ fn paired_devices_on_one_network_discover_each_other_and_sync() {
     let a_port = listener.local_addr().unwrap().port();
     let a_discovery = lan_service::Discovery::start(a_port);
     a_discovery.advertise(&keys.discovery_tag(a_discovery.salt()));
-    let b_discovery = lan_service::Discovery::start(
-        TcpListener::bind("0.0.0.0:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port(),
-    );
+    let b_discovery = lan_service::Discovery::start(TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port());
     b_discovery.advertise(&keys.discovery_tag(b_discovery.salt()));
     let other = lan_service::Discovery::start(1);
     other.advertise(&stranger.discovery_tag(other.salt()));
@@ -4206,25 +3820,11 @@ fn noise(len: usize, seed: u64) -> String {
         .collect()
 }
 
-fn foreground_sync(
-    conn: &Connection,
-    relay: &ReferenceRelay,
-    key: &SyncKey,
-) -> relay_client::SyncPassResult {
-    relay_client::sync_once(
-        conn,
-        &relay.url,
-        key,
-        relay_client::SyncOptions::foreground(true),
-    )
-    .unwrap()
+fn foreground_sync(conn: &Connection, relay: &ReferenceRelay, key: &SyncKey) -> relay_client::SyncPassResult {
+    relay_client::sync_once(conn, &relay.url, key, relay_client::SyncOptions::foreground(true)).unwrap()
 }
 
-fn force_compaction(
-    conn: &Connection,
-    relay: &ReferenceRelay,
-    key: &SyncKey,
-) -> relay_client::SyncPassResult {
+fn force_compaction(conn: &Connection, relay: &ReferenceRelay, key: &SyncKey) -> relay_client::SyncPassResult {
     relay_client::sync_once(
         conn,
         &relay.url,
@@ -4287,22 +3887,9 @@ fn synced_pair(tag: &str, relay: ReferenceRelay, primary: Value) -> Pair {
 
 #[test]
 fn a_caught_up_device_rebuilds_a_new_checkpoint_instead_of_downloading_it() {
-    let mut pair = synced_pair(
-        "rebuild-idle",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
+    let mut pair = synced_pair("rebuild-idle", ReferenceRelay::debug(), state("device-A", json!([])));
     for sequence in 1..=5 {
-        persist_operation_to_database(
-            &mut pair.a,
-            &theme_op(
-                &format!("idle-{sequence}"),
-                "device-A",
-                sequence,
-                &format!("theme-{sequence}"),
-            ),
-        )
-        .unwrap();
+        persist_operation_to_database(&mut pair.a, &theme_op(&format!("idle-{sequence}"), "device-A", sequence, &format!("theme-{sequence}"))).unwrap();
         foreground_sync(&pair.a, &pair.relay, &pair.key);
     }
     foreground_sync(&pair.b, &pair.relay, &pair.key);
@@ -4313,114 +3900,59 @@ fn a_caught_up_device_rebuilds_a_new_checkpoint_instead_of_downloading_it() {
     pair.relay.clear_requests();
     let pulled = foreground_sync(&pair.b, &pair.relay, &pair.key);
 
-    assert_eq!(
-        pair.relay.downloads_of("blobs"),
-        0,
-        "{:?}",
-        pair.relay.requests()
-    );
+    assert_eq!(pair.relay.downloads_of("blobs"), 0, "{:?}", pair.relay.requests());
     assert_eq!(stat(&pair.b, "rebuilt"), rebuilt_before + 1);
     assert_eq!(stat(&pair.b, "mismatched"), 0);
     assert!(pulled.pulled_operations > 0);
     assert_converged(&pair.a, &pair.b);
 
     // Both devices keep exchanging edits on the new generation.
-    persist_operation_to_database(
-        &mut pair.b,
-        &theme_op("after-rebuild-b", "device-B", 1, "from-b"),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut pair.b, &theme_op("after-rebuild-b", "device-B", 1, "from-b")).unwrap();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    persist_operation_to_database(
-        &mut pair.a,
-        &theme_op("after-rebuild-a", "device-A", 6, "from-a"),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut pair.a, &theme_op("after-rebuild-a", "device-A", 6, "from-a")).unwrap();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
     foreground_sync(&pair.b, &pair.relay, &pair.key);
     assert_converged(&pair.a, &pair.b);
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"],
-        "from-a"
-    );
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "from-a");
 }
 
 #[test]
 fn operations_the_author_had_not_sent_reach_devices_that_rebuild() {
-    let mut pair = synced_pair(
-        "rebuild-tail",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
+    let mut pair = synced_pair("rebuild-tail", ReferenceRelay::debug(), state("device-A", json!([])));
     // Edits made offline: the compaction pass covers them before they are sent.
-    persist_operation_to_database(&mut pair.a, &theme_op("tail-1", "device-A", 1, "tail-one"))
-        .unwrap();
-    persist_operation_to_database(&mut pair.a, &theme_op("tail-2", "device-A", 2, "tail-two"))
-        .unwrap();
+    persist_operation_to_database(&mut pair.a, &theme_op("tail-1", "device-A", 1, "tail-one")).unwrap();
+    persist_operation_to_database(&mut pair.a, &theme_op("tail-2", "device-A", 2, "tail-two")).unwrap();
     let compacted = force_compaction(&pair.a, &pair.relay, &pair.key);
     assert!(compacted.checkpoint_committed);
     assert_eq!(compacted.pushed_operations, 0);
 
     pair.relay.clear_requests();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    assert_eq!(
-        pair.relay.downloads_of("blobs"),
-        0,
-        "{:?}",
-        pair.relay.requests()
-    );
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"],
-        "tail-two"
-    );
+    assert_eq!(pair.relay.downloads_of("blobs"), 0, "{:?}", pair.relay.requests());
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "tail-two");
     assert_converged(&pair.a, &pair.b);
 }
 
 #[test]
 fn a_device_on_the_previous_generation_finishes_its_batches_then_rebuilds() {
-    let mut pair = synced_pair(
-        "rebuild-previous",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
-    persist_operation_to_database(
-        &mut pair.a,
-        &theme_op("previous-1", "device-A", 1, "sent-before"),
-    )
-    .unwrap();
+    let mut pair = synced_pair("rebuild-previous", ReferenceRelay::debug(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("previous-1", "device-A", 1, "sent-before")).unwrap();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
-    persist_operation_to_database(
-        &mut pair.a,
-        &theme_op("previous-2", "device-A", 2, "unsent"),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut pair.a, &theme_op("previous-2", "device-A", 2, "unsent")).unwrap();
     assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
 
     pair.relay.clear_requests();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
     // Only the previous generation's one batch; the checkpoint is rebuilt.
-    assert_eq!(
-        pair.relay.downloads_of("blobs"),
-        1,
-        "{:?}",
-        pair.relay.requests()
-    );
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
     assert_eq!(stat(&pair.b, "mismatched"), 0);
     assert_converged(&pair.a, &pair.b);
 }
 
 #[test]
 fn a_device_downloads_the_checkpoint_once_the_previous_generation_is_gone() {
-    let mut pair = synced_pair(
-        "rebuild-expired",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
-    persist_operation_to_database(
-        &mut pair.a,
-        &theme_op("expired-1", "device-A", 1, "sent-before"),
-    )
-    .unwrap();
+    let mut pair = synced_pair("rebuild-expired", ReferenceRelay::debug(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("expired-1", "device-A", 1, "sent-before")).unwrap();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
     assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
     pair.relay.expire_previous();
@@ -4428,12 +3960,7 @@ fn a_device_downloads_the_checkpoint_once_the_previous_generation_is_gone() {
 
     pair.relay.clear_requests();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    assert_eq!(
-        pair.relay.downloads_of("blobs"),
-        1,
-        "{:?}",
-        pair.relay.requests()
-    );
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
     assert_eq!(stat(&pair.b, "downloaded"), downloaded_before + 1);
     assert_eq!(stat(&pair.b, "mismatched"), 0);
     assert_converged(&pair.a, &pair.b);
@@ -4441,13 +3968,8 @@ fn a_device_downloads_the_checkpoint_once_the_previous_generation_is_gone() {
 
 #[test]
 fn a_rebuild_that_misses_its_fingerprint_downloads_and_heals_the_drift() {
-    let mut pair = synced_pair(
-        "rebuild-drift",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
-    persist_operation_to_database(&mut pair.a, &theme_op("drift-1", "device-A", 1, "author"))
-        .unwrap();
+    let mut pair = synced_pair("rebuild-drift", ReferenceRelay::debug(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("drift-1", "device-A", 1, "author")).unwrap();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
     foreground_sync(&pair.b, &pair.relay, &pair.key);
     // Corrupt the receiver's copy of one operation, as a storage or replay
@@ -4461,10 +3983,7 @@ fn a_rebuild_that_misses_its_fingerprint_downloads_and_heals_the_drift() {
         .unwrap();
     assert_eq!(tampered, 1);
     crate::sync::rematerialize(&pair.b).unwrap();
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"],
-        "drifted"
-    );
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "drifted");
 
     assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
     pair.relay.clear_requests();
@@ -4472,63 +3991,27 @@ fn a_rebuild_that_misses_its_fingerprint_downloads_and_heals_the_drift() {
 
     assert_eq!(stat(&pair.b, "mismatched"), 1);
     assert!(rebuild_stats(&pair.b)["lastMismatchAtMs"].as_i64().unwrap() > 0);
-    assert_eq!(
-        pair.relay.downloads_of("blobs"),
-        1,
-        "{:?}",
-        pair.relay.requests()
-    );
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"],
-        "author"
-    );
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "author");
     assert_converged(&pair.a, &pair.b);
 }
 
 #[test]
 fn a_large_string_is_uploaded_once_and_downloaded_once_per_device() {
-    let mut pair = synced_pair(
-        "assets-once",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
+    let mut pair = synced_pair("assets-once", ReferenceRelay::debug(), state("device-A", json!([])));
     let image = format!("data:image/png;base64,{}", noise(200 * 1024, 7));
-    persist_operation_to_database(
-        &mut pair.a,
-        &set_active_plan_date_op("image-1", "device-A", 1, "2026-08-20T10:00:00Z", &image),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-1", "device-A", 1, "2026-08-20T10:00:00Z", &image)).unwrap();
     pair.relay.clear_requests();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
     let assets = pair.relay.assets();
     assert_eq!(assets.len(), 1, "{assets:?}");
-    let uploads = |relay: &ReferenceRelay| {
-        relay
-            .requests()
-            .iter()
-            .filter(|request| request.starts_with("PUT /v3/assets/"))
-            .count()
-    };
+    let uploads = |relay: &ReferenceRelay| relay.requests().iter().filter(|request| request.starts_with("PUT /v3/assets/")).count();
     let chunks = assets[0].1.div_ceil(96 * 1024) as usize;
     assert_eq!(uploads(&pair.relay), chunks);
 
     // The same string again: nothing new to upload.
-    persist_operation_to_database(
-        &mut pair.a,
-        &set_active_plan_date_op(
-            "image-2",
-            "device-A",
-            2,
-            "2026-08-20T10:01:00Z",
-            "2026-08-21",
-        ),
-    )
-    .unwrap();
-    persist_operation_to_database(
-        &mut pair.a,
-        &set_active_plan_date_op("image-3", "device-A", 3, "2026-08-20T10:02:00Z", &image),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-2", "device-A", 2, "2026-08-20T10:01:00Z", "2026-08-21")).unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-3", "device-A", 3, "2026-08-20T10:02:00Z", &image)).unwrap();
     pair.relay.clear_requests();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
     assert_eq!(uploads(&pair.relay), 0);
@@ -4537,43 +4020,16 @@ fn a_large_string_is_uploaded_once_and_downloaded_once_per_device() {
     // The other device fetches it once, though two operations carry it.
     pair.relay.clear_requests();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    assert_eq!(
-        pair.relay.downloads_of("assets"),
-        chunks,
-        "{:?}",
-        pair.relay.requests()
-    );
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["activePlanDate"],
-        image
-    );
+    assert_eq!(pair.relay.downloads_of("assets"), chunks, "{:?}", pair.relay.requests());
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["activePlanDate"], image);
 
     // A device already holding the string never fetches it again.
-    persist_operation_to_database(
-        &mut pair.a,
-        &set_active_plan_date_op(
-            "image-4",
-            "device-A",
-            4,
-            "2026-08-20T10:03:00Z",
-            "2026-08-22",
-        ),
-    )
-    .unwrap();
-    persist_operation_to_database(
-        &mut pair.a,
-        &set_active_plan_date_op("image-5", "device-A", 5, "2026-08-20T10:04:00Z", &image),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-4", "device-A", 4, "2026-08-20T10:03:00Z", "2026-08-22")).unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("image-5", "device-A", 5, "2026-08-20T10:04:00Z", &image)).unwrap();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
     pair.relay.clear_requests();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    assert_eq!(
-        pair.relay.downloads_of("assets"),
-        0,
-        "{:?}",
-        pair.relay.requests()
-    );
+    assert_eq!(pair.relay.downloads_of("assets"), 0, "{:?}", pair.relay.requests());
     assert_converged(&pair.a, &pair.b);
 }
 
@@ -4585,63 +4041,33 @@ fn a_new_device_receives_checkpointed_large_strings_as_assets() {
     primary["notes"] = json!([{ "id": "note-image", "title": image, "items": [], "createdAt": "c", "updatedAt": "u" }]);
     let pair = synced_pair("assets-checkpoint", relay, primary);
     assert_eq!(pair.relay.assets().len(), 1);
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["notes"][0]["title"],
-        image
-    );
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["notes"][0]["title"], image);
 }
 
 #[test]
 fn a_missing_asset_holds_the_cursor_until_a_checkpoint_restores_it() {
-    let mut pair = synced_pair(
-        "assets-missing",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
+    let mut pair = synced_pair("assets-missing", ReferenceRelay::debug(), state("device-A", json!([])));
     let image = noise(40 * 1024, 13);
-    persist_operation_to_database(
-        &mut pair.a,
-        &set_active_plan_date_op("lost-image", "device-A", 1, "2026-08-20T10:00:00Z", &image),
-    )
-    .unwrap();
+    persist_operation_to_database(&mut pair.a, &set_active_plan_date_op("lost-image", "device-A", 1, "2026-08-20T10:00:00Z", &image)).unwrap();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
     let token = pair.relay.assets()[0].0.clone();
     pair.relay.delete_asset(&token);
 
     let cursor = |conn: &Connection| -> i64 {
-        conn.query_row("SELECT cursor FROM sync_relay_state", [], |row| row.get(0))
-            .unwrap()
+        conn.query_row("SELECT cursor FROM sync_relay_state", [], |row| row.get(0)).unwrap()
     };
     let before = cursor(&pair.b);
-    let error = relay_client::sync_once(
-        &pair.b,
-        &pair.relay.url,
-        &pair.key,
-        relay_client::SyncOptions::foreground(true),
-    )
-    .unwrap_err();
+    let error = relay_client::sync_once(&pair.b, &pair.relay.url, &pair.key, relay_client::SyncOptions::foreground(true)).unwrap_err();
     assert!(error.to_string().contains("asset"), "{error}");
-    assert_eq!(
-        cursor(&pair.b),
-        before,
-        "never acknowledge past a batch missing its asset"
-    );
-    let quarantined: i64 = pair
-        .b
-        .query_row("SELECT count(*) FROM sync_relay_quarantine", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
+    assert_eq!(cursor(&pair.b), before, "never acknowledge past a batch missing its asset");
+    let quarantined: i64 = pair.b.query_row("SELECT count(*) FROM sync_relay_quarantine", [], |row| row.get(0)).unwrap();
     assert_eq!(quarantined, 1);
 
     // The author's next compaction uploads every asset its checkpoint needs.
     assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
     assert_eq!(pair.relay.assets().len(), 1);
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["activePlanDate"],
-        image
-    );
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["activePlanDate"], image);
     assert_converged(&pair.a, &pair.b);
 }
 
@@ -4661,11 +4087,7 @@ fn cached_chunks(directory: &std::path::Path) -> Vec<PathBuf> {
     for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
         if entry.path().is_dir() {
             found.extend(cached_chunks(&entry.path()));
-        } else if entry
-            .path()
-            .extension()
-            .is_some_and(|extension| extension == "chunk")
-        {
+        } else if entry.path().extension().is_some_and(|extension| extension == "chunk") {
             found.push(entry.path());
         }
     }
@@ -4684,13 +4106,8 @@ fn an_interrupted_checkpoint_download_resumes_and_a_corrupt_cache_heals() {
         enable_joiner(&b).unwrap();
         let key = SyncKey::generate();
         assert!(foreground_sync(&a, &relay, &key).checkpoint_committed);
-        let cache = std::env::temp_dir().join(format!(
-            "balance-resume-{}-{corrupt}-{}",
-            std::process::id(),
-            noise(8, corrupt as u64 + 3)
-        ));
-        let options =
-            || relay_client::SyncOptions::foreground(true).with_download_cache(cache.clone());
+        let cache = std::env::temp_dir().join(format!("balance-resume-{}-{corrupt}-{}", std::process::id(), noise(8, corrupt as u64 + 3)));
+        let options = || relay_client::SyncOptions::foreground(true).with_download_cache(cache.clone());
 
         relay.fail_downloads_after(Some(2));
         assert!(relay_client::sync_once(&b, &relay.url, &key, options()).is_err());
@@ -4708,22 +4125,10 @@ fn an_interrupted_checkpoint_download_resumes_and_a_corrupt_cache_heals() {
         assert!(chunks >= 3, "the fixture must span several chunks");
         // Chunks 0 and 1 come from the cache. Bad cached chunks fail the
         // whole blob, which is then fetched once more from scratch.
-        let expected = if corrupt {
-            chunks - 2 + chunks
-        } else {
-            chunks - 2
-        };
-        assert_eq!(
-            relay.downloads_of("blobs"),
-            expected,
-            "{:?}",
-            relay.requests()
-        );
+        let expected = if corrupt { chunks - 2 + chunks } else { chunks - 2 };
+        assert_eq!(relay.downloads_of("blobs"), expected, "{:?}", relay.requests());
         assert_converged(&a, &b);
-        assert!(
-            cached_chunks(&cache).is_empty(),
-            "the cache is cleared after use"
-        );
+        assert!(cached_chunks(&cache).is_empty(), "the cache is cleared after use");
         let _ = std::fs::remove_dir_all(&cache);
     }
 }
@@ -4745,8 +4150,7 @@ fn a_large_download_reports_progress_up_to_its_full_size() {
     let events = Arc::new(Mutex::new(Vec::<relay_client::DownloadProgress>::new()));
     let sink = {
         let events = events.clone();
-        Arc::new(move |progress| events.lock().unwrap().push(progress))
-            as relay_client::ProgressSink
+        Arc::new(move |progress| events.lock().unwrap().push(progress)) as relay_client::ProgressSink
     };
     relay_client::sync_once(
         &b,
@@ -4759,34 +4163,17 @@ fn a_large_download_reports_progress_up_to_its_full_size() {
 
     let events = events.lock().unwrap();
     assert!(events.len() >= 2, "{events:?}");
-    assert!(
-        events
-            .windows(2)
-            .all(|pair| pair[0].received_bytes <= pair[1].received_bytes),
-        "{events:?}"
-    );
-    assert!(
-        events
-            .iter()
-            .all(|event| event.received_bytes <= event.expected_bytes),
-        "{events:?}"
-    );
+    assert!(events.windows(2).all(|pair| pair[0].received_bytes <= pair[1].received_bytes), "{events:?}");
+    assert!(events.iter().all(|event| event.received_bytes <= event.expected_bytes), "{events:?}");
     let last = events.last().unwrap();
-    assert_eq!(
-        last.received_bytes, last.expected_bytes,
-        "the last report is complete"
-    );
+    assert_eq!(last.received_bytes, last.expected_bytes, "the last report is complete");
     // The body spans several chunks and the large title is an asset of its own.
     assert!(last.received_bytes > 3 * 96 * 1024, "{last:?}");
 }
 
 #[test]
 fn a_checkpoint_whose_header_would_be_too_large_is_simply_downloaded() {
-    let mut pair = synced_pair(
-        "header-too-large",
-        ReferenceRelay::debug(),
-        state("device-A", json!([])),
-    );
+    let mut pair = synced_pair("header-too-large", ReferenceRelay::debug(), state("device-A", json!([])));
     // Many unsent mid-sized edits: too much to describe in a manifest header.
     for sequence in 1..=30 {
         persist_operation_to_database(
@@ -4805,10 +4192,7 @@ fn a_checkpoint_whose_header_would_be_too_large_is_simply_downloaded() {
     let downloaded_before = stat(&pair.b, "downloaded");
     pair.relay.clear_requests();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    assert_eq!(
-        pair.relay.downloads_of("blobs"),
-        pair.relay.checkpoint_chunks()
-    );
+    assert_eq!(pair.relay.downloads_of("blobs"), pair.relay.checkpoint_chunks());
     // Without a header there was nothing to try, so nothing is counted.
     assert_eq!(stat(&pair.b, "downloaded"), downloaded_before);
     assert_converged(&pair.a, &pair.b);
@@ -4816,29 +4200,15 @@ fn a_checkpoint_whose_header_would_be_too_large_is_simply_downloaded() {
 
 #[test]
 fn devices_converge_through_compactions_on_a_relay_without_new_features() {
-    let mut pair = synced_pair(
-        "legacy-compaction",
-        ReferenceRelay::legacy(),
-        state("device-A", json!([])),
-    );
-    persist_operation_to_database(&mut pair.a, &theme_op("legacy-1", "device-A", 1, "before"))
-        .unwrap();
+    let mut pair = synced_pair("legacy-compaction", ReferenceRelay::legacy(), state("device-A", json!([])));
+    persist_operation_to_database(&mut pair.a, &theme_op("legacy-1", "device-A", 1, "before")).unwrap();
     foreground_sync(&pair.a, &pair.relay, &pair.key);
-    persist_operation_to_database(&mut pair.a, &theme_op("legacy-2", "device-A", 2, "unsent"))
-        .unwrap();
+    persist_operation_to_database(&mut pair.a, &theme_op("legacy-2", "device-A", 2, "unsent")).unwrap();
     assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
     pair.relay.clear_requests();
     foreground_sync(&pair.b, &pair.relay, &pair.key);
-    assert_eq!(
-        pair.relay.downloads_of("blobs"),
-        1,
-        "{:?}",
-        pair.relay.requests()
-    );
+    assert_eq!(pair.relay.downloads_of("blobs"), 1, "{:?}", pair.relay.requests());
     assert_eq!(stat(&pair.b, "rebuilt"), 0);
-    assert_eq!(
-        read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"],
-        "unsent"
-    );
+    assert_eq!(read_app_state_from_database(&pair.b).unwrap().unwrap()["preferences"]["themeId"], "unsent");
     assert_converged(&pair.a, &pair.b);
 }

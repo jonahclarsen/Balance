@@ -40,13 +40,7 @@ pub fn record(directory: &Path, now_ms: i64, result: &Result<(), String>) {
 /// Relay URLs carry a secret path prefix. Keep them out of anything the UI shows.
 fn redact_urls(text: &str) -> String {
     text.split(' ')
-        .map(|word| {
-            if word.contains("://") {
-                "<relay>"
-            } else {
-                word
-            }
-        })
+        .map(|word| if word.contains("://") { "<relay>" } else { word })
         .collect::<Vec<_>>()
         .join(" ")
 }

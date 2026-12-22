@@ -31,8 +31,8 @@ use serde_json::{json, Value as JsonValue};
 use sha2::{Digest, Sha256};
 
 pub mod crypto;
-pub mod diagnostics;
 pub mod entities;
+pub mod diagnostics;
 pub mod lan;
 pub mod lan_service;
 #[cfg(test)]
@@ -208,14 +208,7 @@ fn contains_retired_snapshot_field(value: &JsonValue) -> bool {
         JsonValue::Object(object) => {
             object.contains_key("goalData")
                 || object.contains_key("listsMetricsData")
-                || object
-                    .iter()
-                    .filter(|(key, _)| {
-                        !matches!(
-                            key.as_str(),
-                            "entityChanges" | "replicatedEntities" | "state"
-                        )
-                    })
+                || object.iter().filter(|(key, _)| !matches!(key.as_str(), "entityChanges" | "replicatedEntities" | "state"))
                     .any(|(_, value)| contains_retired_snapshot_field(value))
         }
         JsonValue::Array(values) => values.iter().any(contains_retired_snapshot_field),
@@ -228,11 +221,7 @@ fn validate_storage_payload(payload: &JsonValue) -> Result<()> {
         match changes.get("version").and_then(JsonValue::as_i64) {
             Some(1) => (), // Existing immutable operation/history format.
             Some(2) => entities::validate(changes).map_err(Error::Codec)?,
-            _ => {
-                return Err(Error::Codec(
-                    "Update required: unsupported entity change version".into(),
-                ))
-            }
+            _ => return Err(Error::Codec("Update required: unsupported entity change version".into())),
         }
     }
     if let Some(snapshot) = payload.get("replicatedEntities") {
@@ -240,15 +229,10 @@ fn validate_storage_payload(payload: &JsonValue) -> Result<()> {
     }
     if let Some(operations) = payload.get("operations").and_then(JsonValue::as_array) {
         for operation in operations {
-            if let Some(nested) = operation.get("payload") {
-                validate_storage_payload(nested)?;
-            }
+            if let Some(nested) = operation.get("payload") { validate_storage_payload(nested)?; }
         }
     }
-    if let Some(nested) = payload
-        .get("operation")
-        .and_then(|operation| operation.get("payload"))
-    {
+    if let Some(nested) = payload.get("operation").and_then(|operation| operation.get("payload")) {
         validate_storage_payload(nested)?;
     }
     Ok(())
@@ -352,10 +336,7 @@ pub fn diff_against(conn: &Connection, peer: &SyncInventory) -> Result<(Vec<Op>,
         inventory
             .items
             .iter()
-            .filter_map(|item| {
-                item.generation
-                    .map(|generation| (generation, item.id.clone()))
-            })
+            .filter_map(|item| item.generation.map(|generation| (generation, item.id.clone())))
             .max()
     };
     let my_checkpoint = checkpoint_of(&mine);
@@ -948,18 +929,12 @@ fn checkpoint_payload(
     // Image collection is the one deliberate checkpoint GC. Keep its canonical
     // rows aligned with the retained assets in the supplied state.
     if let Some(upserts) = replicated_entities["upserts"].as_array_mut() {
-        upserts.retain(|row| {
-            row["collection"] != "images"
-                || state["images"]
-                    .as_array()
-                    .is_some_and(|assets| assets.iter().any(|asset| asset["id"] == row["key"]))
-        });
+        upserts.retain(|row| row["collection"] != "images" || state["images"].as_array().is_some_and(|assets|
+            assets.iter().any(|asset| asset["id"] == row["key"])));
     }
     let mut relational_state = state.clone();
     if let Some(object) = relational_state.as_object_mut() {
-        for collection in crate::ENTITY_COLLECTIONS {
-            object.remove(collection);
-        }
+        for collection in crate::ENTITY_COLLECTIONS { object.remove(collection); }
     }
     Ok(json!({
         "state": relational_state,
@@ -976,12 +951,7 @@ fn checkpoint_payload(
 /// Device-specific values a checkpoint's state carries from its author. A
 /// rebuilding device takes them from the blueprint rather than its own
 /// metadata; everything else must come out identical.
-const AUTHOR_STATE_FIELDS: [&str; 4] = [
-    "deviceId",
-    "localSequence",
-    "historyRevision",
-    "activePlanDate",
-];
+const AUTHOR_STATE_FIELDS: [&str; 4] = ["deviceId", "localSequence", "historyRevision", "activePlanDate"];
 
 /// Write `value` as JSON with object keys sorted at every level, so equal
 /// values always produce equal text whatever order their maps were built in.
@@ -1114,29 +1084,18 @@ fn rebuild_checkpoint_uncommitted(
 ) -> Result<Rebuild> {
     let local_frontiers = sync_frontiers(tx)?;
     for (device, covered) in &local_frontiers {
-        if blueprint
-            .frontiers
-            .get(device)
-            .is_none_or(|target| target < covered)
-        {
+        if blueprint.frontiers.get(device).is_none_or(|target| target < covered) {
             return Ok(Rebuild::Unavailable(
                 "this device's checkpoint covers operations the new one does not".into(),
             ));
         }
     }
     let base = current_checkpoint(tx)?;
-    if base
-        .as_ref()
-        .is_some_and(|(generation, _)| *generation >= blueprint.generation)
-    {
-        return Ok(Rebuild::Unavailable(
-            "this device already has a newer checkpoint".into(),
-        ));
+    if base.as_ref().is_some_and(|(generation, _)| *generation >= blueprint.generation) {
+        return Ok(Rebuild::Unavailable("this device already has a newer checkpoint".into()));
     }
     if base.map(|(_, id)| id) != blueprint.base {
-        return Ok(Rebuild::Unavailable(
-            "this device started from a different checkpoint".into(),
-        ));
+        return Ok(Rebuild::Unavailable("this device started from a different checkpoint".into()));
     }
     {
         let mut insert = tx.prepare(
@@ -1145,18 +1104,11 @@ fn rebuild_checkpoint_uncommitted(
         )?;
         for op in tail {
             if op.op_type == "replace_full_state" {
-                return Ok(Rebuild::Unavailable(
-                    "unsent operations include a checkpoint".into(),
-                ));
+                return Ok(Rebuild::Unavailable("unsent operations include a checkpoint".into()));
             }
             validate_current_operation(op)?;
             insert.execute(params![
-                op.id,
-                op.device_id,
-                op.sequence,
-                op.op_type,
-                op.timestamp,
-                op.payload_json
+                op.id, op.device_id, op.sequence, op.op_type, op.timestamp, op.payload_json
             ])?;
         }
     }
@@ -1169,14 +1121,8 @@ fn rebuild_checkpoint_uncommitted(
     };
     let ops = all_ops(tx)?;
     let mut sequences: HashMap<&str, HashSet<i64>> = HashMap::new();
-    for op in ops
-        .iter()
-        .filter(|op| op.op_type != "replace_full_state" && covers(op))
-    {
-        sequences
-            .entry(op.device_id.as_str())
-            .or_default()
-            .insert(op.sequence);
+    for op in ops.iter().filter(|op| op.op_type != "replace_full_state" && covers(op)) {
+        sequences.entry(op.device_id.as_str()).or_default().insert(op.sequence);
     }
     for (device, target) in &blueprint.frontiers {
         let present = sequences.get(device.as_str());
@@ -1193,10 +1139,7 @@ fn rebuild_checkpoint_uncommitted(
     }
     {
         let mut remove = tx.prepare("DELETE FROM operations WHERE id = ?1")?;
-        for op in ops
-            .iter()
-            .filter(|op| op.op_type != "replace_full_state" && !covers(op))
-        {
+        for op in ops.iter().filter(|op| op.op_type != "replace_full_state" && !covers(op)) {
             remove.execute(params![op.id])?;
         }
     }
@@ -1215,22 +1158,14 @@ fn rebuild_checkpoint_uncommitted(
             }
         }
     }
-    let retained: HashSet<&str> = blueprint
-        .retained_images
-        .iter()
-        .map(String::as_str)
-        .collect();
+    let retained: HashSet<&str> = blueprint.retained_images.iter().map(String::as_str).collect();
     if let Some(images) = state["images"].as_array_mut() {
         images.retain(|asset| asset["id"].as_str().is_some_and(|id| retained.contains(id)));
         if images.len() != retained.len() {
-            return Ok(Rebuild::Unavailable(
-                "an image the checkpoint keeps is not here".into(),
-            ));
+            return Ok(Rebuild::Unavailable("an image the checkpoint keeps is not here".into()));
         }
     } else if !retained.is_empty() {
-        return Ok(Rebuild::Unavailable(
-            "an image the checkpoint keeps is not here".into(),
-        ));
+        return Ok(Rebuild::Unavailable("an image the checkpoint keeps is not here".into()));
     }
     let payload = checkpoint_payload(tx, &state, blueprint.generation, &blueprint.frontiers)?;
     if checkpoint_digest(key, &payload) != blueprint.digest {
@@ -1296,14 +1231,9 @@ fn install_checkpoint_with_history_policy(
         }
     }
 
-    if let Some(expected_entities) = snapshot
-        .get("payload")
-        .and_then(|p| p.get("replicatedEntities"))
-    {
+    if let Some(expected_entities) = snapshot.get("payload").and_then(|p| p.get("replicatedEntities")) {
         if entities::snapshot(&tx).map_err(Error::Codec)? != *expected_entities {
-            return Err(Error::Codec(
-                "checkpoint would discard replicated records".into(),
-            ));
+            return Err(Error::Codec("checkpoint would discard replicated records".into()));
         }
     }
     let replayed_state = crate::read_app_state_from_database(&tx)
@@ -1538,10 +1468,7 @@ fn exchange_fixture_operations(
 ) -> Result<()> {
     let encode = |conn, recipient| -> Result<Vec<u8>> {
         let known: HashSet<String> = local_op_ids(recipient)?.into_iter().collect();
-        let missing: Vec<Op> = all_ops(conn)?
-            .into_iter()
-            .filter(|op| !known.contains(&op.id))
-            .collect();
+        let missing: Vec<Op> = all_ops(conn)?.into_iter().filter(|op| !known.contains(&op.id)).collect();
         let bytes = serde_json::to_vec(&missing).map_err(|e| Error::Codec(e.to_string()))?;
         key.seal(&bytes)
     };
@@ -2024,18 +1951,10 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
         // must preserve unknown nested fields through editing and compaction.
         let mut primary = primary;
         let mut joiner = joiner;
-        let write_record = |conn: &mut Connection,
-                            action: &str,
-                            patches: JsonValue|
-         -> Result<()> {
-            let device = crate::metadata_value(conn, "device_id")
-                .map_err(Error::Codec)?
-                .unwrap();
-            let sequence = crate::metadata_value(conn, "local_sequence")
-                .map_err(Error::Codec)?
-                .and_then(|value| value.parse::<i64>().ok())
-                .unwrap_or(0)
-                + 1;
+        let write_record = |conn: &mut Connection, action: &str, patches: JsonValue| -> Result<()> {
+            let device = crate::metadata_value(conn, "device_id").map_err(Error::Codec)?.unwrap();
+            let sequence = crate::metadata_value(conn, "local_sequence").map_err(Error::Codec)?
+                .and_then(|value| value.parse::<i64>().ok()).unwrap_or(0) + 1;
             crate::persist_operation_to_database(conn, &json!({
                 "id": format!("{device}-compat-{sequence}"), "deviceId": device, "sequence": sequence,
                 "timestamp": crate::current_timestamp(), "type": "apply_entity_changes",
@@ -2047,26 +1966,16 @@ pub fn selftest(scratch_dir: &Path) -> Result<SyncSelftestProfile> {
         };
         write_record(&mut primary, "future_feature_create", json!([]))?;
         exchange_fixture_operations(&primary, &joiner, &joiner_sync_key)?;
-        write_record(
-            &mut joiner,
-            "old_feature_edit",
-            json!([{
-                "kind": "object", "fields": {"done": {"kind": "replace", "value": true}}, "remove": []
-            }]),
-        )?;
+        write_record(&mut joiner, "old_feature_edit", json!([{
+            "kind": "object", "fields": {"done": {"kind": "replace", "value": true}}, "remove": []
+        }]))?;
         checkpoint_operation_log_preserving_history(&joiner)?;
         exchange_fixture_operations(&primary, &joiner, &joiner_sync_key)?;
         for conn in [&primary, &joiner] {
-            let record = crate::current_entity(conn, "futureSmokeRecords", "future")
-                .map_err(Error::Codec)?
-                .ok_or_else(|| {
-                    Error::Codec("Android compatibility fixture lost its opaque record".into())
-                })?
-                .1;
+            let record = crate::current_entity(conn, "futureSmokeRecords", "future").map_err(Error::Codec)?
+                .ok_or_else(|| Error::Codec("Android compatibility fixture lost its opaque record".into()))?.1;
             if record["done"] != true || record["unknown"]["kept"] != 42 {
-                return Err(Error::Codec(
-                    "Android compatibility fixture lost a changed or unknown field".into(),
-                ));
+                return Err(Error::Codec("Android compatibility fixture lost a changed or unknown field".into()));
             }
         }
 

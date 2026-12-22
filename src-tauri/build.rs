@@ -21,26 +21,14 @@ fn main() {
 
 fn build_macos_note_clipboard_bridge() {
     let target = std::env::var("TARGET").unwrap_or_default();
-    let Some(architecture) = target.strip_suffix("-apple-darwin") else {
-        return;
-    };
+    let Some(architecture) = target.strip_suffix("-apple-darwin") else { return; };
     let source = "macos/NoteClipboardBridge.swift";
     let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"))
         .join("NoteClipboardBridge.o");
     let status = std::process::Command::new("xcrun")
-        .args([
-            "swiftc",
-            "-parse-as-library",
-            "-emit-object",
-            "-O",
-            "-target",
-            &format!("{architecture}-apple-macosx13.0"),
-            "-o",
-        ])
-        .arg(&output)
-        .arg(source)
-        .status()
-        .expect("failed to run swiftc for note clipboard");
+        .args(["swiftc", "-parse-as-library", "-emit-object", "-O", "-target",
+            &format!("{architecture}-apple-macosx13.0"), "-o"])
+        .arg(&output).arg(source).status().expect("failed to run swiftc for note clipboard");
     assert!(status.success(), "failed to compile note clipboard bridge");
     println!("cargo:rerun-if-changed={source}");
     println!("cargo:rustc-link-arg={}", output.display());
@@ -108,13 +96,8 @@ fn build_macos_connectivity_bridge() {
         .join("ConnectivityBridge.o");
     let status = std::process::Command::new("xcrun")
         .args([
-            "swiftc",
-            "-parse-as-library",
-            "-emit-object",
-            "-O",
-            "-target",
-            &format!("{architecture}-apple-macosx13.0"),
-            "-o",
+            "swiftc", "-parse-as-library", "-emit-object", "-O", "-target",
+            &format!("{architecture}-apple-macosx13.0"), "-o",
         ])
         .arg(&output)
         .arg(source)
@@ -159,26 +142,10 @@ fn build_macos_task_notification_bridge() {
 
 fn build_macos_situate_bridge() {
     let target = std::env::var("TARGET").unwrap_or_default();
-    let Some(architecture) = target.strip_suffix("-apple-darwin") else {
-        return;
-    };
+    let Some(architecture) = target.strip_suffix("-apple-darwin") else { return; };
     let source = "macos/SituateBridge.swift";
-    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"))
-        .join("SituateBridge.o");
-    let status = std::process::Command::new("xcrun")
-        .args([
-            "swiftc",
-            "-parse-as-library",
-            "-emit-object",
-            "-O",
-            "-target",
-            &format!("{architecture}-apple-macosx13.0"),
-            "-o",
-        ])
-        .arg(&output)
-        .arg(source)
-        .status()
-        .expect("swiftc Situate");
+    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR")).join("SituateBridge.o");
+    let status = std::process::Command::new("xcrun").args(["swiftc", "-parse-as-library", "-emit-object", "-O", "-target", &format!("{architecture}-apple-macosx13.0"), "-o"]).arg(&output).arg(source).status().expect("swiftc Situate");
     assert!(status.success(), "failed to compile Situate");
     println!("cargo:rerun-if-changed={source}");
     println!("cargo:rustc-link-arg={}", output.display());

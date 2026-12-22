@@ -200,9 +200,7 @@ fn read_handshake_frame(stream: &mut TcpStream, deadline: Instant) -> Result<Vec
     read_until(stream, &mut length, deadline)?;
     let length = u16::from_be_bytes(length) as usize;
     if length > MAX_HANDSHAKE_FRAME {
-        return Err(Error::Crypto(
-            "local sync handshake is larger than allowed".into(),
-        ));
+        return Err(Error::Crypto("local sync handshake is larger than allowed".into()));
     }
     let mut frame = vec![0u8; length];
     read_until(stream, &mut frame, deadline)?;
@@ -270,9 +268,7 @@ impl Session {
             .map_err(|_| Error::Codec("malformed local sync message header".into()))?
             as usize;
         if length > MAX_MESSAGE_BYTES {
-            return Err(Error::Codec(
-                "local sync message is larger than allowed".into(),
-            ));
+            return Err(Error::Codec("local sync message is larger than allowed".into()));
         }
         let mut body = Vec::with_capacity(length);
         while body.len() < length {
@@ -289,9 +285,7 @@ impl Session {
             .read_to_end(&mut json)
             .map_err(|error| Error::Codec(format!("decompression: {error}")))?;
         if json.len() as u64 > MAX_PLAINTEXT_BYTES {
-            return Err(Error::Codec(
-                "local sync message is larger than allowed".into(),
-            ));
+            return Err(Error::Codec("local sync message is larger than allowed".into()));
         }
         serde_json::from_slice(&json).map_err(|error| Error::Codec(error.to_string()))
     }
@@ -317,7 +311,9 @@ pub fn initiate(mut stream: TcpStream, keys: &LanKeys) -> Result<Session> {
         Error::Codec(message) if message == TIMEOUT_MESSAGE => Error::Codec(message),
         _ => Error::Crypto("the other device did not accept this pairing key".into()),
     })?;
-    handshake.read_message(&reply, &mut buffer).map_err(noise)?;
+    handshake
+        .read_message(&reply, &mut buffer)
+        .map_err(noise)?;
     Session::finish(stream, handshake)
 }
 
@@ -347,11 +343,7 @@ pub fn run_initiator(session: &mut Session, store: &dyn SyncStore) -> Result<Out
     let (ops, want) = match session.recv()? {
         Message::Diff { ops, want } => (ops, want),
         Message::Incompatible { .. } => return Err(Error::Codec(VERSION_MESSAGE.into())),
-        _ => {
-            return Err(Error::Codec(
-                "unexpected reply to a local sync offer".into(),
-            ))
-        }
+        _ => return Err(Error::Codec("unexpected reply to a local sync offer".into())),
     };
 
     // Answer the peer before merging: everything below is local work.
@@ -573,11 +565,7 @@ mod tests {
         let tag = mine.discovery_tag("0123456789abcdef");
         assert_eq!(tag.len(), TAG_BYTES * 2);
         assert!(again.recognizes("0123456789abcdef", &tag));
-        assert_ne!(
-            tag,
-            mine.discovery_tag("fedcba9876543210"),
-            "salts unlink launches"
-        );
+        assert_ne!(tag, mine.discovery_tag("fedcba9876543210"), "salts unlink launches");
         assert!(!mine.recognizes("fedcba9876543210", &tag));
         assert!(!keys().recognizes("0123456789abcdef", &tag));
         let mut flipped = tag.clone().into_bytes();
@@ -610,10 +598,7 @@ mod tests {
         // Once converged, a pass moves nothing.
         std::thread::scope(|scope| {
             let (address, served) = responder(scope, &keys, &desktop);
-            assert_eq!(
-                sync_with(address, &keys, &phone).unwrap(),
-                Outcome::default()
-            );
+            assert_eq!(sync_with(address, &keys, &phone).unwrap(), Outcome::default());
             assert_eq!(served.join().unwrap().unwrap(), 0);
         });
     }
@@ -644,9 +629,7 @@ mod tests {
             let (address, served) = responder(scope, &mine, &desktop);
             let error = sync_with(address, &theirs, &phone).unwrap_err();
             assert!(
-                error
-                    .to_string()
-                    .contains("did not accept this pairing key"),
+                error.to_string().contains("did not accept this pairing key"),
                 "{error}"
             );
             assert!(matches!(served.join().unwrap(), Err(Error::Crypto(_))));
@@ -703,11 +686,7 @@ mod tests {
             let error = served.join().unwrap().unwrap_err();
             assert!(matches!(error, Error::Crypto(_)), "{error}");
         });
-        assert_eq!(
-            fresh.calls.load(Ordering::SeqCst),
-            0,
-            "replay never reached the store"
-        );
+        assert_eq!(fresh.calls.load(Ordering::SeqCst), 0, "replay never reached the store");
         assert!(fresh.ids().is_empty());
     }
 
@@ -720,10 +699,7 @@ mod tests {
             let mut session = connect(address, &keys).unwrap();
             let header = 16u32.to_be_bytes();
             let mut frame = vec![0u8; header.len() + NOISE_TAG];
-            let written = session
-                .transport
-                .write_message(&header, &mut frame)
-                .unwrap();
+            let written = session.transport.write_message(&header, &mut frame).unwrap();
             frame[1] ^= 0x40;
             write_frame(&mut session.stream, &frame[..written]).unwrap();
             assert!(matches!(served.join().unwrap(), Err(Error::Crypto(_))));
@@ -757,9 +733,7 @@ mod tests {
             let started = Instant::now();
             let dribble = scope.spawn(move || {
                 attacker.write_all(&48u16.to_be_bytes()).unwrap();
-                while attacker.write_all(&[0]).is_ok()
-                    && started.elapsed() < Duration::from_secs(10)
-                {
+                while attacker.write_all(&[0]).is_ok() && started.elapsed() < Duration::from_secs(10) {
                     std::thread::sleep(Duration::from_millis(250));
                 }
             });
@@ -807,9 +781,7 @@ mod tests {
             let (address, served) = responder(scope, &keys, &desktop);
             let error = sync_with(address, &keys, &phone).unwrap_err();
             assert!(
-                error
-                    .to_string()
-                    .contains("synthetic receiver transaction failed"),
+                error.to_string().contains("synthetic receiver transaction failed"),
                 "{error}"
             );
             assert!(served.join().unwrap().is_err());

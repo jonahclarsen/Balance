@@ -72,23 +72,13 @@ enum Part {
     /// Scalars and the always-empty operation log are cheaper to send than to
     /// fingerprint, and the frontend resets its operation list on every read.
     Always(String),
-    Whole {
-        json: String,
-        hash: String,
-    },
-    Keyed {
-        ids: Vec<String>,
-        records: Vec<String>,
-        hashes: Vec<String>,
-    },
+    Whole { json: String, hash: String },
+    Keyed { ids: Vec<String>, records: Vec<String>, hashes: Vec<String> },
 }
 
 fn fingerprint(json: &str) -> String {
     let digest = Sha256::digest(json.as_bytes());
-    digest[..8]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    digest[..8].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// IDs of an array whose records all carry a unique string `id`.
@@ -117,17 +107,10 @@ fn split(key: &str, value: &Value) -> Result<Part, String> {
             .map(json)
             .collect::<Result<Vec<_>, _>>()?;
         let hashes = records.iter().map(|record| fingerprint(record)).collect();
-        return Ok(Part::Keyed {
-            ids,
-            records,
-            hashes,
-        });
+        return Ok(Part::Keyed { ids, records, hashes });
     }
     let json = json(value)?;
-    Ok(Part::Whole {
-        hash: fingerprint(&json),
-        json,
-    })
+    Ok(Part::Whole { hash: fingerprint(&json), json })
 }
 
 fn raw(json: String) -> Result<Box<RawValue>, String> {
@@ -137,11 +120,7 @@ fn raw(json: String) -> Result<Box<RawValue>, String> {
 /// Serializes a workspace snapshot for the frontend: the complete snapshot with
 /// its fingerprints when `known` is absent, otherwise only what differs from it.
 /// `revision` is the database revision the snapshot reflects, if known.
-pub fn response(
-    state: &Value,
-    known: Option<&KnownState>,
-    revision: Option<i64>,
-) -> Result<Box<RawValue>, String> {
+pub fn response(state: &Value, known: Option<&KnownState>, revision: Option<i64>) -> Result<Box<RawValue>, String> {
     let fields = state
         .as_object()
         .ok_or_else(|| "Workspace snapshot is not an object".to_string())?;
@@ -159,11 +138,7 @@ pub fn response(
                         fingerprints.values.insert(key.clone(), hash);
                         json
                     }
-                    Part::Keyed {
-                        ids,
-                        records,
-                        hashes,
-                    } => {
+                    Part::Keyed { ids, records, hashes } => {
                         fingerprints
                             .collections
                             .insert(key.clone(), CollectionFingerprints { ids, hashes });
@@ -192,11 +167,7 @@ pub fn response(
                             changes.value_hashes.insert(key.clone(), hash);
                         }
                     }
-                    Part::Keyed {
-                        ids,
-                        records,
-                        hashes,
-                    } => {
+                    Part::Keyed { ids, records, hashes } => {
                         let previous = known.collections.get(key);
                         let previous_hashes: HashMap<&str, &str> = previous
                             .map(|collection| {
@@ -222,11 +193,7 @@ pub fn response(
                         }
                         changes.collections.insert(
                             key.clone(),
-                            CollectionChanges {
-                                ids,
-                                records: changed_records,
-                                hashes: changed_hashes,
-                            },
+                            CollectionChanges { ids, records: changed_records, hashes: changed_hashes },
                         );
                     }
                 }
@@ -257,12 +224,7 @@ pub(crate) mod test_support {
         let mut collections: HashMap<String, (Vec<String>, Vec<String>)> = known
             .collections
             .iter()
-            .map(|(key, collection)| {
-                (
-                    key.clone(),
-                    (collection.ids.clone(), collection.hashes.clone()),
-                )
-            })
+            .map(|(key, collection)| (key.clone(), (collection.ids.clone(), collection.hashes.clone())))
             .collect();
         for (key, value) in changes["values"].as_object().unwrap() {
             state.insert(key.clone(), value.clone());
@@ -287,18 +249,11 @@ pub(crate) mod test_support {
                 .iter()
                 .zip(change["hashes"].as_array().unwrap())
                 .map(|(record, hash)| {
-                    (
-                        record["id"].as_str().unwrap().to_string(),
-                        (record.clone(), hash.as_str().unwrap().to_string()),
-                    )
+                    (record["id"].as_str().unwrap().to_string(), (record.clone(), hash.as_str().unwrap().to_string()))
                 })
                 .collect();
-            let ids: Vec<String> = change["ids"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|id| id.as_str().unwrap().to_string())
-                .collect();
+            let ids: Vec<String> =
+                change["ids"].as_array().unwrap().iter().map(|id| id.as_str().unwrap().to_string()).collect();
             let mut records = Vec::new();
             let mut hashes = Vec::new();
             for id in &ids {
@@ -364,10 +319,7 @@ mod tests {
         let known = known_from_full(&full);
         assert_eq!(known.collections["plans"].ids.len(), 5);
         assert!(known.values.contains_key("preferences"));
-        assert!(
-            known.values.contains_key("goalCompletions"),
-            "records without ids are fingerprinted whole"
-        );
+        assert!(known.values.contains_key("goalCompletions"), "records without ids are fingerprinted whole");
         assert!(!known.values.contains_key("localSequence"));
     }
 
@@ -379,24 +331,11 @@ mod tests {
         let changes = &changes["changes"];
         assert_eq!(changes["collections"], json!({}));
         assert_eq!(changes["valueHashes"], json!({}));
-        let mut sent: Vec<_> = changes["values"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect();
+        let mut sent: Vec<_> = changes["values"].as_object().unwrap().keys().cloned().collect();
         sent.sort();
         assert_eq!(
             sent,
-            [
-                "activePlanDate",
-                "canRedo",
-                "deviceId",
-                "historyRevision",
-                "localSequence",
-                "operations",
-                "schemaVersion"
-            ]
+            ["activePlanDate", "canRedo", "deviceId", "historyRevision", "localSequence", "operations", "schemaVersion"]
         );
     }
 
@@ -427,28 +366,13 @@ mod tests {
             Box::new(|state| {
                 state["plans"].as_array_mut().unwrap().remove(3);
             }),
-            Box::new(|state| {
-                state["plans"].as_array_mut().unwrap().insert(
-                    0,
-                    json!({"id": "plan-new", "date": "2027-01-01", "items": []}),
-                )
-            }),
+            Box::new(|state| state["plans"].as_array_mut().unwrap().insert(0, json!({"id": "plan-new", "date": "2027-01-01", "items": []}))),
             Box::new(|state| state["plans"].as_array_mut().unwrap().swap(4, 9)),
             Box::new(|state| state["preferences"]["theme"] = json!("iridescent")),
-            Box::new(|state| {
-                state["goalCompletions"]
-                    .as_array_mut()
-                    .unwrap()
-                    .push(json!({"goalId": "goal-b"}))
-            }),
+            Box::new(|state| state["goalCompletions"].as_array_mut().unwrap().push(json!({"goalId": "goal-b"}))),
             Box::new(|state| state["notes"] = json!([{"id": "note-a", "title": "Synthetic"}])),
             // Duplicate IDs fall back to fingerprinting the whole collection.
-            Box::new(|state| {
-                state["notes"]
-                    .as_array_mut()
-                    .unwrap()
-                    .push(json!({"id": "note-a", "title": "Copy"}))
-            }),
+            Box::new(|state| state["notes"].as_array_mut().unwrap().push(json!({"id": "note-a", "title": "Copy"}))),
             Box::new(|state| state["notes"] = json!([{"id": "note-b"}])),
             Box::new(|state| state["canRedo"] = json!(true)),
         ];
@@ -461,14 +385,8 @@ mod tests {
             let full_known = known_from_full(&parse(&response(&next, None, None).unwrap()));
             assert_eq!(merged_known.values, full_known.values);
             for (key, collection) in &full_known.collections {
-                assert_eq!(
-                    merged_known.collections[key].ids, collection.ids,
-                    "{key} order"
-                );
-                assert_eq!(
-                    merged_known.collections[key].hashes, collection.hashes,
-                    "{key} hashes"
-                );
+                assert_eq!(merged_known.collections[key].ids, collection.ids, "{key} order");
+                assert_eq!(merged_known.collections[key].hashes, collection.hashes, "{key} hashes");
             }
             current = next;
             known = merged_known;
@@ -483,10 +401,7 @@ mod tests {
         let mut after = before.clone();
         after["plans"][2]["items"][0]["text"] = json!("Synthetic task edited");
         after["plans"].as_array_mut().unwrap().remove(4);
-        after["plans"].as_array_mut().unwrap().insert(
-            0,
-            json!({"id": "plan-new", "date": "2027-01-01", "items": []}),
-        );
+        after["plans"].as_array_mut().unwrap().insert(0, json!({"id": "plan-new", "date": "2027-01-01", "items": []}));
         after["preferences"]["theme"] = json!("iridescent");
         after["notes"] = json!([{"id": "note-a"}, {"id": "note-a"}]);
         after["localSequence"] = json!(9);
@@ -500,35 +415,19 @@ mod tests {
             "after": after,
             "afterFingerprints": after_full["fingerprints"],
         });
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../tests/fixtures/native-state-changes.json");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/native-state-changes.json");
         if std::env::var_os("BALANCE_UPDATE_FIXTURES").is_some() {
-            std::fs::write(
-                &path,
-                format!("{}\n", serde_json::to_string_pretty(&fixture).unwrap()),
-            )
-            .unwrap();
+            std::fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&fixture).unwrap())).unwrap();
         }
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(
-            stored, fixture,
-            "regenerate tests/fixtures/native-state-changes.json"
-        );
+        assert_eq!(stored, fixture, "regenerate tests/fixtures/native-state-changes.json");
     }
 
     #[test]
     fn unknown_fingerprints_resend_everything() {
         let state = workspace(10);
-        let changes = parse(&response(&state, Some(&KnownState::default()), None).unwrap())
-            ["changes"]
-            .clone();
-        assert_eq!(
-            changes["collections"]["plans"]["records"]
-                .as_array()
-                .unwrap()
-                .len(),
-            10
-        );
+        let changes = parse(&response(&state, Some(&KnownState::default()), None).unwrap())["changes"].clone();
+        assert_eq!(changes["collections"]["plans"]["records"].as_array().unwrap().len(), 10);
         assert!(changes["values"].get("preferences").is_some());
     }
 }

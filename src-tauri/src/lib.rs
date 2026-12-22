@@ -28,24 +28,24 @@ mod android_lifecycle;
 mod android_updater;
 #[cfg(target_os = "android")]
 mod android_widget;
-mod background_sync_status;
-mod backup_browser;
 mod database_keys;
-#[cfg(not(target_os = "android"))]
-mod desktop_recovery_key;
-mod freeze_diagnostics;
-mod images;
-mod list_storage;
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-mod macos_update;
-#[cfg(target_os = "macos")]
-mod macos_widget;
-mod plan_regeneration;
 #[cfg(test)]
 mod theme_performance;
 #[cfg(all(feature = "typing-profile", target_os = "macos"))]
 mod typing_profile;
 mod voice_transcription;
+mod plan_regeneration;
+mod backup_browser;
+mod background_sync_status;
+#[cfg(not(target_os = "android"))]
+mod desktop_recovery_key;
+mod images;
+mod list_storage;
+mod freeze_diagnostics;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod macos_update;
+#[cfg(target_os = "macos")]
+mod macos_widget;
 #[cfg(target_os = "macos")]
 mod macos_haptic_drag {
     use std::ffi::c_void;
@@ -135,19 +135,16 @@ mod macos_haptic_drag {
         Ok(())
     }
 }
-mod connectivity;
-mod fullscreen;
-mod situate;
-mod state_changes;
 mod sync;
+mod connectivity;
+mod state_changes;
 mod task_notifications;
+mod situate;
 mod window_buttons;
+mod fullscreen;
 // Device appearance validation uses its theme IDs on every platform; only
 // Android and macOS render widgets.
-#[cfg_attr(
-    not(any(test, target_os = "android", target_os = "macos")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, target_os = "android", target_os = "macos")), allow(dead_code))]
 mod widget;
 
 const APP_DATABASE_FILE: &str = "balance.sqlite3";
@@ -316,14 +313,9 @@ fn acknowledge_deep_link(url: String) {
 }
 
 #[tauri::command]
-async fn has_processed_siri_request(
-    app: tauri::AppHandle,
-    request_id: String,
-) -> Result<bool, String> {
+async fn has_processed_siri_request(app: tauri::AppHandle, request_id: String) -> Result<bool, String> {
     run_database_task(move || {
-        with_database(&app, |connection| {
-            siri_request_processed(connection, &request_id)
-        })
+        with_database(&app, |connection| siri_request_processed(connection, &request_id))
     })
     .await
 }
@@ -331,10 +323,7 @@ async fn has_processed_siri_request(
 // A frontend handoff is not proof of persistence. Check the device-local
 // receipt before telling the waiting App Intent that its task was saved.
 #[tauri::command]
-async fn confirm_siri_request_saved(
-    app: tauri::AppHandle,
-    request_id: String,
-) -> Result<(), String> {
+async fn confirm_siri_request_saved(app: tauri::AppHandle, request_id: String) -> Result<(), String> {
     if !has_processed_siri_request(app, request_id.clone()).await? {
         return Err("Siri request has not been saved".to_string());
     }
@@ -354,9 +343,7 @@ fn siri_request_processed(connection: &Connection, request_id: &str) -> Result<b
 }
 
 fn deliver_balance_deep_link(app: &tauri::AppHandle, url: String) {
-    if situate::open_widget(app, &url) {
-        return;
-    }
+    if situate::open_widget(app, &url) { return; }
     if !url.starts_with("balance://") {
         return;
     }
@@ -1083,29 +1070,16 @@ fn read_macos_image_clipboard(pasteboard: &objc2_app_kit::NSPasteboard) -> Optio
     use objc2_foundation::{NSDictionary, NSString};
     // Prefer original bytes. TIFF is a common macOS clipboard-only representation;
     // turn it into lossless PNG when no web-decodable representation is offered.
-    for (uti, mime) in [
-        ("public.png", "image/png"),
-        ("public.jpeg", "image/jpeg"),
-        ("org.webmproject.webp", "image/webp"),
-        ("com.compuserve.gif", "image/gif"),
-    ] {
+    for (uti, mime) in [("public.png", "image/png"), ("public.jpeg", "image/jpeg"), ("org.webmproject.webp", "image/webp"), ("com.compuserve.gif", "image/gif")] {
         if let Some(data) = pasteboard.dataForType(&NSString::from_str(uti)) {
-            return Some(format!(
-                "data:{mime};base64,{}",
-                data_encoding::BASE64.encode(&data.to_vec())
-            ));
+            return Some(format!("data:{mime};base64,{}", data_encoding::BASE64.encode(&data.to_vec())));
         }
     }
     let data = pasteboard.dataForType(&NSString::from_str("public.tiff"))?;
     let bitmap = NSBitmapImageRep::imageRepWithData(&data)?;
     // Empty properties use AppKit's lossless PNG defaults.
-    let png = unsafe {
-        bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
-    }?;
-    Some(format!(
-        "data:image/png;base64,{}",
-        data_encoding::BASE64.encode(&png.to_vec())
-    ))
+    let png = unsafe { bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
+    Some(format!("data:image/png;base64,{}", data_encoding::BASE64.encode(&png.to_vec())))
 }
 
 #[cfg(target_os = "macos")]
@@ -1133,12 +1107,8 @@ fn read_balance_clipboard() -> ClipboardContents {
                     fn balance_free_note_clipboard_html(pointer: *mut std::ffi::c_char);
                 }
                 let pointer = balance_note_clipboard_html();
-                if pointer.is_null() {
-                    return None;
-                }
-                let html = std::ffi::CStr::from_ptr(pointer)
-                    .to_string_lossy()
-                    .into_owned();
+                if pointer.is_null() { return None; }
+                let html = std::ffi::CStr::from_ptr(pointer).to_string_lossy().into_owned();
                 balance_free_note_clipboard_html(pointer);
                 Some(html)
             }),
@@ -1324,73 +1294,25 @@ mod android_clipboard {
         })
     }
 
-    fn read_image_uri(
-        env: &mut JNIEnv,
-        activity: &JObject,
-        item: &JObject,
-    ) -> Result<Option<String>, String> {
-        let uri = env
-            .call_method(item, "getUri", "()Landroid/net/Uri;", &[])
-            .and_then(|value| value.l())
-            .map_err(jni_error)?;
-        if uri.is_null() {
-            return Ok(None);
-        }
-        let resolver = env
-            .call_method(
-                activity,
-                "getContentResolver",
-                "()Landroid/content/ContentResolver;",
-                &[],
-            )
-            .and_then(|value| value.l())
-            .map_err(jni_error)?;
-        let mime = env
-            .call_method(
-                &resolver,
-                "getType",
-                "(Landroid/net/Uri;)Ljava/lang/String;",
-                &[(&uri).into()],
-            )
-            .and_then(|value| value.l())
-            .map_err(jni_error)
-            .and_then(|value| java_string(env, value))?;
-        let Some(mime) = mime.filter(|mime| mime.starts_with("image/")) else {
-            return Ok(None);
-        };
-        let stream = env
-            .call_method(
-                &resolver,
-                "openInputStream",
-                "(Landroid/net/Uri;)Ljava/io/InputStream;",
-                &[(&uri).into()],
-            )
-            .and_then(|value| value.l())
-            .map_err(jni_error)?;
-        if stream.is_null() {
-            return Ok(None);
-        }
+    fn read_image_uri(env: &mut JNIEnv, activity: &JObject, item: &JObject) -> Result<Option<String>, String> {
+        let uri = env.call_method(item, "getUri", "()Landroid/net/Uri;", &[]).and_then(|value| value.l()).map_err(jni_error)?;
+        if uri.is_null() { return Ok(None); }
+        let resolver = env.call_method(activity, "getContentResolver", "()Landroid/content/ContentResolver;", &[]).and_then(|value| value.l()).map_err(jni_error)?;
+        let mime = env.call_method(&resolver, "getType", "(Landroid/net/Uri;)Ljava/lang/String;", &[(&uri).into()]).and_then(|value| value.l()).map_err(jni_error).and_then(|value| java_string(env, value))?;
+        let Some(mime) = mime.filter(|mime| mime.starts_with("image/")) else { return Ok(None); };
+        let stream = env.call_method(&resolver, "openInputStream", "(Landroid/net/Uri;)Ljava/io/InputStream;", &[(&uri).into()]).and_then(|value| value.l()).map_err(jni_error)?;
+        if stream.is_null() { return Ok(None); }
         let result = (|| {
             let buffer = env.new_byte_array(64 * 1024).map_err(jni_error)?;
             let mut bytes = Vec::new();
             loop {
-                let count = env
-                    .call_method(&stream, "read", "([B)I", &[(&buffer).into()])
-                    .and_then(|value| value.i())
-                    .map_err(jni_error)?;
-                if count < 0 {
-                    break;
-                }
-                if bytes.len() + count as usize > 128 * 1024 * 1024 {
-                    return Err("This clipboard image exceeds the 128 MiB import limit".into());
-                }
+                let count = env.call_method(&stream, "read", "([B)I", &[(&buffer).into()]).and_then(|value| value.i()).map_err(jni_error)?;
+                if count < 0 { break; }
+                if bytes.len() + count as usize > 128 * 1024 * 1024 { return Err("This clipboard image exceeds the 128 MiB import limit".into()); }
                 let chunk = env.convert_byte_array(&buffer).map_err(jni_error)?;
                 bytes.extend_from_slice(&chunk[..count as usize]);
             }
-            Ok(Some(format!(
-                "data:{mime};base64,{}",
-                data_encoding::BASE64.encode(&bytes)
-            )))
+            Ok(Some(format!("data:{mime};base64,{}", data_encoding::BASE64.encode(&bytes))))
         })();
         let _ = env.call_method(&stream, "close", "()V", &[]);
         result
@@ -1584,10 +1506,7 @@ async fn read_app_state(
     run_startup_database_task(move || {
         Ok(match read_workspace(&app, known_revision)? {
             WorkspaceRead::Current | WorkspaceRead::Missing => None,
-            WorkspaceRead::Snapshot {
-                mut state,
-                revision,
-            } => {
+            WorkspaceRead::Snapshot { mut state, revision } => {
                 if let Some(revision) = revision {
                     state["stateRevision"] = revision.into();
                 }
@@ -1619,16 +1538,10 @@ enum WorkspaceRead {
     Current,
     Missing,
     /// `revision` is None when another writer moved it during the read.
-    Snapshot {
-        state: Value,
-        revision: Option<i64>,
-    },
+    Snapshot { state: Value, revision: Option<i64> },
 }
 
-fn read_workspace(
-    app: &tauri::AppHandle,
-    known_revision: Option<i64>,
-) -> Result<WorkspaceRead, String> {
+fn read_workspace(app: &tauri::AppHandle, known_revision: Option<i64>) -> Result<WorkspaceRead, String> {
     let startup = take_startup_database_connection(app, StartupDatabaseRead::AppState)?;
     let result = read_workspace_from(&startup.connection, known_revision);
     if result.is_ok() {
@@ -1644,10 +1557,7 @@ fn read_workspace(
     result
 }
 
-fn read_workspace_from(
-    connection: &Connection,
-    known_revision: Option<i64>,
-) -> Result<WorkspaceRead, String> {
+fn read_workspace_from(connection: &Connection, known_revision: Option<i64>) -> Result<WorkspaceRead, String> {
     let revision = state_revision(connection)?;
     if known_revision == Some(revision) {
         return Ok(WorkspaceRead::Current);
@@ -1668,9 +1578,7 @@ fn workspace_response(
     let json = match read {
         WorkspaceRead::Current => r#"{"current":true}"#.to_string(),
         WorkspaceRead::Missing => "null".to_string(),
-        WorkspaceRead::Snapshot { state, revision } => {
-            return state_changes::response(&state, known, revision)
-        }
+        WorkspaceRead::Snapshot { state, revision } => return state_changes::response(&state, known, revision),
     };
     serde_json::value::RawValue::from_string(json).map_err(|error| error.to_string())
 }
@@ -1695,10 +1603,7 @@ async fn initialize_app_state(app: tauri::AppHandle, state_json: String) -> Resu
 }
 
 #[tauri::command]
-async fn persist_operation(
-    app: tauri::AppHandle,
-    operation_json: String,
-) -> Result<PersistResult, String> {
+async fn persist_operation(app: tauri::AppHandle, operation_json: String) -> Result<PersistResult, String> {
     #[cfg(all(feature = "typing-profile", target_os = "macos"))]
     let profile_started = std::time::Instant::now();
     let housekeeping_app = app.clone();
@@ -1709,11 +1614,7 @@ async fn persist_operation(
         let operation = parse_json(&operation_json)?;
         let previous_revision = state_revision(&connection)?;
         let accepted = persist_operation_once(&mut connection, &operation)?;
-        Ok(PersistResult {
-            accepted,
-            previous_revision,
-            revision: state_revision(&connection)?,
-        })
+        Ok(PersistResult { accepted, previous_revision, revision: state_revision(&connection)? })
     })
     .await?;
     #[cfg(all(feature = "typing-profile", target_os = "macos"))]
@@ -1764,8 +1665,7 @@ async fn persist_operations_for_android_ci(
                 .map_err(sync::Error::into_string)?;
         }
         if checkpoint_after.unwrap_or(false) {
-            sync::checkpoint_operation_log_preserving_history(&connection)
-                .map_err(sync::Error::into_string)?;
+            sync::checkpoint_operation_log_preserving_history(&connection).map_err(sync::Error::into_string)?;
         }
         Ok(())
     })
@@ -1873,14 +1773,11 @@ async fn get_database_maintenance_status(
 }
 
 #[tauri::command]
-async fn get_list_storage_status(
-    app: tauri::AppHandle,
-) -> Result<list_storage::diagnostics::Status, String> {
+async fn get_list_storage_status(app: tauri::AppHandle) -> Result<list_storage::diagnostics::Status, String> {
     run_database_task(move || {
         let connection = open_database(&app)?;
         list_storage::diagnostics::read(&connection)
-    })
-    .await
+    }).await
 }
 
 #[tauri::command]
@@ -1889,8 +1786,7 @@ async fn maintain_list_storage(app: tauri::AppHandle) -> Result<list_storage::Ma
         let connection = open_database(&app)?;
         let today = (chrono::Local::now() - chrono::Duration::hours(5)).date_naive();
         list_storage::maintain(&connection, current_timestamp_ms(), today)
-    })
-    .await
+    }).await
 }
 
 #[tauri::command]
@@ -2152,12 +2048,7 @@ fn available_update(
         return Ok(None);
     }
     // Nightly releases publish with the APK; the Mac app is attached later.
-    if MACOS_INSTALLS_UPDATES
-        && !release
-            .assets
-            .iter()
-            .any(|asset| asset.name == MACOS_RELEASE_DMG)
-    {
+    if MACOS_INSTALLS_UPDATES && !release.assets.iter().any(|asset| asset.name == MACOS_RELEASE_DMG) {
         return Ok(None);
     }
 
@@ -2213,11 +2104,9 @@ async fn install_update(
     #[cfg(target_os = "android")]
     {
         let _ = app;
-        tauri::async_runtime::spawn_blocking(move || {
-            android_updater::install(&format!("v{version}"), on_status)
-        })
-        .await
-        .map_err(|error| error.to_string())?
+        tauri::async_runtime::spawn_blocking(move || android_updater::install(&format!("v{version}"), on_status))
+            .await
+            .map_err(|error| error.to_string())?
     }
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
@@ -2227,10 +2116,7 @@ async fn install_update(
         app.request_restart();
         Ok(())
     }
-    #[cfg(not(any(
-        target_os = "android",
-        all(target_os = "macos", target_arch = "aarch64")
-    )))]
+    #[cfg(not(any(target_os = "android", all(target_os = "macos", target_arch = "aarch64"))))]
     {
         let _ = (app, version, on_status);
         Err("In-app installs aren't available on this platform".to_string())
@@ -2265,13 +2151,8 @@ fn install_macos_update(
 }
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn download_release_asset(
-    version: &semver::Version,
-    name: &str,
-    path: &Path,
-) -> Result<(), String> {
-    let url =
-        format!("https://github.com/jonahclarsen/Balance/releases/download/v{version}/{name}");
+fn download_release_asset(version: &semver::Version, name: &str, path: &Path) -> Result<(), String> {
+    let url = format!("https://github.com/jonahclarsen/Balance/releases/download/v{version}/{name}");
     let mut response = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15 * 60))
         .user_agent("Balance updater")
@@ -2290,13 +2171,9 @@ fn download_release_asset(
 
 /// Android's last background relay pass, or nothing before the first one.
 #[tauri::command(async)]
-fn background_sync_status(
-    app: tauri::AppHandle,
-) -> Result<Option<background_sync_status::BackgroundSyncStatus>, String> {
+fn background_sync_status(app: tauri::AppHandle) -> Result<Option<background_sync_status::BackgroundSyncStatus>, String> {
     let database_path = app_database_path(&app)?;
-    Ok(database_path
-        .parent()
-        .and_then(background_sync_status::read))
+    Ok(database_path.parent().and_then(background_sync_status::read))
 }
 
 #[tauri::command]
@@ -2460,9 +2337,7 @@ where
         #[cfg(target_os = "android")]
         let _guard = optional_database_access_guard(&DATABASE_ACCESS_LOCK)?;
         #[cfg(not(target_os = "android"))]
-        let _guard = Some(database_access_guard(
-            freeze_diagnostics::DatabaseUser::App,
-        )?);
+        let _guard = Some(database_access_guard(freeze_diagnostics::DatabaseUser::App)?);
         task()
     })
     .await
@@ -3413,11 +3288,7 @@ fn read_app_state_from_database(connection: &Connection) -> Result<Option<Value>
 
 fn state_revision(connection: &Connection) -> Result<i64, String> {
     connection
-        .query_row(
-            "select value from state_revision where singleton = 1",
-            [],
-            |row| row.get(0),
-        )
+        .query_row("select value from state_revision where singleton = 1", [], |row| row.get(0))
         .map_err(|error| error.to_string())
 }
 
@@ -3802,17 +3673,13 @@ fn migrate_siri_request_receipts(connection: &Connection) -> Result<(), String> 
     if metadata_value(connection, "siri_receipts_migrated")?.is_some() {
         return Ok(());
     }
-    connection
-        .execute_batch(
-            "
+    connection.execute_batch("
         insert or ignore into metadata (key, value)
         select 'siri_request:' || json_extract(payload_json, '$.requestId'), '1'
         from operations where type = 'add_plan_item_from_siri'
           and json_type(payload_json, '$.requestId') = 'text';
         insert or ignore into metadata (key, value) values ('siri_receipts_migrated', '1');
-    ",
-        )
-        .map_err(|error| error.to_string())
+    ").map_err(|error| error.to_string())
 }
 
 fn metadata_value(connection: &Connection, key: &str) -> Result<Option<String>, String> {
@@ -4086,13 +3953,8 @@ fn replace_entity_collection(
         } else {
             0
         };
-        list_storage::write(
-            connection,
-            collection,
-            &entity_key(collection, value, index, occurrence),
-            index as i64,
-            value,
-        )?;
+        list_storage::write(connection, collection,
+            &entity_key(collection, value, index, occurrence), index as i64, value)?;
     }
     Ok(())
 }
@@ -4105,19 +3967,13 @@ fn read_entity_collection(connection: &Connection, collection: &str) -> Result<V
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
-        .query_map(params![collection], |row| {
-            row.get::<_, rusqlite::types::Value>(0)
-        })
+        .query_map(params![collection], |row| row.get::<_, rusqlite::types::Value>(0))
         .map_err(|error| error.to_string())?;
     let mut values = Vec::new();
     let mut reader = list_storage::Reader::new(connection);
     for row in rows {
         let raw = row.map_err(|error| error.to_string())?;
-        values.push(
-            reader
-                .read(raw)
-                .map_err(|error| format!("Could not read {collection} entity: {error}"))?,
-        );
+        values.push(reader.read(raw).map_err(|error| format!("Could not read {collection} entity: {error}"))?);
     }
     Ok(Value::Array(values))
 }
@@ -4130,9 +3986,7 @@ fn replace_state_entities_from_state(connection: &Connection, state: &Value) -> 
             .cloned()
             .unwrap_or_default();
         if collection == "images" {
-            for asset in &values {
-                images::validate(asset, required_string(asset, "id")?)?;
-            }
+            for asset in &values { images::validate(asset, required_string(asset, "id")?)?; }
         }
         replace_entity_collection(connection, collection, &values)?;
     }
@@ -4173,18 +4027,10 @@ fn apply_entity_changes(connection: &Connection, changes: &Value) -> Result<(), 
             return Err(format!("Unsupported entity collection: {collection}"));
         }
         if collection == "images" {
-            images::validate(
-                required_value(item, "value")?,
-                required_string(item, "key")?,
-            )?;
+            images::validate(required_value(item, "value")?, required_string(item, "key")?)?;
         }
-        list_storage::write(
-            connection,
-            collection,
-            required_string(item, "key")?,
-            required_i64(item, "position")?,
-            required_value(item, "value")?,
-        )?;
+        list_storage::write(connection, collection, required_string(item, "key")?,
+            required_i64(item, "position")?, required_value(item, "value")?)?;
     }
     let mut delete = connection
         .prepare("delete from state_entities where collection = ?1 and entity_key = ?2")
@@ -4341,8 +4187,7 @@ fn validate_external_url(url: &str) -> Result<&str, String> {
         "maps",
         "geo",
     ];
-    const BLOCKED_SCHEMES: [&str; 6] =
-        ["javascript", "vbscript", "data", "blob", "about", "balance"];
+    const BLOCKED_SCHEMES: [&str; 6] = ["javascript", "vbscript", "data", "blob", "about", "balance"];
 
     let url = url.trim();
     let invalid = || Err(format!("Can't open link: {url}"));
@@ -4438,16 +4283,16 @@ fn replace_domain_state(connection: &Connection, state: &Value) -> Result<(), St
     Ok(())
 }
 
-fn persist_operation_to_database(
-    connection: &mut Connection,
-    operation: &Value,
-) -> Result<(), String> {
+fn persist_operation_to_database(connection: &mut Connection, operation: &Value) -> Result<(), String> {
     persist_operation_once(connection, operation).map(|_| ())
 }
 
 // The receipt and task commit together. Receipts are device-local metadata:
 // URL delivery is local, and undo/checkpoints must never erase an acceptance.
-fn persist_operation_once(connection: &mut Connection, operation: &Value) -> Result<bool, String> {
+fn persist_operation_once(
+    connection: &mut Connection,
+    operation: &Value,
+) -> Result<bool, String> {
     let tx = connection
         .transaction()
         .map_err(|error| error.to_string())?;
@@ -4455,10 +4300,7 @@ fn persist_operation_once(connection: &mut Connection, operation: &Value) -> Res
     let operation_id = required_string(operation, "id")?;
     let operation_type = required_string(operation, "type")?;
     let siri_request = if operation_type == "add_plan_item_from_siri" {
-        Some(required_string(
-            required_value(operation, "payload")?,
-            "requestId",
-        )?)
+        Some(required_string(required_value(operation, "payload")?, "requestId")?)
     } else {
         None
     };
@@ -4582,10 +4424,8 @@ fn operation_log_due(
 const RELAY_DEFERRED_CHECKPOINT_SCALE: i64 = 4;
 
 fn relay_configured(connection: &Connection) -> Result<bool, String> {
-    Ok(
-        sync::is_sync_enabled(connection).map_err(sync::Error::into_string)?
-            && metadata_value(connection, SYNC_RELAY_URL)?.is_some_and(|value| !value.is_empty()),
-    )
+    Ok(sync::is_sync_enabled(connection).map_err(sync::Error::into_string)?
+        && metadata_value(connection, SYNC_RELAY_URL)?.is_some_and(|value| !value.is_empty()))
 }
 
 fn maybe_checkpoint_operation_log(connection: &Connection) -> Result<bool, String> {
@@ -4660,22 +4500,11 @@ fn replay_history_entry(
     direction: HistoryDirection,
 ) -> Result<(), String> {
     let (operation_type, operation, opposite, undone) = match direction {
-        HistoryDirection::Undo => (
-            "history_undo",
-            &history.undo_operation,
-            &history.redo_operation,
-            true,
-        ),
-        HistoryDirection::Redo => (
-            "history_redo",
-            &history.redo_operation,
-            &history.undo_operation,
-            false,
-        ),
+        HistoryDirection::Undo => ("history_undo", &history.undo_operation, &history.redo_operation, true),
+        HistoryDirection::Redo => ("history_redo", &history.redo_operation, &history.undo_operation, false),
     };
     let replay = sync::entities::history_replay(operation, opposite)?;
-    if replay["type"] == "apply_entity_changes"
-        && opposite["type"] == "apply_entity_changes"
+    if replay["type"] == "apply_entity_changes" && opposite["type"] == "apply_entity_changes"
         && opposite["payload"]["entityChanges"]["version"] == 2
     {
         // Reverse what this replay actually changes. A background edit may have
@@ -4684,17 +4513,14 @@ fn replay_history_entry(
         for key in ["upserts", "deletes"] {
             // Image bytes are retained across undo and can travel with the redo.
             let images = required_array(&opposite["payload"]["entityChanges"], key)?
-                .iter()
-                .filter(|row| row["collection"] == "images")
-                .cloned();
+                .iter().filter(|row| row["collection"] == "images").cloned();
             inverse[key].as_array_mut().unwrap().extend(images);
         }
         let sql = match direction {
             HistoryDirection::Undo => "UPDATE history_entries SET redo_operation_json = json_set(redo_operation_json, '$.payload.entityChanges', json(?1)) WHERE id = ?2",
             HistoryDirection::Redo => "UPDATE history_entries SET undo_operation_json = json_set(undo_operation_json, '$.payload.entityChanges', json(?1)) WHERE id = ?2",
         };
-        tx.execute(sql, params![inverse.to_string(), history.id])
-            .map_err(|error| error.to_string())?;
+        tx.execute(sql, params![inverse.to_string(), history.id]).map_err(|error| error.to_string())?;
     }
     append_history_action_operation(tx, operation_type, &history.id, &replay)?;
     apply_operation(tx, &replay)?;
@@ -4961,7 +4787,9 @@ fn list_recovery_entries_from_database(connection: &Connection) -> Result<Value,
         let undo_operation = serde_json::from_str::<Value>(&undo_json).unwrap_or(Value::Null);
         if op_type.is_none() || timestamp.is_none() {
             if let Ok(redo_operation) = serde_json::from_str::<Value>(&redo_json) {
-                op_type = op_type.or_else(|| Some(operation_action(&redo_operation).to_string()));
+                op_type = op_type.or_else(|| {
+                    Some(operation_action(&redo_operation).to_string())
+                });
                 timestamp = timestamp.or_else(|| {
                     redo_operation
                         .get("timestamp")
@@ -4972,8 +4800,7 @@ fn list_recovery_entries_from_database(connection: &Connection) -> Result<Value,
         }
         let redo_operation = serde_json::from_str::<Value>(&redo_json).unwrap_or(Value::Null);
         let recovery = plan_regeneration::recover_missing_task(connection, &redo_operation)?;
-        let (restored_item_count, preview) =
-            summarize_undo_operation(recovery.as_ref().unwrap_or(&undo_operation));
+        let (restored_item_count, preview) = summarize_undo_operation(recovery.as_ref().unwrap_or(&undo_operation));
 
         entries.push(json!({
             "historyId": id,
@@ -5051,8 +4878,9 @@ fn search_recovery_history_from_database(
 
         if operation_type.is_none() || timestamp.is_none() {
             if let Ok(redo_operation) = serde_json::from_str::<Value>(&redo_json) {
-                operation_type =
-                    operation_type.or_else(|| Some(operation_action(&redo_operation).to_string()));
+                operation_type = operation_type.or_else(|| {
+                    Some(operation_action(&redo_operation).to_string())
+                });
                 timestamp = timestamp.or_else(|| {
                     redo_operation
                         .get("timestamp")
@@ -5187,17 +5015,14 @@ fn count_plan_item_subtree(item: &Value, count: &mut i64, preview: &mut String) 
 
 fn apply_operation(tx: &Connection, operation: &Value) -> Result<(), String> {
     let operation_type = required_string(operation, "type")?;
-    let resolved_payload =
-        plan_regeneration::resolve_payload(tx, required_value(operation, "payload")?)?;
+    let resolved_payload = plan_regeneration::resolve_payload(tx, required_value(operation, "payload")?)?;
     let payload = &resolved_payload;
 
     let result = match operation_type {
         "batch" => {
             if let Some(replay) = plan_regeneration::legacy_undo_batch(tx, payload)? {
                 apply_operation(tx, &replay)?;
-                if let Some(changes) = payload.get("entityChanges") {
-                    apply_entity_changes(tx, changes)?;
-                }
+                if let Some(changes) = payload.get("entityChanges") { apply_entity_changes(tx, changes)?; }
                 return Ok(());
             }
             for (index, nested_operation) in
@@ -5328,20 +5153,15 @@ fn apply_operation(tx: &Connection, operation: &Value) -> Result<(), String> {
         "split_plan_item" => split_plan_item_row(tx, payload),
         "undo_split_plan_item" => {
             plan_regeneration::forget_deleted(tx, required_string(payload, "newItemId")?)?;
-            tx.execute(
-                "delete from plan_items where id = ?1",
-                params![required_string(payload, "newItemId")?],
-            )
-            .map_err(|error| error.to_string())?;
+            tx.execute("delete from plan_items where id = ?1", params![required_string(payload, "newItemId")?])
+                .map_err(|error| error.to_string())?;
             if plan_item_plan_id_if_exists(tx, required_string(payload, "itemId")?)?.as_deref()
                 == Some(required_string(payload, "planId")?)
             {
-                for operation in required_array(payload, "operations")? {
-                    apply_operation(tx, operation)?;
-                }
+                for operation in required_array(payload, "operations")? { apply_operation(tx, operation)?; }
             }
             Ok(())
-        }
+        },
         "backspace_plan_item_at_start" => {
             backspace_plan_item_at_start_row(tx, payload)?;
             complete_plan_item_parents(tx, payload)
@@ -5570,21 +5390,15 @@ fn apply_operation(tx: &Connection, operation: &Value) -> Result<(), String> {
         "patch_template_option" => patch_template_option(tx, payload),
         "split_template_item" => split_template_item_row(tx, payload),
         "undo_split_template_item" => {
-            tx.execute(
-                "delete from template_items where id = ?1",
-                params![required_string(payload, "newItemId")?],
-            )
-            .map_err(|error| error.to_string())?;
-            if template_item_template_id_if_exists(tx, required_string(payload, "itemId")?)?
-                .as_deref()
+            tx.execute("delete from template_items where id = ?1", params![required_string(payload, "newItemId")?])
+                .map_err(|error| error.to_string())?;
+            if template_item_template_id_if_exists(tx, required_string(payload, "itemId")?)?.as_deref()
                 == Some(required_string(payload, "templateId")?)
             {
-                for operation in required_array(payload, "operations")? {
-                    apply_operation(tx, operation)?;
-                }
+                for operation in required_array(payload, "operations")? { apply_operation(tx, operation)?; }
             }
             Ok(())
-        }
+        },
         "backspace_template_option_at_start" => backspace_template_option_at_start_row(tx, payload),
         "delete_template_option" => {
             tx.execute(
@@ -5606,7 +5420,7 @@ fn apply_operation(tx: &Connection, operation: &Value) -> Result<(), String> {
                 sync::entities::restore(tx, entities)?;
             }
             Ok(())
-        }
+        },
         "insert_template_option_at" => insert_template_option(
             tx,
             required_string(payload, "itemId")?,
@@ -5624,16 +5438,12 @@ fn apply_operation(tx: &Connection, operation: &Value) -> Result<(), String> {
             })
         }
         "move_image" => {
-            for nested in required_array(payload, "operations")? {
-                apply_operation(tx, nested)?;
-            }
+            for nested in required_array(payload, "operations")? { apply_operation(tx, nested)?; }
             Ok(())
         }
         "apply_entity_changes" | "add_image" => Ok(()),
         other if is_lists_metrics_operation(other) => Ok(()),
-        other => Err(format!(
-            "Update required: unsupported operation type: {other}"
-        )),
+        other => Err(format!("Update required: unsupported operation type: {other}")),
     };
 
     result?;
@@ -5678,16 +5488,10 @@ fn is_history_operation(operation_type: &str) -> bool {
 // Undo must never take back a Situate rule or hand back a pass.
 fn is_situate_rules_operation(operation: &Value) -> bool {
     let changes = &operation["payload"]["entityChanges"];
-    let touches = |list: &str| {
-        changes[list].as_array().map(|entries| {
-            entries
-                .iter()
-                .all(|entry| entry["collection"] == "situateRules")
-        })
-    };
-    changes["upserts"]
-        .as_array()
-        .is_some_and(|upserts| !upserts.is_empty())
+    let touches = |list: &str| changes[list].as_array().map(|entries| {
+        entries.iter().all(|entry| entry["collection"] == "situateRules")
+    });
+    changes["upserts"].as_array().is_some_and(|upserts| !upserts.is_empty())
         && touches("upserts") == Some(true)
         && touches("deletes").unwrap_or(true)
 }
@@ -5702,18 +5506,12 @@ fn current_entity(
             "select position, value_json from state_entities
              where collection = ?1 and entity_key = ?2",
             params![collection, key],
-            |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, rusqlite::types::Value>(1)?,
-                ))
-            },
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, rusqlite::types::Value>(1)?)),
         )
         .optional()
         .map_err(|error| error.to_string())?
         .map(|(position, raw)| {
-            list_storage::Reader::new(connection)
-                .read(raw)
+            list_storage::Reader::new(connection).read(raw)
                 .map(|value| (position, value))
                 .map_err(|error| error.to_string())
         })
@@ -5733,9 +5531,7 @@ fn inverse_entity_changes(connection: &Connection, changes: &Value) -> Result<Va
         let collection = required_string(item, "collection")?;
         // Undo removes an occurrence, never immutable bytes another occurrence
         // or redo entry can still need. Checkpoint collection owns byte deletion.
-        if collection == "images" {
-            continue;
-        }
+        if collection == "images" { continue; }
         let key = required_string(item, "key")?;
         if !valid_entity_collection(collection) {
             return Err(format!("Unsupported entity collection: {collection}"));
@@ -5754,9 +5550,7 @@ fn inverse_entity_changes(connection: &Connection, changes: &Value) -> Result<Va
         let collection = required_string(item, "collection")?;
         // Undo removes an occurrence, never immutable bytes another occurrence
         // or redo entry can still need. Checkpoint collection owns byte deletion.
-        if collection == "images" {
-            continue;
-        }
+        if collection == "images" { continue; }
         let key = required_string(item, "key")?;
         if !valid_entity_collection(collection) {
             return Err(format!("Unsupported entity collection: {collection}"));
@@ -5840,8 +5634,7 @@ fn build_domain_undo_operation(
     operation: &Value,
 ) -> Result<Option<Value>, String> {
     let operation_type = required_string(operation, "type")?;
-    let resolved_payload =
-        plan_regeneration::resolve_payload(connection, required_value(operation, "payload")?)?;
+    let resolved_payload = plan_regeneration::resolve_payload(connection, required_value(operation, "payload")?)?;
     let payload = &resolved_payload;
 
     match operation_type {
@@ -5850,14 +5643,9 @@ fn build_domain_undo_operation(
             // original fields before applying either edit, then reverse them.
             let mut undo = Vec::new();
             for nested in required_array(payload, "operations")?.iter().rev() {
-                if let Some(operation) = build_domain_undo_operation(connection, nested)? {
-                    undo.push(operation);
-                }
+                if let Some(operation) = build_domain_undo_operation(connection, nested)? { undo.push(operation); }
             }
-            Ok(Some(storage_operation(
-                "batch",
-                json!({ "operations": undo }),
-            )))
+            Ok(Some(storage_operation("batch", json!({ "operations": undo }))))
         }
         "batch" => build_batch_undo_operation(connection, payload),
         "add_image" => Ok(None),
@@ -6454,15 +6242,10 @@ fn build_split_plan_item_undo(
     payload: &Value,
 ) -> Result<Option<Value>, String> {
     let source_id = required_string(payload, "itemId")?;
-    if plan_item_plan_id_if_exists(connection, source_id)?.as_deref()
-        != Some(required_string(payload, "planId")?)
-    {
-        return Ok(Some(storage_operation(
-            "delete_plan_item",
-            json!({
-                "itemId": required_string(required_value(payload, "newItem")?, "id")?
-            }),
-        )));
+    if plan_item_plan_id_if_exists(connection, source_id)?.as_deref() != Some(required_string(payload, "planId")?) {
+        return Ok(Some(storage_operation("delete_plan_item", json!({
+            "itemId": required_string(required_value(payload, "newItem")?, "id")?
+        }))));
     }
     let source_snapshot = if optional_bool(payload, "moveChildrenToNewItem")?.unwrap_or(false) {
         read_plan_item_snapshot(connection, source_id)?
@@ -7324,25 +7107,16 @@ fn upsert_history_entry(
                 let undo = history_batch(undo_operation, &previous.undo_operation);
                 let mut redo = operation.clone();
                 redo["type"] = json!("batch");
-                redo["payload"] =
-                    history_batch(&previous.redo_operation, operation)["payload"].clone();
+                redo["payload"] = history_batch(&previous.redo_operation, operation)["payload"].clone();
                 redo["payload"]["historyGroup"] = json!(group);
                 redo["payload"]["action"] = json!(operation_action(operation));
-                connection
-                    .execute(
-                        "update history_entries set operation_id = ?1, sequence = ?2,
+                connection.execute(
+                    "update history_entries set operation_id = ?1, sequence = ?2,
                      undo_operation_json = ?3, redo_operation_json = ?4, updated_at_ms = ?5
                      where id = ?6",
-                        params![
-                            required_string(operation, "id")?,
-                            required_i64(operation, "sequence")?,
-                            undo.to_string(),
-                            redo.to_string(),
-                            now,
-                            previous.id
-                        ],
-                    )
-                    .map_err(|error| error.to_string())?;
+                    params![required_string(operation, "id")?, required_i64(operation, "sequence")?,
+                        undo.to_string(), redo.to_string(), now, previous.id],
+                ).map_err(|error| error.to_string())?;
                 return Ok(());
             }
         }
@@ -7390,19 +7164,10 @@ fn history_batch(first: &Value, second: &Value) -> Value {
 }
 
 fn operation_action(operation: &Value) -> &str {
-    let kind = operation
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let kind = operation.get("type").and_then(Value::as_str).unwrap_or_default();
     if kind == "apply_entity_changes" || kind == "batch" {
-        operation
-            .get("payload")
-            .and_then(|payload| payload.get("action"))
-            .and_then(Value::as_str)
-            .unwrap_or(kind)
-    } else {
-        kind
-    }
+        operation.get("payload").and_then(|payload| payload.get("action")).and_then(Value::as_str).unwrap_or(kind)
+    } else { kind }
 }
 
 fn destructive_history_operation(operation: &Value) -> bool {
@@ -7410,10 +7175,7 @@ fn destructive_history_operation(operation: &Value) -> bool {
     operation_type.starts_with("delete_")
         || operation_type.starts_with("backspace_")
         || operation_type.starts_with("paste_")
-        || matches!(
-            operation_type,
-            "generate_plan" | "regenerate_plan" | "generate_list"
-        )
+        || matches!(operation_type, "generate_plan" | "regenerate_plan" | "generate_list")
 }
 
 fn prune_history_entries(connection: &Connection, now_ms: i64) -> Result<i64, String> {
@@ -7814,16 +7576,10 @@ fn insert_plan_item(
     item: &Value,
     position: i64,
 ) -> Result<(), String> {
-    let Some(resolved) = plan_regeneration::resolve(connection, plan_id, None)? else {
-        return Ok(());
-    };
+    let Some(resolved) = plan_regeneration::resolve(connection, plan_id, None)? else { return Ok(()); };
     let plan_id = resolved.as_str();
     let parent_id = match parent_id {
-        Some(parent)
-            if plan_item_plan_id_if_exists(connection, parent)?.as_deref() == Some(plan_id) =>
-        {
-            Some(parent)
-        }
+        Some(parent) if plan_item_plan_id_if_exists(connection, parent)?.as_deref() == Some(plan_id) => Some(parent),
         _ => None,
     };
 
@@ -7877,11 +7633,7 @@ fn insert_plan_item(
 fn patch_plan_item(connection: &Connection, payload: &Value) -> Result<(), String> {
     let item_id = required_string(payload, "itemId")?;
     plan_regeneration::restore_edited(connection, item_id)?;
-    connection
-        .execute(
-            "delete from state_entities where collection = 'uneditedPlanItems' and entity_key = ?1",
-            [item_id],
-        )
+    connection.execute("delete from state_entities where collection = 'uneditedPlanItems' and entity_key = ?1", [item_id])
         .map_err(|e| e.to_string())?;
     let patch = required_value(payload, "patch")?;
 
@@ -7991,13 +7743,8 @@ fn split_plan_item_row(connection: &Connection, payload: &Value) -> Result<(), S
     if plan_item_plan_id_if_exists(connection, source_id)?.as_deref() != Some(plan_id) {
         // The anchor determines placement, not whether the independently named
         // new task exists. Protocol 7 makes this replay rule identical on peers.
-        return insert_plan_item(
-            connection,
-            plan_id,
-            None,
-            required_value(payload, "newItem")?,
-            next_plan_item_position(connection, plan_id, None)?,
-        );
+        return insert_plan_item(connection, plan_id, None,
+            required_value(payload, "newItem")?, next_plan_item_position(connection, plan_id, None)?);
     }
     let move_children_to_new_item =
         optional_bool(payload, "moveChildrenToNewItem")?.unwrap_or(false);
@@ -8247,9 +7994,7 @@ fn paste_plan_items_row(
         return Ok(());
     }
     let target_id = match target_id {
-        Some(id) if plan_item_plan_id_if_exists(connection, id)?.as_deref() == Some(plan_id) => {
-            Some(id)
-        }
+        Some(id) if plan_item_plan_id_if_exists(connection, id)?.as_deref() == Some(plan_id) => Some(id),
         _ => None,
     };
 
@@ -8544,13 +8289,8 @@ fn split_template_item_row(connection: &Connection, payload: &Value) -> Result<(
     let template_id = required_string(payload, "templateId")?;
     let source_id = required_string(payload, "itemId")?;
     if template_item_template_id_if_exists(connection, source_id)?.as_deref() != Some(template_id) {
-        return insert_template_item(
-            connection,
-            template_id,
-            None,
-            required_value(payload, "newItem")?,
-            next_template_item_position(connection, template_id, None)?,
-        );
+        return insert_template_item(connection, template_id, None,
+            required_value(payload, "newItem")?, next_template_item_position(connection, template_id, None)?);
     }
     patch_template_option(connection, payload)?;
 
@@ -10731,11 +10471,7 @@ mod android_keystore {
             let result = super::run_android_background_sync_at(data_dir, Path::new(&situate_rules));
             if let Some(directory) = super::app_database_path_from_data_dir(data_dir).parent() {
                 let recorded = result.as_ref().map(|_| ()).map_err(Clone::clone);
-                super::background_sync_status::record(
-                    directory,
-                    super::current_timestamp_ms(),
-                    &recorded,
-                );
+                super::background_sync_status::record(directory, super::current_timestamp_ms(), &recorded);
             }
             result
         }));
@@ -10771,17 +10507,12 @@ mod android_keystore {
             match result {
                 Ok(1) => Ok("Saved the freeze report in Downloads."),
                 Ok(2) => Ok("Report prepared. Choose where to save or share it."),
-                _ => {
-                    let _ = env.exception_clear();
-                    Err("Could not save the freeze report.".to_string())
-                }
+                _ => { let _ = env.exception_clear(); Err("Could not save the freeze report.".to_string()) }
             }
         })
     }
 
-    pub(super) fn with_env<T>(
-        f: impl FnOnce(&mut JNIEnv) -> Result<T, String>,
-    ) -> Result<T, String> {
+    pub(super) fn with_env<T>(f: impl FnOnce(&mut JNIEnv) -> Result<T, String>) -> Result<T, String> {
         let vm = JAVA_VM
             .get()
             .ok_or_else(|| "The Java VM was not captured when the library loaded.".to_string())?;
@@ -11201,9 +10932,7 @@ async fn sync_enable_primary(
     relay_url: Option<String>,
 ) -> Result<SyncSettings, String> {
     let pairing_code = normalize_sync_pairing_code(&pairing_code)?;
-    let relay_url = relay_url
-        .map(|url| normalize_sync_relay_url(&url))
-        .transpose()?;
+    let relay_url = relay_url.map(|url| normalize_sync_relay_url(&url)).transpose()?;
     run_database_task(move || {
         sync::lan_service::forget_key();
         let connection = open_database(&app)?;
@@ -11230,9 +10959,7 @@ async fn sync_enable_joiner(
     relay_url: Option<String>,
 ) -> Result<SyncSettings, String> {
     let pairing_code = normalize_sync_pairing_code(&pairing_code)?;
-    let relay_url = relay_url
-        .map(|url| normalize_sync_relay_url(&url))
-        .transpose()?;
+    let relay_url = relay_url.map(|url| normalize_sync_relay_url(&url)).transpose()?;
     run_database_task(move || {
         sync::lan_service::forget_key();
         let connection = open_database(&app)?;
@@ -11307,7 +11034,11 @@ async fn sync_relay_once(
                 options = options.with_download_cache(sync_download_cache_dir(&data_dir));
             }
             let pass = sync::relay_client::sync_once_with_network_gate(
-                connection, &relay_url, &key, options, gate,
+                connection,
+                &relay_url,
+                &key,
+                options,
+                gate,
             )
             .map_err(sync::Error::into_string)?;
             if pass.checkpoint_committed {
@@ -11451,8 +11182,7 @@ fn record_freeze_diagnostic(event: freeze_diagnostics::WebEvent) {
 #[tauri::command]
 async fn export_freeze_diagnostics() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(freeze_diagnostics::export)
-        .await
-        .map_err(|_| "Could not prepare freeze diagnostics.".to_string())?
+        .await.map_err(|_| "Could not prepare freeze diagnostics.".to_string())?
 }
 
 #[tauri::command]
@@ -11466,19 +11196,12 @@ async fn save_freeze_diagnostics(app: tauri::AppHandle) -> Result<String, String
         }
         #[cfg(not(target_os = "android"))]
         {
-            let directory = app
-                .path()
-                .download_dir()
-                .map_err(|_| "Downloads folder is unavailable.".to_string())?;
-            fs::create_dir_all(&directory)
-                .map_err(|_| "Could not create the report folder.".to_string())?;
-            fs::write(directory.join("balance-freeze-report.json"), report)
-                .map_err(|_| "Could not save the freeze report.".to_string())?;
+            let directory = app.path().download_dir().map_err(|_| "Downloads folder is unavailable.".to_string())?;
+            fs::create_dir_all(&directory).map_err(|_| "Could not create the report folder.".to_string())?;
+            fs::write(directory.join("balance-freeze-report.json"), report).map_err(|_| "Could not save the freeze report.".to_string())?;
             Ok("Saved balance-freeze-report.json in Downloads.".to_string())
         }
-    })
-    .await
-    .map_err(|_| "Could not export freeze diagnostics.".to_string())?
+    }).await.map_err(|_| "Could not export freeze diagnostics.".to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -11523,11 +11246,7 @@ pub fn run() {
         .setup(|app| {
             situate::start(app.handle().clone());
             if let Ok(directory) = app.path().app_data_dir() {
-                freeze_diagnostics::start(
-                    directory.join("freeze-diagnostics"),
-                    app.package_info().version.to_string(),
-                    env!("GIT_COMMIT").to_string(),
-                );
+                freeze_diagnostics::start(directory.join("freeze-diagnostics"), app.package_info().version.to_string(), env!("GIT_COMMIT").to_string());
             }
             #[cfg(target_os = "macos")]
             {
@@ -11610,10 +11329,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && situate::active() {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+                if window.label() == "main" && situate::active() { api.prevent_close(); let _ = window.hide(); }
             }
             #[cfg(target_os = "macos")]
             if matches!(
@@ -11758,14 +11474,10 @@ mod tests {
         )
         .unwrap();
         let expected = read_app_state_from_database(&connection).unwrap().unwrap();
-        let backup = create_daily_database_backup_if_due(
-            &connection,
-            &database.path,
-            &key,
-            1_800_000_000_000,
-        )
-        .unwrap()
-        .unwrap();
+        let backup =
+            create_daily_database_backup_if_due(&connection, &database.path, &key, 1_800_000_000_000)
+                .unwrap()
+                .unwrap();
         replace_app_state(&mut connection, &test_state("After deletion")).unwrap();
         drop(connection);
         let live_bytes = fs::read(&database.path).unwrap();
@@ -11784,25 +11496,9 @@ mod tests {
         assert_eq!(content["plans"], expected["plans"]);
         assert_eq!(content["templates"], expected["templates"]);
         assert_eq!(
-            content
-                .as_object()
-                .unwrap()
-                .keys()
-                .map(String::as_str)
-                .collect::<std::collections::BTreeSet<_>>(),
-            [
-                "plans",
-                "templates",
-                "listTemplates",
-                "lists",
-                "metrics",
-                "metricEntries",
-                "notes",
-                "projects",
-                "projectCheckIns"
-            ]
-            .into_iter()
-            .collect::<std::collections::BTreeSet<_>>()
+            content.as_object().unwrap().keys().map(String::as_str).collect::<std::collections::BTreeSet<_>>(),
+            ["plans", "templates", "listTemplates", "lists", "metrics", "metricEntries", "notes", "projects", "projectCheckIns"]
+                .into_iter().collect::<std::collections::BTreeSet<_>>()
         );
         assert!(!content.to_string().contains("synthetic-private-value"));
         assert!(!backup_bytes
@@ -11812,9 +11508,7 @@ mod tests {
         assert_eq!(fs::read(&backup).unwrap(), backup_bytes);
         assert_eq!(directory_entries(), before_names);
 
-        assert!(
-            backup_browser::read_at(&database.path, filename, &generate_recovery_key()).is_err()
-        );
+        assert!(backup_browser::read_at(&database.path, filename, &generate_recovery_key()).is_err());
         // An old key remains usable without changing the live database key.
         assert!(backup_browser::read_at(&database.path, filename, &key).is_ok());
         assert_eq!(fs::read(&backup).unwrap(), backup_bytes);
@@ -11835,8 +11529,7 @@ mod tests {
         ] {
             fs::write(directory.join(name), b"synthetic damaged file").unwrap();
         }
-        let entries =
-            serde_json::to_value(backup_browser::list_at(&database.path).unwrap()).unwrap();
+        let entries = serde_json::to_value(backup_browser::list_at(&database.path).unwrap()).unwrap();
         assert_eq!(entries.as_array().unwrap().len(), 3);
         assert_eq!(entries[0]["createdAtMs"], 300);
         assert_eq!(entries[2]["createdAtMs"], 100);
@@ -11869,8 +11562,7 @@ mod tests {
                 .unwrap();
             assert!(backup_browser::list_at(&database.path).is_err());
             assert!(
-                backup_browser::read_at(&database.path, "balance-daily-1-100.sqlite3", &key)
-                    .is_err()
+                backup_browser::read_at(&database.path, "balance-daily-1-100.sqlite3", &key).is_err()
             );
         }
     }
@@ -12002,15 +11694,13 @@ mod tests {
         let current = semver::Version::parse("0.4.4").unwrap();
 
         let newer = available_update(&current, release("v0.5.0"))
-            .unwrap()
-            .unwrap();
+        .unwrap()
+        .unwrap();
         assert_eq!(newer.version, "0.5.0");
         assert_eq!(newer.url, GITHUB_LATEST_RELEASE_URL);
 
         for tag_name in ["v0.4.4", "v0.4.3"] {
-            assert!(available_update(&current, release(tag_name))
-                .unwrap()
-                .is_none());
+            assert!(available_update(&current, release(tag_name)).unwrap().is_none());
         }
     }
 
@@ -12091,10 +11781,7 @@ mod tests {
     fn siri_queue_retains_unacknowledged_urls_only() {
         let first = "balance://add?text=Synthetic&request=queue-first".to_string();
         let second = "balance://add?text=Synthetic&request=queue-second".to_string();
-        PENDING_DEEP_LINKS
-            .lock()
-            .unwrap()
-            .extend([first.clone(), second.clone()]);
+        PENDING_DEEP_LINKS.lock().unwrap().extend([first.clone(), second.clone()]);
         assert_eq!(pending_deep_links(), vec![first.clone(), second.clone()]);
         assert_eq!(pending_deep_links(), vec![first.clone(), second.clone()]);
         acknowledge_deep_link(first);
@@ -12139,25 +11826,15 @@ mod tests {
         operation["sequence"] = json!(3);
         operation["payload"]["date"] = json!("2026-05-23");
         assert!(!persist_operation_once(&mut connection, &operation).unwrap());
-        assert_eq!(
-            read_app_state_from_database(&connection).unwrap().unwrap(),
-            added
-        );
-        undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        assert_eq!(read_app_state_from_database(&connection).unwrap().unwrap(), added);
+        undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert!(siri_request_processed(&connection, "durable-request").unwrap());
         assert!(!persist_operation_once(&mut connection, &operation).unwrap());
-        redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         sync::checkpoint_operation_log_preserving_history(&connection).unwrap();
         assert!(siri_request_processed(&connection, "durable-request").unwrap());
         assert!(!persist_operation_once(&mut connection, &operation).unwrap());
-        assert_eq!(
-            read_app_state_from_database(&connection).unwrap().unwrap()["plans"],
-            added["plans"]
-        );
+        assert_eq!(read_app_state_from_database(&connection).unwrap().unwrap()["plans"], added["plans"]);
     }
 
     #[test]
@@ -12166,25 +11843,16 @@ mod tests {
         let database = TestDatabase::new("siri-receipt-upgrade");
         let mut connection = open_database_at(&database.path, &key).unwrap();
         replace_app_state(&mut connection, &test_state("Synthetic legacy state")).unwrap();
-        upsert_operation(
-            &connection,
-            &json!({
-                "id": "legacy-siri", "deviceId": "device_test", "sequence": 2,
-                "type": "add_plan_item_from_siri", "timestamp": "2026-05-21T12:00:00Z",
-                "payload": { "requestId": "legacy-request", "text": "Synthetic text" }
-            }),
-        )
-        .unwrap();
+        upsert_operation(&connection, &json!({
+            "id": "legacy-siri", "deviceId": "device_test", "sequence": 2,
+            "type": "add_plan_item_from_siri", "timestamp": "2026-05-21T12:00:00Z",
+            "payload": { "requestId": "legacy-request", "text": "Synthetic text" }
+        })).unwrap();
         delete_metadata(&connection, "siri_receipts_migrated").unwrap();
         drop(connection);
         let connection = open_database_at(&database.path, &key).unwrap();
         assert!(siri_request_processed(&connection, "legacy-request").unwrap());
-        assert_eq!(
-            metadata_value(&connection, "siri_request:legacy-request")
-                .unwrap()
-                .as_deref(),
-            Some("1")
-        );
+        assert_eq!(metadata_value(&connection, "siri_request:legacy-request").unwrap().as_deref(), Some("1"));
         sync::checkpoint_operation_log_preserving_history(&connection).unwrap();
         assert!(siri_request_processed(&connection, "legacy-request").unwrap());
     }
@@ -12907,8 +12575,7 @@ mod tests {
         let recovery_key = generate_recovery_key();
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let mut state = test_state("Synthetic projects");
-        state["projects"] =
-            json!([{"id": "project-test", "name": "Synthetic garden", "archived": false}]);
+        state["projects"] = json!([{"id": "project-test", "name": "Synthetic garden", "archived": false}]);
         state["projectCheckIns"] = json!([]);
         replace_app_state(&mut connection, &state).unwrap();
         let entry = json!({"id": "checkin-test", "projectId": "project-test", "progress": 35, "heart": 80, "createdAt": "2026-09-07T12:00:00Z"});
@@ -12925,14 +12592,10 @@ mod tests {
         let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(loaded["projects"], state["projects"]);
         assert_eq!(loaded["projectCheckIns"], json!([entry]));
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["projectCheckIns"], json!([]));
         assert_eq!(undone["projects"], state["projects"]);
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["projectCheckIns"], json!([entry]));
     }
 
@@ -12957,13 +12620,9 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(loaded["templateQuestions"], json!([question]));
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["templateQuestions"], json!([]));
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["templateQuestions"], json!([question]));
     }
 
@@ -12978,10 +12637,7 @@ mod tests {
         let initial = read(&connection);
         let full = parse(&state_changes::response(&initial, None, None).unwrap());
         // The frontend's first read is byte-identical to the legacy command.
-        assert_eq!(
-            serde_json::to_string(&full["state"]).unwrap(),
-            initial.to_string()
-        );
+        assert_eq!(serde_json::to_string(&full["state"]).unwrap(), initial.to_string());
         let mut known = known_from_full(&full);
         let mut held = initial;
 
@@ -13009,14 +12665,10 @@ mod tests {
             }));
         }
         steps.push(Box::new(|connection| {
-            undo_last_operation_in_database(connection)
-                .unwrap()
-                .unwrap();
+            undo_last_operation_in_database(connection).unwrap().unwrap();
         }));
         steps.push(Box::new(|connection| {
-            redo_last_operation_in_database(connection)
-                .unwrap()
-                .unwrap();
+            redo_last_operation_in_database(connection).unwrap().unwrap();
         }));
         steps.push(Box::new(|connection| {
             sync::checkpoint_operation_log_preserving_history(connection).unwrap();
@@ -13031,43 +12683,21 @@ mod tests {
             known = merged_known;
         }
         // An unchanged database resends no records.
-        let unchanged =
-            parse(&state_changes::response(&read(&connection), Some(&known), None).unwrap());
+        let unchanged = parse(&state_changes::response(&read(&connection), Some(&known), None).unwrap());
         assert_eq!(unchanged["changes"]["collections"], json!({}));
         assert_eq!(unchanged["changes"]["valueHashes"], json!({}));
         // A store that holds the current revision is told so without a read;
         // any write moves the revision and returns only the changed records.
         let revision = state_revision(&connection).unwrap();
-        let current = parse(
-            &workspace_response(
-                read_workspace_from(&connection, Some(revision)).unwrap(),
-                Some(&known),
-            )
-            .unwrap(),
-        );
+        let current = parse(&workspace_response(read_workspace_from(&connection, Some(revision)).unwrap(), Some(&known)).unwrap());
         assert_eq!(current, json!({"current": true}));
         let edit = json!({"id": "op_device_test_9", "deviceId": "device_test", "sequence": 9,
             "type": "patch_plan_item", "timestamp": "2026-05-21T12:05:00Z",
             "payload": {"planId": "plan_today", "itemId": "plan_item_wake", "patch": {"text": "Synthetic revision edit"}}});
         persist_operation_to_database(&mut connection, &edit).unwrap();
-        let changed = parse(
-            &workspace_response(
-                read_workspace_from(&connection, Some(revision)).unwrap(),
-                Some(&known),
-            )
-            .unwrap(),
-        );
-        assert_eq!(
-            changed["revision"],
-            json!(state_revision(&connection).unwrap())
-        );
-        assert_eq!(
-            changed["changes"]["collections"]["plans"]["records"]
-                .as_array()
-                .unwrap()
-                .len(),
-            1
-        );
+        let changed = parse(&workspace_response(read_workspace_from(&connection, Some(revision)).unwrap(), Some(&known)).unwrap());
+        assert_eq!(changed["revision"], json!(state_revision(&connection).unwrap()));
+        assert_eq!(changed["changes"]["collections"]["plans"]["records"].as_array().unwrap().len(), 1);
     }
 
     #[test]
@@ -13091,13 +12721,9 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(loaded["templateItemConditions"], json!([condition]));
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["templateItemConditions"], json!([]));
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["templateItemConditions"], json!([condition]));
     }
 
@@ -13122,13 +12748,9 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(loaded["dayTemplateArchives"], json!([archive]));
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["dayTemplateArchives"], json!([]));
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["dayTemplateArchives"], json!([archive]));
     }
 
@@ -13139,8 +12761,7 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let state = test_state("Synthetic note resurfacing");
         replace_app_state(&mut connection, &state).unwrap();
-        let record =
-            json!({"id": "note_test", "days": 91, "last": "2026-11-05", "next": "2027-02-01"});
+        let record = json!({"id": "note_test", "days": 91, "last": "2026-11-05", "next": "2027-02-01"});
         let operation = json!({
             "id": "note-resurfacing-op", "deviceId": "device_test", "sequence": 2,
             "type": "apply_entity_changes", "timestamp": "2026-11-05T08:00:00Z",
@@ -13154,13 +12775,9 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(loaded["noteResurfacing"], json!([record]));
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["noteResurfacing"], json!([]));
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["noteResurfacing"], json!([record]));
     }
 
@@ -13188,13 +12805,9 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(loaded["ideaBuckets"], json!([group]));
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["ideaBuckets"], json!([]));
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["ideaBuckets"], json!([group]));
     }
 
@@ -13228,9 +12841,7 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let loaded = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(loaded["situateRules"], json!([rules]));
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["ideaBuckets"], json!([]));
         assert_eq!(undone["situateRules"], json!([rules]));
     }
@@ -13243,8 +12854,7 @@ mod tests {
         replace_app_state(&mut connection, &test_state("Synthetic voice clips")).unwrap();
         let idea = json!({"id": "idea_voice", "text": "", "html": "", "done": false,
             "startMinutes": null, "endMinutes": null, "children": [], "bucketedAt": "2026-10-27T08:00:00Z"});
-        let proposition =
-            json!({"id": "bucket_proposition", "kind": "proposition", "items": [idea]});
+        let proposition = json!({"id": "bucket_proposition", "kind": "proposition", "items": [idea]});
         let clip = json!({"id": "voice_test", "ideaId": "idea_voice", "dataURL": "data:audio/webm;codecs=opus;base64,GkXfow==",
             "durationMs": 1200, "peaks": [0, 128, 255], "createdAt": "2026-10-27T08:00:00Z"});
         let add = json!({
@@ -13275,17 +12885,10 @@ mod tests {
         persist_operation_to_database(&mut connection, &sort).unwrap();
         drop(connection);
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
-        assert_eq!(
-            read_app_state_from_database(&connection).unwrap().unwrap()["voiceClips"],
-            json!([])
-        );
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        assert_eq!(read_app_state_from_database(&connection).unwrap().unwrap()["voiceClips"], json!([]));
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["voiceClips"], json!([clip]));
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["voiceClips"], json!([]));
     }
 
@@ -13300,12 +12903,10 @@ mod tests {
         let transcribed = json!({"id": "voice_test", "ideaId": "idea_voice", "dataURL": "data:audio/webm;base64,",
             "durationMs": 1200, "peaks": [0], "createdAt": "2026-10-27T08:00:00Z",
             "transcript": {"text": "Synthetic", "words": [], "model": "test", "transcribedAt": "2026-10-27T08:01:00Z"}});
-        let operation = |id: &str, sequence: i64, payload: Value| {
-            json!({
-                "id": id, "deviceId": "device_test", "sequence": sequence,
-                "type": "apply_entity_changes", "timestamp": "2026-10-27T08:00:00Z", "payload": payload,
-            })
-        };
+        let operation = |id: &str, sequence: i64, payload: Value| json!({
+            "id": id, "deviceId": "device_test", "sequence": sequence,
+            "type": "apply_entity_changes", "timestamp": "2026-10-27T08:00:00Z", "payload": payload,
+        });
         persist_operation_to_database(&mut connection, &operation("voice-op-1", 2, json!({"action": "add_voice_idea",
             "entityChanges": {"version": 2, "deletes": [], "upserts": [{"collection": "voiceClips", "key": "voice_test",
                 "position": 0, "value": clip, "patches": [sync::entities::diff(&Value::Null, &clip)]}]}}))).unwrap();
@@ -13313,16 +12914,10 @@ mod tests {
             "undoable": false, "entityChanges": {"version": 2, "deletes": [], "upserts": [{"collection": "voiceClips",
                 "key": "voice_test", "position": null, "value": transcribed, "patches": [sync::entities::diff(&clip, &transcribed)]}]}}))).unwrap();
         // Undo passes the transcript by and removes the recording.
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(undone["voiceClips"], json!([]));
-        assert!(undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .is_none());
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        assert!(undo_last_operation_in_database(&mut connection).unwrap().is_none());
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(redone["voiceClips"], json!([transcribed]));
     }
 
@@ -13336,43 +12931,22 @@ mod tests {
         state["taskNotifications"] = json!([record]);
         replace_app_state(&mut connection, &state).unwrap();
         plan_regeneration::alias(&connection, "synthetic-plan-alias", "2026-05-21").unwrap();
-        assert_eq!(
-            task_notifications::pending(&connection, 1000)
-                .unwrap()
-                .len(),
-            1
-        );
-        assert!(task_notifications::pending(&connection, 2000000000000)
-            .unwrap()
-            .is_empty());
+        assert_eq!(task_notifications::pending(&connection, 1000).unwrap().len(), 1);
+        assert!(task_notifications::pending(&connection, 2000000000000).unwrap().is_empty());
         let operation = json!({"id":"op_notification_delete", "deviceId":"device_test", "sequence":2,
             "type":"delete_plan_item", "timestamp":"2026-10-01T12:00:00Z",
             "payload":{"planId":"plan_today", "itemId":"plan_item_wake"}});
         persist_operation_to_database(&mut connection, &operation).unwrap();
-        assert!(task_notifications::pending(&connection, 1000)
-            .unwrap()
-            .is_empty());
+        assert!(task_notifications::pending(&connection, 1000).unwrap().is_empty());
         undo_last_operation_in_database(&mut connection).unwrap();
-        assert_eq!(
-            task_notifications::pending(&connection, 1000)
-                .unwrap()
-                .len(),
-            1
-        );
+        assert_eq!(task_notifications::pending(&connection, 1000).unwrap().len(), 1);
         redo_last_operation_in_database(&mut connection).unwrap();
-        assert!(task_notifications::pending(&connection, 1000)
-            .unwrap()
-            .is_empty());
+        assert!(task_notifications::pending(&connection, 1000).unwrap().is_empty());
         sync::checkpoint_operation_log_preserving_history(&connection).unwrap();
         drop(connection);
         let connection = open_database_at(&database.path, &key).unwrap();
-        assert_eq!(
-            read_app_state_from_database(&connection).unwrap().unwrap()["taskNotifications"],
-            json!([record])
-        );
-        assert!(task_notifications::pending(&connection, 1000)
-            .unwrap()
-            .is_empty());
+        assert_eq!(read_app_state_from_database(&connection).unwrap().unwrap()["taskNotifications"], json!([record]));
+        assert!(task_notifications::pending(&connection, 1000).unwrap().is_empty());
     }
 
     #[test]
@@ -14189,10 +13763,7 @@ mod tests {
         let empty = state_revision(&connection).unwrap();
         replace_app_state(&mut connection, &test_state("Revision test")).unwrap();
         let replaced = state_revision(&connection).unwrap();
-        assert!(
-            replaced > empty,
-            "replacing the workspace must invalidate every snapshot"
-        );
+        assert!(replaced > empty, "replacing the workspace must invalidate every snapshot");
 
         let edit = json!({
             "id": "op_device_test_2", "deviceId": "device_test", "sequence": 2,
@@ -14205,15 +13776,9 @@ mod tests {
         read_app_state_from_database(&connection).unwrap().unwrap();
         drop(connection);
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
-        assert_eq!(
-            state_revision(&connection).unwrap(),
-            edited,
-            "opening and reading are not changes"
-        );
+        assert_eq!(state_revision(&connection).unwrap(), edited, "opening and reading are not changes");
 
-        undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         let undone = state_revision(&connection).unwrap();
         assert!(undone > edited);
         sync::checkpoint_operation_log_preserving_history(&connection).unwrap();
@@ -15453,12 +15018,7 @@ mod tests {
         state["notes"] = json!([note]);
         replace_app_state(&mut connection, &state).unwrap();
         let mut authored = Vec::new();
-        for (sequence, text, group) in [
-            (2, "a", "typing"),
-            (3, "ab", "typing"),
-            (4, "abc", "typing"),
-            (5, "abc pasted", "paste"),
-        ] {
+        for (sequence, text, group) in [(2, "a", "typing"), (3, "ab", "typing"), (4, "abc", "typing"), (5, "abc pasted", "paste")] {
             let before = note.clone();
             note["items"][0]["text"] = json!(text);
             note["items"][0]["html"] = json!(text);
@@ -15474,63 +15034,30 @@ mod tests {
         }
         let retained = read_operations(&connection).unwrap();
         for operation in &authored {
-            let saved = retained
-                .iter()
-                .find(|saved| saved["id"] == operation["id"])
-                .unwrap();
+            let saved = retained.iter().find(|saved| saved["id"] == operation["id"]).unwrap();
             assert_eq!(saved["payload"], operation["payload"]);
         }
-        assert_eq!(
-            inspect_history_entries_from_database(&connection, 100)
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .len(),
-            2
-        );
+        assert_eq!(inspect_history_entries_from_database(&connection, 100).unwrap().as_array().unwrap().len(), 2);
         // Model a field supplied by a newer client after the edits were authored.
         note["items"][0]["futureColor"] = json!("blue");
         replace_entity_collection(&connection, "notes", &[note.clone()]).unwrap();
         sync::checkpoint_operation_log_preserving_history(&connection).unwrap();
         drop(connection);
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
-        let pasted = undo_last_operation_for_ui(&mut connection, Some("op_device_test_5"))
-            .unwrap()
-            .unwrap();
+        let pasted = undo_last_operation_for_ui(&mut connection, Some("op_device_test_5")).unwrap().unwrap();
         assert!(pasted["state"].is_null());
-        assert_eq!(
-            current_entity(&connection, "notes", "note_test")
-                .unwrap()
-                .unwrap()
-                .1["items"][0]["text"],
-            "abc"
-        );
-        let typing = undo_last_operation_for_ui(&mut connection, Some("op_device_test_4"))
-            .unwrap()
-            .unwrap();
+        assert_eq!(current_entity(&connection, "notes", "note_test").unwrap().unwrap().1["items"][0]["text"], "abc");
+        let typing = undo_last_operation_for_ui(&mut connection, Some("op_device_test_4")).unwrap().unwrap();
         assert!(typing["state"].is_null());
         assert_eq!(typing["operationType"], "patch_note_item");
-        let undone = current_entity(&connection, "notes", "note_test")
-            .unwrap()
-            .unwrap()
-            .1;
+        let undone = current_entity(&connection, "notes", "note_test").unwrap().unwrap().1;
         assert_eq!(undone["items"][0]["text"], "");
         assert_eq!(undone["items"][0]["futureColor"], "blue");
         // An empty frontend cache reads the grouped result correctly after restart too.
-        let redone = redo_last_operation_for_ui(&mut connection, None)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_for_ui(&mut connection, None).unwrap().unwrap();
         assert_eq!(redone["state"]["notes"][0]["items"][0]["text"], "abc");
-        redo_last_operation_for_ui(&mut connection, Some("op_device_test_5"))
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            current_entity(&connection, "notes", "note_test")
-                .unwrap()
-                .unwrap()
-                .1,
-            note
-        );
+        redo_last_operation_for_ui(&mut connection, Some("op_device_test_5")).unwrap().unwrap();
+        assert_eq!(current_entity(&connection, "notes", "note_test").unwrap().unwrap().1, note);
     }
 
     #[test]
@@ -15692,18 +15219,15 @@ mod tests {
         let recovery_key = generate_recovery_key();
         let mut state = test_state("Block move test");
         for id in ["plan_item_second", "plan_item_third", "plan_item_fourth"] {
-            state["plans"][0]["items"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({
-                    "id": id,
-                    "text": id,
-                    "html": id,
-                    "done": false,
-                    "startMinutes": null,
-                    "endMinutes": null,
-                    "children": []
-                }));
+            state["plans"][0]["items"].as_array_mut().unwrap().push(json!({
+                "id": id,
+                "text": id,
+                "html": id,
+                "done": false,
+                "startMinutes": null,
+                "endMinutes": null,
+                "children": []
+            }));
         }
 
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
@@ -15738,38 +15262,19 @@ mod tests {
         let moved = read_app_state_from_database(&connection).unwrap().unwrap();
         assert_eq!(
             top_plan_item_ids(&moved),
-            [
-                "plan_item_third",
-                "plan_item_fourth",
-                "plan_item_wake",
-                "plan_item_second"
-            ]
+            ["plan_item_third", "plan_item_fourth", "plan_item_wake", "plan_item_second"]
         );
 
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(
             top_plan_item_ids(&undone),
-            [
-                "plan_item_wake",
-                "plan_item_second",
-                "plan_item_third",
-                "plan_item_fourth"
-            ]
+            ["plan_item_wake", "plan_item_second", "plan_item_third", "plan_item_fourth"]
         );
 
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(
             top_plan_item_ids(&redone),
-            [
-                "plan_item_third",
-                "plan_item_fourth",
-                "plan_item_wake",
-                "plan_item_second"
-            ]
+            ["plan_item_third", "plan_item_fourth", "plan_item_wake", "plan_item_second"]
         );
     }
 
@@ -16379,10 +15884,7 @@ mod tests {
             "Wake up"
         );
 
-        assert_eq!(
-            undone["templates"][0]["items"][0]["options"][0]["probability"],
-            65.0
-        );
+        assert_eq!(undone["templates"][0]["items"][0]["options"][0]["probability"], 65.0);
         let redone = redo_last_operation_in_database(&mut connection)
             .unwrap()
             .unwrap();
@@ -16406,19 +15908,12 @@ mod tests {
         let mut connection = open_database_at(&database.path, &recovery_key).unwrap();
         let mut initial = test_state("Template option split test");
         let option = |id: &str, text: &str, probability: f64| json!({ "id": id, "text": text, "html": text, "probability": probability });
-        initial["templates"][0]["items"][0]["options"] = json!([
-            option("walk", "Walk", 50.0),
-            option("run", "Run fast", 30.0),
-            option("swim", "Swim", 20.0)
-        ]);
+        initial["templates"][0]["items"][0]["options"] =
+            json!([option("walk", "Walk", 50.0), option("run", "Run fast", 30.0), option("swim", "Swim", 20.0)]);
         replace_app_state(&mut connection, &initial).unwrap();
         let target = |extra: Value| {
-            let mut payload =
-                json!({ "templateId": "template_default", "itemId": "template_item_wake" });
-            payload
-                .as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
+            let mut payload = json!({ "templateId": "template_default", "itemId": "template_item_wake" });
+            payload.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
             payload
         };
 
@@ -16433,24 +15928,12 @@ mod tests {
             ] }
         })).unwrap();
 
-        let split = json!([
-            option("walk", "Walk", 50.0),
-            option("run", "Run", 30.0),
-            option("fast", "fast", 0.0),
-            option("swim", "Swim", 20.0)
-        ]);
+        let split = json!([option("walk", "Walk", 50.0), option("run", "Run", 30.0), option("fast", "fast", 0.0), option("swim", "Swim", 20.0)]);
         let options = |state: &Value| state["templates"][0]["items"][0]["options"].clone();
-        assert_eq!(
-            options(&read_app_state_from_database(&connection).unwrap().unwrap()),
-            split
-        );
-        let undone = undo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        assert_eq!(options(&read_app_state_from_database(&connection).unwrap().unwrap()), split);
+        let undone = undo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(options(&undone), options(&initial));
-        let redone = redo_last_operation_in_database(&mut connection)
-            .unwrap()
-            .unwrap();
+        let redone = redo_last_operation_in_database(&mut connection).unwrap().unwrap();
         assert_eq!(options(&redone), split);
     }
 
@@ -16467,23 +15950,12 @@ mod tests {
             replace_app_state(&mut connection, &initial).unwrap();
             sync::enable_primary(&connection).unwrap();
             let deletion = sync::Op {
-                id: "peer-delete-anchor".into(),
-                device_id: "peer".into(),
-                sequence: 1,
+                id: "peer-delete-anchor".into(), device_id: "peer".into(), sequence: 1,
                 op_type: "delete_template_item".into(),
-                timestamp: if deleted_before_split {
-                    "2026-09-09T10:00:00Z"
-                } else {
-                    "2026-09-09T12:00:00Z"
-                }
-                .into(),
-                payload_json:
-                    json!({"templateId":"template_default", "itemId":"template_item_wake"})
-                        .to_string(),
+                timestamp: if deleted_before_split { "2026-09-09T10:00:00Z" } else { "2026-09-09T12:00:00Z" }.into(),
+                payload_json: json!({"templateId":"template_default", "itemId":"template_item_wake"}).to_string(),
             };
-            if deleted_before_split {
-                sync::merge_and_rematerialize(&connection, vec![deletion.clone()]).unwrap();
-            }
+            if deleted_before_split { sync::merge_and_rematerialize(&connection, vec![deletion.clone()]).unwrap(); }
             persist_operation_to_database(&mut connection, &json!({
                 "id":"template-split", "deviceId":"device_test", "sequence":1,
                 "timestamp":"2026-09-09T11:00:00Z", "type":"split_template_item",
@@ -16491,25 +15963,12 @@ mod tests {
                     "patch":{"text":"Wake", "html":"Wake"}, "placement":"after",
                     "newItem":{"id":"new-template-task", "options":[{"id":"new-option", "text":" up", "html":" up", "probability":65}], "children":[]}}
             })).unwrap();
-            if !deleted_before_split {
-                sync::merge_and_rematerialize(&connection, vec![deletion]).unwrap();
-            }
-            let read = |conn: &Connection| {
-                read_app_state_from_database(conn).unwrap().unwrap()["templates"][0]["items"]
-                    .clone()
-            };
+            if !deleted_before_split { sync::merge_and_rematerialize(&connection, vec![deletion]).unwrap(); }
+            let read = |conn: &Connection| read_app_state_from_database(conn).unwrap().unwrap()["templates"][0]["items"].clone();
             assert_eq!(read(&connection)[0]["options"][0]["probability"], 65.0);
-            undo_last_operation_in_database(&mut connection)
-                .unwrap()
-                .unwrap();
-            assert_eq!(
-                read(&connection),
-                json!([]),
-                "undo must not resurrect the deleted anchor"
-            );
-            redo_last_operation_in_database(&mut connection)
-                .unwrap()
-                .unwrap();
+            undo_last_operation_in_database(&mut connection).unwrap().unwrap();
+            assert_eq!(read(&connection), json!([]), "undo must not resurrect the deleted anchor");
+            redo_last_operation_in_database(&mut connection).unwrap().unwrap();
             assert_eq!(read(&connection)[0]["options"][0]["probability"], 65.0);
             sync::checkpoint_operation_log_preserving_history(&connection).unwrap();
             drop(connection);
@@ -17362,8 +16821,7 @@ mod tests {
 
     #[test]
     fn foreground_relay_network_wait_yields_database_access() {
-        let mut relay_gate =
-            RelayDatabaseGate::acquire(freeze_diagnostics::DatabaseUser::Relay).unwrap();
+        let mut relay_gate = RelayDatabaseGate::acquire(freeze_diagnostics::DatabaseUser::Relay).unwrap();
         let (sender, receiver) = std::sync::mpsc::channel();
         let waiter = std::thread::spawn(move || {
             let _guard = database_access_guard(freeze_diagnostics::DatabaseUser::App).unwrap();
@@ -17386,23 +16844,21 @@ mod tests {
 
     #[test]
     fn failed_relay_network_wait_reacquires_database_access() {
-        let mut relay_gate =
-            RelayDatabaseGate::acquire(freeze_diagnostics::DatabaseUser::Relay).unwrap();
+        let mut relay_gate = RelayDatabaseGate::acquire(freeze_diagnostics::DatabaseUser::Relay).unwrap();
         let (sender, receiver) = std::sync::mpsc::channel();
         let waiter = std::thread::spawn(move || {
             let _guard = database_access_guard(freeze_diagnostics::DatabaseUser::App).unwrap();
             sender.send(()).unwrap();
         });
-        let result =
-            <RelayDatabaseGate as sync::relay_client::NetworkDatabaseGate>::without_database_lock(
-                &mut relay_gate,
-                || {
-                    receiver
-                        .recv_timeout(Duration::from_secs(1))
-                        .expect("local saves must proceed during failed network waits");
-                    Err::<(), _>(sync::Error::Codec("synthetic network loss".into()))
-                },
-            );
+        let result = <RelayDatabaseGate as sync::relay_client::NetworkDatabaseGate>::without_database_lock(
+            &mut relay_gate,
+            || {
+                receiver
+                    .recv_timeout(Duration::from_secs(1))
+                    .expect("local saves must proceed during failed network waits");
+                Err::<(), _>(sync::Error::Codec("synthetic network loss".into()))
+            },
+        );
         assert!(result.is_err());
         waiter.join().unwrap();
         assert!(
@@ -17568,13 +17024,7 @@ mod tests {
 
         let mut after = read_app_state_from_database(&connection).unwrap().unwrap();
         let items = after["plans"][0]["items"].as_array_mut().unwrap();
-        assert_eq!(
-            items
-                .iter()
-                .filter(|item| item["id"] == "stale_new_item")
-                .count(),
-            1
-        );
+        assert_eq!(items.iter().filter(|item| item["id"] == "stale_new_item").count(), 1);
         items.retain(|item| item["id"] != "stale_new_item");
         assert_eq!(Some(after), before);
     }
@@ -18058,10 +17508,7 @@ mod tests {
         });
         // Emit before every gate so failed runs retain the measurements too.
         eprintln!("THEME_NATIVE_PERF {profile}");
-        assert!(
-            !force_failure,
-            "intentional theme profile diagnostic failure"
-        );
+        assert!(!force_failure, "intentional theme profile diagnostic failure");
         assert!(
             profile["deviceAppearance"]["encryptedMetadataWrite"]["p95Ms"]
                 .as_f64()
@@ -18186,36 +17633,22 @@ mod tests {
         let mut profiles = Vec::new();
         // Compare the old schema with the upgraded schema in the same encrypted
         // fixture and binary. No installed database or widget/keychain access.
-        connection
-            .execute_batch("drop index idx_plan_items_parent_id")
-            .unwrap();
+        connection.execute_batch("drop index idx_plan_items_parent_id").unwrap();
         for indexed in [false, true] {
             if indexed {
                 drop(connection);
                 let started = std::time::Instant::now();
                 connection = open_database_at(&database.path, &key).unwrap();
-                eprintln!(
-                    "PASTE_UNDO_PERF indexUpgradeOpenMs={}",
-                    started.elapsed().as_secs_f64() * 1000.0
-                );
+                eprintln!("PASTE_UNDO_PERF indexUpgradeOpenMs={}", started.elapsed().as_secs_f64() * 1000.0);
                 assert_eq!(read_plans(&connection).unwrap(), before);
             }
             for (placement, child_count) in [("after", 0), ("replace", 0), ("replace", 10)] {
-                let item = |id: String| {
-                    json!({"id": id, "text": "Synthetic pasted task",
+                let item = |id: String| json!({"id": id, "text": "Synthetic pasted task",
                     "html": "<b>Synthetic pasted task</b>", "done": false,
-                    "startMinutes": 600, "endMinutes": 630, "children": []})
-                };
+                    "startMinutes": 600, "endMinutes": 630, "children": []});
                 let mut pasted = item("pasted".into());
-                pasted["children"] = json!((0..child_count)
-                    .map(|i| item(format!("pasted_child_{i}")))
-                    .collect::<Vec<_>>());
-                let sequence = metadata_value(&connection, "local_sequence")
-                    .unwrap()
-                    .unwrap()
-                    .parse::<i64>()
-                    .unwrap()
-                    + 1;
+                pasted["children"] = json!((0..child_count).map(|i| item(format!("pasted_child_{i}"))).collect::<Vec<_>>());
+                let sequence = metadata_value(&connection, "local_sequence").unwrap().unwrap().parse::<i64>().unwrap() + 1;
                 let operation_id = format!("op_device_perf_{sequence}");
                 let operation = json!({
                     "id": operation_id, "deviceId": "device_perf", "sequence": sequence,
@@ -18228,31 +17661,22 @@ mod tests {
                 let mut samples = Vec::new();
                 for _ in 0..5 {
                     let started = std::time::Instant::now();
-                    let undone = undo_last_operation_for_ui(&mut connection, Some(&operation_id))
-                        .unwrap()
-                        .unwrap();
+                    let undone = undo_last_operation_for_ui(&mut connection, Some(&operation_id)).unwrap().unwrap();
                     let undo_ms = started.elapsed().as_secs_f64() * 1000.0;
                     assert!(undone["state"].is_null());
                     assert_eq!(read_plans(&connection).unwrap(), before);
                     let started = std::time::Instant::now();
-                    let redone = redo_last_operation_for_ui(&mut connection, Some(&operation_id))
-                        .unwrap()
-                        .unwrap();
+                    let redone = redo_last_operation_for_ui(&mut connection, Some(&operation_id)).unwrap().unwrap();
                     let redo_ms = started.elapsed().as_secs_f64() * 1000.0;
                     assert!(redone["state"].is_null());
                     assert_eq!(read_plans(&connection).unwrap(), after);
                     samples.push(json!({"undoMs": undo_ms, "redoMs": redo_ms}));
                 }
-                undo_last_operation_for_ui(&mut connection, Some(&operation_id))
-                    .unwrap()
-                    .unwrap();
+                undo_last_operation_for_ui(&mut connection, Some(&operation_id)).unwrap().unwrap();
                 profiles.push(json!({"indexed": indexed, "placement": placement, "children": child_count, "samples": samples}));
             }
         }
-        eprintln!(
-            "PASTE_UNDO_PERF {}",
-            json!({"plans": plans, "items": plans * items, "profiles": profiles})
-        );
+        eprintln!("PASTE_UNDO_PERF {}", json!({"plans": plans, "items": plans * items, "profiles": profiles}));
     }
 
     #[test]
@@ -18274,74 +17698,34 @@ mod tests {
                 values (?1, ?1, 'device_test', ?2, ?3, ?3, ?4, 0, ?5)",
                 params![id, sequence, operation, undone, updated]).unwrap();
         }
-        connection
-            .execute_batch("drop index idx_history_entries_redo")
-            .unwrap();
+        connection.execute_batch("drop index idx_history_entries_redo").unwrap();
         let before = read_app_state_from_database(&connection).unwrap();
         let history_before = list_history_entries(&connection);
-        assert_eq!(
-            latest_redoable_history_entry(&connection)
-                .unwrap()
-                .unwrap()
-                .id,
-            "b"
-        );
+        assert_eq!(latest_redoable_history_entry(&connection).unwrap().unwrap().id, "b");
         drop(connection);
         let connection = open_database_at(&database.path, &key).unwrap();
         assert_eq!(read_app_state_from_database(&connection).unwrap(), before);
         assert_eq!(list_history_entries(&connection), history_before);
-        assert_eq!(
-            latest_redoable_history_entry(&connection)
-                .unwrap()
-                .unwrap()
-                .id,
-            "b"
-        );
-        connection
-            .execute("update history_entries set undone = 0 where id = 'b'", [])
-            .unwrap();
-        assert_eq!(
-            latest_redoable_history_entry(&connection)
-                .unwrap()
-                .unwrap()
-                .id,
-            "a"
-        );
-        connection
-            .execute(
-                "update history_entries set undone = 0 where id in ('a', 'older')",
-                [],
-            )
-            .unwrap();
-        assert!(latest_redoable_history_entry(&connection)
-            .unwrap()
-            .is_none());
+        assert_eq!(latest_redoable_history_entry(&connection).unwrap().unwrap().id, "b");
+        connection.execute("update history_entries set undone = 0 where id = 'b'", []).unwrap();
+        assert_eq!(latest_redoable_history_entry(&connection).unwrap().unwrap().id, "a");
+        connection.execute("update history_entries set undone = 0 where id in ('a', 'older')", []).unwrap();
+        assert!(latest_redoable_history_entry(&connection).unwrap().is_none());
         let mut statement = connection.prepare("explain query plan
             select id, operation_id, undo_operation_json, redo_operation_json from history_entries
             where undone != 0 and json_extract(redo_operation_json, '$.type') != 'set_active_plan_date'
             order by updated_at_ms desc, sequence desc, id desc limit 1").unwrap();
-        let details = statement
-            .query_map([], |row| row.get::<_, String>(3))
-            .unwrap()
-            .collect::<Result<Vec<_>, _>>()
-            .unwrap()
-            .join(" ");
+        let details = statement.query_map([], |row| row.get::<_, String>(3)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap().join(" ");
         assert!(details.contains("idx_history_entries_redo"), "{details}");
         assert!(!details.contains("TEMP B-TREE"), "{details}");
 
         fn list_history_entries(connection: &Connection) -> Vec<String> {
-            let mut statement = connection
-                .prepare(
-                    "select json_array(id, operation_id, sequence,
+            let mut statement = connection.prepare("select json_array(id, operation_id, sequence,
                 undo_operation_json, redo_operation_json, undone, created_at_ms, updated_at_ms)
-                from history_entries order by id",
-                )
-                .unwrap();
-            let rows = statement
-                .query_map([], |row| row.get(0))
-                .unwrap()
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap();
+                from history_entries order by id").unwrap();
+            let rows = statement.query_map([], |row| row.get(0)).unwrap()
+                .collect::<Result<Vec<_>, _>>().unwrap();
             rows
         }
     }
@@ -18352,26 +17736,15 @@ mod tests {
         let key = generate_recovery_key();
         let mut connection = open_database_at(&database.path, &key).unwrap();
         replace_app_state(&mut connection, &test_state("Synthetic index upgrade")).unwrap();
-        connection
-            .execute_batch("drop index idx_plan_items_parent_id")
-            .unwrap();
+        connection.execute_batch("drop index idx_plan_items_parent_id").unwrap();
         let before = read_app_state_from_database(&connection).unwrap();
         drop(connection);
         let connection = open_database_at(&database.path, &key).unwrap();
         assert_eq!(read_app_state_from_database(&connection).unwrap(), before);
-        let mut statement = connection
-            .prepare("explain query plan select id from plan_items where parent_id = ?1")
-            .unwrap();
-        let details = statement
-            .query_map(["plan_item_wake"], |row| row.get::<_, String>(3))
-            .unwrap()
-            .collect::<Result<Vec<_>, _>>()
-            .unwrap()
-            .join(" ");
-        assert!(
-            details.contains("SEARCH") && details.contains("idx_plan_items_parent_id"),
-            "{details}"
-        );
+        let mut statement = connection.prepare("explain query plan select id from plan_items where parent_id = ?1").unwrap();
+        let details = statement.query_map(["plan_item_wake"], |row| row.get::<_, String>(3)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap().join(" ");
+        assert!(details.contains("SEARCH") && details.contains("idx_plan_items_parent_id"), "{details}");
     }
 
     fn undo_performance_size(variable: &str, default: usize) -> usize {
@@ -18457,7 +17830,10 @@ mod tests {
         })
     }
 
-    fn undo_performance_state(plan_count: usize, items_per_plan: usize) -> Value {
+    fn undo_performance_state(
+        plan_count: usize,
+        items_per_plan: usize,
+    ) -> Value {
         let plans = (0..plan_count)
             .map(|plan_index| {
                 let date = undo_performance_date(plan_index);

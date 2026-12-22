@@ -66,19 +66,11 @@ mod macos {
 
     type Toggle = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject);
 
-    unsafe extern "C-unwind" fn toggle_full_screen(
-        this: &AnyObject,
-        cmd: Sel,
-        sender: *mut AnyObject,
-    ) {
+    unsafe extern "C-unwind" fn toggle_full_screen(this: &AnyObject, cmd: Sel, sender: *mut AnyObject) {
         let main = APP
             .get()
             .and_then(|app| app.get_webview_window("main"))
-            .filter(|window| {
-                window.ns_window().is_ok_and(|ns| {
-                    std::ptr::eq(ns.cast_const(), (this as *const AnyObject).cast())
-                })
-            });
+            .filter(|window| window.ns_window().is_ok_and(|ns| std::ptr::eq(ns.cast_const(), (this as *const AnyObject).cast())));
         if let Some(window) = main {
             // Leave the AppKit action before Tauri touches the window.
             tauri::async_runtime::spawn(async move {
@@ -106,12 +98,7 @@ mod macos {
             }
             let class: *const AnyClass = (*ns_window).class();
             let toggle: Toggle = toggle_full_screen;
-            class_replaceMethod(
-                class.cast_mut(),
-                selector,
-                std::mem::transmute::<Toggle, Imp>(toggle),
-                c"v@:@".as_ptr(),
-            );
+            class_replaceMethod(class.cast_mut(), selector, std::mem::transmute::<Toggle, Imp>(toggle), c"v@:@".as_ptr());
         }
         Ok(())
     }

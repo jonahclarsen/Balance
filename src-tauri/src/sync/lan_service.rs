@@ -98,9 +98,7 @@ fn instance_name(salt: &str) -> String {
 /// Whether the listener is running on a key, so a pass need not open the
 /// database to find it.
 pub fn has_key() -> bool {
-    SERVICE
-        .get()
-        .is_some_and(|service| service.keys().is_some())
+    SERVICE.get().is_some_and(|service| service.keys().is_some())
 }
 
 /// Stop serving the current key immediately, for when the pairing changes. The
@@ -119,9 +117,7 @@ pub fn ensure(app: &AppHandle, key: &SyncKey) -> Result<()> {
     let service = match SERVICE.get() {
         Some(service) => service,
         None => {
-            let _start = START
-                .lock()
-                .map_err(|_| Error::Codec("local sync start lock".into()))?;
+            let _start = START.lock().map_err(|_| Error::Codec("local sync start lock".into()))?;
             match SERVICE.get() {
                 Some(service) => service,
                 None => start(app)?,
@@ -178,11 +174,7 @@ impl Service {
     }
 
     fn keys(&self) -> Option<Arc<LanKeys>> {
-        self.keys
-            .read()
-            .ok()?
-            .as_ref()
-            .map(|keys| keys.keys.clone())
+        self.keys.read().ok()?.as_ref().map(|keys| keys.keys.clone())
     }
 
     fn accept_loop(&'static self, listener: TcpListener) {
@@ -250,9 +242,7 @@ pub struct Discovery {
 impl Discovery {
     pub fn start(port: u16) -> Self {
         let daemon = ServiceDaemon::new()
-            .map_err(|error| {
-                log::warn!("mDNS is unavailable; local sync discovery is off: {error}")
-            })
+            .map_err(|error| log::warn!("mDNS is unavailable; local sync discovery is off: {error}"))
             .ok();
         let discovery = Discovery {
             salt: random_salt(),
@@ -534,12 +524,7 @@ mod android {
             webview.jni_handle().exec(move |env, activity, _| {
                 let result = (|| -> jni::errors::Result<GlobalRef> {
                     let context = env
-                        .call_method(
-                            activity,
-                            "getApplicationContext",
-                            "()Landroid/content/Context;",
-                            &[],
-                        )?
+                        .call_method(activity, "getApplicationContext", "()Landroid/content/Context;", &[])?
                         .l()?;
                     let service = env.new_string("wifi")?;
                     let manager = env
@@ -577,9 +562,7 @@ mod android {
             Ok(Some(lock)) => {
                 let _ = MULTICAST_LOCK.set(lock);
             }
-            _ => log::warn!(
-                "Could not hold the Wi-Fi multicast lock; nearby devices may not be found"
-            ),
+            _ => log::warn!("Could not hold the Wi-Fi multicast lock; nearby devices may not be found"),
         }
     }
 }
@@ -607,10 +590,7 @@ mod tests {
             .into_iter()
             .map(|address| address.to_string())
             .collect::<Vec<_>>();
-        assert_eq!(
-            addresses,
-            ["10.0.0.5:4242", "192.168.1.20:4242", "169.254.10.20:4242"]
-        );
+        assert_eq!(addresses, ["10.0.0.5:4242", "192.168.1.20:4242", "169.254.10.20:4242"]);
 
         let many = (1..=20).map(|host| IpAddr::V4(Ipv4Addr::new(10, 0, 0, host)));
         assert_eq!(local_addresses(many, 1).len(), MAX_ADDRESSES_PER_PEER);
@@ -637,9 +617,7 @@ mod tests {
             },
         );
         assert_eq!(discovery.due(&keys).len(), 1);
-        assert!(discovery
-            .due(&LanKeys::derive(&SyncKey::generate()))
-            .is_empty());
+        assert!(discovery.due(&LanKeys::derive(&SyncKey::generate())).is_empty());
         discovery.record("peer", false);
         assert!(discovery.due(&keys).is_empty());
         discovery.record("peer", true);

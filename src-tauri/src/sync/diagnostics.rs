@@ -1286,16 +1286,10 @@ mod tests {
         assert!(trace["stateToken"].as_str().unwrap().starts_with("x_"));
         assert!(trace.get("state").is_none());
         assert!(!serialized.contains("synthetic opaque canary"));
-        assert!(trace["replicatedEntitiesToken"]
-            .as_str()
-            .unwrap()
-            .starts_with("x_"));
+        assert!(trace["replicatedEntitiesToken"].as_str().unwrap().starts_with("x_"));
         let mut changed = payload.clone();
         changed["replicatedEntities"] = json!({"futureRecords": []});
-        assert_ne!(
-            trace["replicatedEntitiesToken"],
-            diagnostic_payload(&operation, &changed, &tokenizer)["replicatedEntitiesToken"]
-        );
+        assert_ne!(trace["replicatedEntitiesToken"], diagnostic_payload(&operation, &changed, &tokenizer)["replicatedEntitiesToken"]);
     }
 
     #[test]
