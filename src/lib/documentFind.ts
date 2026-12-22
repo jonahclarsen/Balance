@@ -196,7 +196,9 @@ export function findTextRanges(root: HTMLElement, query: string): Range[] {
     }
     if (!(node instanceof HTMLElement)) return
     const folded = node.hasAttribute(collapsedAttribute)
-    if (!folded && node.matches('script, style, noscript, input, textarea, select, [hidden], [aria-hidden="true"], [inert]')) {
+    // Navigation that previews document text, such as template cards, is marked
+    // data-find-skip so find counts each match once, where it can be edited.
+    if (!folded && node.matches('script, style, noscript, input, textarea, select, [hidden], [aria-hidden="true"], [inert], [data-find-skip]')) {
       flush()
       return
     }

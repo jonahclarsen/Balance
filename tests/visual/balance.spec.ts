@@ -4790,7 +4790,7 @@ test('Enter after selected plan items uses the final task indentation and clears
   await page.keyboard.press('Alt+/')
   await expect(
     page.getByRole('dialog', { name: 'Keyboard shortcuts' }).getByText(
-      'Add a task after the selection on Today',
+      'Add a task or idea after the selection',
       { exact: true },
     ),
   ).toBeVisible()

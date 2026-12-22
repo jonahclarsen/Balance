@@ -147,6 +147,7 @@
 <nav
   class="template-cards"
   aria-label={label}
+  data-find-skip
   style:--active-nav-animation-delay={selectionAnimationDelay}
   bind:this={cards}
 >
