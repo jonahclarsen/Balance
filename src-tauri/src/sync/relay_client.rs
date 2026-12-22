@@ -1158,6 +1158,12 @@ fn apply_manifest_with_budget_and_gate(
         }
     }
     let cursor = if local_epoch == manifest.epoch {
+        // A checkpoint is read only when moving to its generation. Being asked
+        // to stay here means the relay rolled back past an unreadable one, so
+        // its record must not keep blocking this device from compacting.
+        if !checkpoint_safe(conn)? {
+            conn.execute("DELETE FROM sync_relay_quarantine WHERE blob_id LIKE 'u-%'", [])?;
+        }
         relay_state(conn)?.1
     } else {
         let mut checkpoint_ops = None;

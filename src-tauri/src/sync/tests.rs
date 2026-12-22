@@ -4071,6 +4071,29 @@ fn a_missing_asset_holds_the_cursor_until_a_checkpoint_restores_it() {
     assert_converged(&pair.a, &pair.b);
 }
 
+#[test]
+fn rolling_back_an_unreadable_checkpoint_lets_the_device_compact_again() {
+    // Without checkpoint headers the device must download the checkpoint.
+    let pair = synced_pair("rollback-quarantine", ReferenceRelay::legacy(), state("device-A", json!([])));
+    assert!(force_compaction(&pair.a, &pair.relay, &pair.key).checkpoint_committed);
+    pair.relay.fail_downloads_after(Some(0));
+    relay_client::sync_once(&pair.b, &pair.relay.url, &pair.key, relay_client::SyncOptions::foreground(true)).unwrap_err();
+    let quarantined = || -> i64 {
+        pair.b.query_row("SELECT count(*) FROM sync_relay_quarantine", [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!(quarantined(), 1);
+
+    let rollback = reqwest::blocking::Client::new()
+        .post(format!("{}/v3/rollback", pair.relay.url))
+        .send()
+        .unwrap();
+    assert!(rollback.status().is_success());
+    pair.relay.fail_downloads_after(None);
+
+    assert!(force_compaction(&pair.b, &pair.relay, &pair.key).checkpoint_committed);
+    assert_eq!(quarantined(), 0);
+}
+
 /// A primary whose checkpoint body spans several relay chunks: many notes,
 /// each below the asset threshold.
 fn multi_chunk_primary() -> Value {
