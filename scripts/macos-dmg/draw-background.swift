@@ -6,8 +6,10 @@ import CoreText
 
 let width = 680
 let height = 440
-// Finder's window height includes its 28-point title bar.
-let visibleHeight = CGFloat(height - 28)
+// Finder can cover the bottom of the window: macOS 26 has a 39-point title
+// bar, and the path and status bars, if the user turned them on in Finder,
+// take 28 points each. The tile and icons stay within the top 345 points so
+// no scroll bar appears; the footer below shows only without those bars.
 
 guard CommandLine.arguments.count == 3,
       let logo = NSImage(contentsOfFile: CommandLine.arguments[1]) else {
@@ -80,17 +82,17 @@ for scale in [1, 2] {
     glow(cg, center: CGPoint(x: 560, y: 240), radius: 260, color: sea.withAlphaComponent(0.22))
 
     // Header: logo and wordmark, as in the site's top bar.
-    logo.draw(in: NSRect(x: 40, y: 26, width: 30, height: 30), from: .zero,
+    logo.draw(in: NSRect(x: 40, y: 20, width: 30, height: 30), from: .zero,
               operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-    text("Balance", x: 79, y: 29, size: 19, face: "RubikLight-Bold", ink: ink, tracking: -0.02)
+    text("Balance", x: 79, y: 23, size: 19, face: "RubikLight-Bold", ink: ink, tracking: -0.02)
 
-    text("Install Balance", x: 40, y: 74, size: 34, face: "RubikLight-Bold", ink: ink, tracking: -0.035)
-    text("Drag Balance into Applications.", x: 41, y: 122, size: 14,
+    text("Install Balance", x: 40, y: 56, size: 30, face: "RubikLight-Bold", ink: ink, tracking: -0.035)
+    text("Drag Balance into Applications.", x: 41, y: 98, size: 14,
          face: "GeistMono-Regular", ink: muted)
 
     // The icons sit on a site-style tile: white surface, line border, soft
     // deep-teal shadow.
-    let tile = NSRect(x: 40, y: 166, width: 600, height: 196)
+    let tile = NSRect(x: 40, y: 136, width: 600, height: 196)
     let tilePath = NSBezierPath(roundedRect: tile, xRadius: 20, yRadius: 20)
     cg.saveGState()
     cg.setShadow(offset: CGSize(width: 0, height: -14), blur: 30,
@@ -103,24 +105,22 @@ for scale in [1, 2] {
     tilePath.stroke()
 
     // Arrow from the app icon (x 200) to Applications (x 480), centred on the
-    // icons at y 252.
+    // icons at y 222.
     teal.setStroke()
     let arrow = NSBezierPath()
     arrow.lineWidth = 3
     arrow.lineCapStyle = .round
     arrow.lineJoinStyle = .round
-    arrow.move(to: NSPoint(x: 278, y: 256))
-    arrow.curve(to: NSPoint(x: 402, y: 256),
-                controlPoint1: NSPoint(x: 310, y: 222),
-                controlPoint2: NSPoint(x: 370, y: 222))
-    arrow.move(to: NSPoint(x: 386, y: 252))
-    arrow.line(to: NSPoint(x: 402, y: 256))
-    arrow.line(to: NSPoint(x: 401, y: 240))
+    arrow.move(to: NSPoint(x: 278, y: 226))
+    arrow.curve(to: NSPoint(x: 402, y: 226),
+                controlPoint1: NSPoint(x: 310, y: 192),
+                controlPoint2: NSPoint(x: 370, y: 192))
+    arrow.move(to: NSPoint(x: 386, y: 222))
+    arrow.line(to: NSPoint(x: 402, y: 226))
+    arrow.line(to: NSPoint(x: 401, y: 210))
     arrow.stroke()
 
-    let footerFont = NSFont(name: "GeistMono-Regular", size: 12)!
-    let footerTop = tile.maxY + (visibleHeight - tile.maxY - footerFont.boundingRectForFont.height) / 2
-    text("Then open Balance from Applications.", x: CGFloat(width) / 2, y: footerTop, size: 12,
+    text("Then open Balance from Applications.", x: CGFloat(width) / 2, y: 360, size: 12,
          face: "GeistMono-Regular", ink: muted, centered: true)
 
     NSGraphicsContext.restoreGraphicsState()

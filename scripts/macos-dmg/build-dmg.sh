@@ -18,6 +18,8 @@ python3 -m venv "$WORK/venv"
 swift "$HERE/draw-background.swift" "$ROOT/website/public/assets/logo.png" "$WORK/background.tiff"
 
 # The background's arrow and tile are drawn around these icon positions.
+# dmgbuild's dotfiles show when Finder shows hidden files, so they sit below
+# the window, out of sight unless scrolled to.
 cat > "$WORK/settings.json" <<JSON
 {
   "format": "UDZO",
@@ -28,7 +30,10 @@ cat > "$WORK/settings.json" <<JSON
   "icon": "$ROOT/src-tauri/icons/icon.icns",
   "background": "$WORK/background.tiff",
   "window_rect": [[200, 160], [680, 440]],
-  "icon_locations": {"Balance.app": [200, 252], "Applications": [480, 252]},
+  "icon_locations": {
+    "Balance.app": [200, 222], "Applications": [480, 222],
+    ".background.tiff": [200, 640], ".VolumeIcon.icns": [480, 640]
+  },
   "icon_size": 96,
   "text_size": 13,
   "default_view": "icon-view",
