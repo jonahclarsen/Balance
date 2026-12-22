@@ -1649,6 +1649,7 @@ export function buildItemTimeWarnings<T extends {
         previousTimedItem = item
       }
 
+      if (!item.children.length) continue
       const childAncestorStartMinutes =
         !isTimed
           ? ancestorStartMinutes
