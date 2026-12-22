@@ -70,12 +70,12 @@ const IRIDESCENT_MOTION_STYLES: Record<string, string> = {
       .sidebar nav button.active,
       .template-cards .template-card.active
     ) {
-      animation: iridescent-active-nav-breathe 12s ease-in-out infinite alternate !important;
+      animation: iridescent-gradient-drift 12s steps(12, end) infinite alternate !important;
     }
   `,
   'only-brand': `
     :root[data-theme='iridescent'] :is(.sidebar-brand-heading h1, .mobile-app-title strong) {
-      animation: iridescent-brand-flow 42s ease-in-out infinite alternate !important;
+      animation: iridescent-gradient-drift 42s steps(42, end) infinite alternate !important;
     }
   `,
 }
