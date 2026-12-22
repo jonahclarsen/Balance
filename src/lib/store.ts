@@ -649,11 +649,9 @@ function queueOperationPersistence(operation: Operation): void {
   scheduleOperationFlush()
 }
 
-function entityKeys(values: unknown[]): string[] {
-  return values.map((value, index) => {
-    const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
-    return String(record.id ?? `missing-id-${index}`)
-  })
+function entityKey(value: unknown, index: number): string {
+  const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return String(record.id ?? `missing-id-${index}`)
 }
 
 function entityChangesBetween(before: AppState, after: AppState): EntityChanges | null {
@@ -665,26 +663,30 @@ function entityChangesBetween(before: AppState, after: AppState): EntityChanges 
     const afterValues = after[collection] as unknown[]
     if (beforeValues === afterValues) continue
 
-    const beforeKeys = entityKeys(beforeValues)
-    const afterKeys = entityKeys(afterValues)
-    const beforeByKey = new Map(beforeKeys.map((key, index) => [key, { value: beforeValues[index], position: index }]))
-    const afterKeySet = new Set(afterKeys)
+    // A first edit can remove one marker among years of generated tasks.
+    // Index positions directly, without allocating a wrapper for each record.
+    const beforeKeys = beforeValues.map(entityKey)
+    const beforePositions = new Map<string, number>()
+    beforeKeys.forEach((key, index) => beforePositions.set(key, index))
+    const afterKeySet = new Set<string>()
+    // These records have no user-visible order.
+    const unordered = collection === 'uneditedPlanItems' || collection === 'todayTaskCollapses'
 
     afterValues.forEach((value, position) => {
-      const key = afterKeys[position]
-      const previous = beforeByKey.get(key)
-      // These records have no user-visible order.
-      const unordered = collection === 'uneditedPlanItems' || collection === 'todayTaskCollapses'
-      const moved = !unordered && previous?.position !== position
+      const key = entityKey(value, position)
+      afterKeySet.add(key)
+      const previousPosition = beforePositions.get(key)
+      const previous = previousPosition === undefined ? undefined : beforeValues[previousPosition]
+      const moved = !unordered && previousPosition !== position
       if (
-        !previous ||
+        previousPosition === undefined ||
         moved ||
-        (previous.value !== value && !jsonEqual(previous.value, value))
+        (previous !== value && !jsonEqual(previous, value))
       ) {
-        const storedPosition = unordered ? (previous ? null : 0) : (!previous || moved ? position : null)
+        const storedPosition = unordered ? (previousPosition === undefined ? 0 : null) : (moved ? position : null)
         // Merge the fields of a first-seen collapse record, too. A legacy import
         // only adds the ID, so it cannot override an explicit edit on a peer.
-        const beforeValue = previous?.value ?? (collection === 'todayTaskCollapses' ? {} : undefined)
+        const beforeValue = previous ?? (collection === 'todayTaskCollapses' ? {} : undefined)
         upserts.push({ collection, key, position: storedPosition, value, patches: [entityPatch(beforeValue, value)] })
       }
     })
