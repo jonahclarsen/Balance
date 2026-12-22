@@ -13,6 +13,7 @@ fn backup_timestamp(filename: &str) -> Option<i64> {
     let stem = filename.strip_suffix(".sqlite3")?;
     if ![
         "balance-daily-",
+        "balance-pre-sync-",
         "balance-pre-compact-",
         "balance-post-compact-",
     ]

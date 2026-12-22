@@ -10848,25 +10848,42 @@ fn with_database<T>(
     task(&mut connection)
 }
 
-/// Write a timestamped JSON backup of the current state into the app data dir,
-/// so enabling sync (which rewrites the operation log) can never lose data.
-fn backup_state_before_sync(app: &tauri::AppHandle, connection: &Connection) -> Result<(), String> {
-    let Some(state) = read_app_state_from_database(connection)? else {
-        return Ok(()); // nothing to back up yet
+/// Keep an encrypted copy of the whole database before enabling sync, which
+/// rewrites the operation log and, when joining, replaces the planner. It uses
+/// the database's own key and appears in the backup browser.
+fn backup_before_sync_at(
+    connection: &Connection,
+    database_path: &Path,
+    recovery_key: &str,
+    now_ms: i64,
+) -> Result<Option<PathBuf>, String> {
+    let Some(expected_state) = read_app_state_from_database(connection)? else {
+        return Ok(None); // nothing to back up yet
     };
-    let dir = app_database_path(app)?
+    let directory = database_path
         .parent()
-        .ok_or_else(|| "no data dir".to_string())?
+        .ok_or_else(|| "Could not resolve database directory".to_string())?
         .join("backups");
-    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let stamp = current_timestamp().replace([':', '.'], "-");
-    let path = dir.join(format!("pre-sync-{stamp}.json"));
-    fs::write(
-        &path,
-        serde_json::to_vec_pretty(&state).map_err(|error| error.to_string())?,
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(())
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let final_path = directory.join(format!("balance-pre-sync-{now_ms}.sqlite3"));
+    let temporary_path = directory.join(format!(".balance-pre-sync-{now_ms}.tmp.sqlite3"));
+    let result = (|| {
+        copy_database_snapshot(connection, &temporary_path, recovery_key)?;
+        let backup = open_database_at(&temporary_path, recovery_key)?;
+        verify_database_state(&backup, &expected_state)?;
+        drop(backup);
+        fs::rename(&temporary_path, &final_path).map_err(|error| error.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary_path);
+    }
+    result.map(|()| Some(final_path))
+}
+
+fn backup_before_sync(app: &tauri::AppHandle, connection: &Connection) -> Result<(), String> {
+    let database_path = app_database_path(app)?;
+    let recovery_key = zeroize::Zeroizing::new(database_recovery_key(&database_path)?);
+    backup_before_sync_at(connection, &database_path, &recovery_key, current_timestamp_ms()).map(|_| ())
 }
 
 fn sync_settings_from_database(connection: &Connection) -> Result<SyncSettings, String> {
@@ -10949,7 +10966,7 @@ async fn sync_enable_primary(
     run_database_task(move || {
         sync::lan_service::forget_key();
         let connection = open_database(&app)?;
-        backup_state_before_sync(&app, &connection)?;
+        backup_before_sync(&app, &connection)?;
         sync::enable_primary(&connection).map_err(sync::Error::into_string)?;
         sync::store_pairing_code(&connection, &pairing_code).map_err(sync::Error::into_string)?;
         set_metadata(&connection, SYNC_COMPACTION_COORDINATOR, "true")?;
@@ -10976,7 +10993,7 @@ async fn sync_enable_joiner(
     run_database_task(move || {
         sync::lan_service::forget_key();
         let connection = open_database(&app)?;
-        backup_state_before_sync(&app, &connection)?;
+        backup_before_sync(&app, &connection)?;
         sync::enable_joiner(&connection).map_err(sync::Error::into_string)?;
         sync::store_pairing_code(&connection, &pairing_code).map_err(sync::Error::into_string)?;
         set_metadata(&connection, SYNC_COMPACTION_COORDINATOR, "false")?;
@@ -11525,6 +11542,37 @@ mod tests {
         // An old key remains usable without changing the live database key.
         assert!(backup_browser::read_at(&database.path, filename, &key).is_ok());
         assert_eq!(fs::read(&backup).unwrap(), backup_bytes);
+    }
+
+    #[test]
+    fn the_backup_before_joining_sync_is_encrypted_and_browsable() {
+        let database = TestDatabaseAt::new("backup-before-sync");
+        let key = generate_recovery_key();
+        let mut connection = open_database_at(&database.path, &key).unwrap();
+        replace_app_state(&mut connection, &test_state("Planner before joining")).unwrap();
+        let expected = read_app_state_from_database(&connection).unwrap().unwrap();
+
+        let backup = backup_before_sync_at(&connection, &database.path, &key, 1_800_000_000_000)
+            .unwrap()
+            .unwrap();
+        sync::enable_joiner(&connection).unwrap();
+
+        let files = fs::read_dir(database.directory.join("backups"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect::<Vec<_>>();
+        assert_eq!(files, [backup.clone()], "no plaintext or temporary copy may remain");
+        assert!(!fs::read(&backup)
+            .unwrap()
+            .windows(b"Planner before joining".len())
+            .any(|bytes| bytes == b"Planner before joining"));
+        let filename = backup.file_name().unwrap().to_str().unwrap();
+        let listed = serde_json::to_value(backup_browser::list_at(&database.path).unwrap()).unwrap();
+        assert_eq!(listed[0]["filename"], filename);
+        assert_eq!(listed[0]["createdAtMs"], 1_800_000_000_000_i64);
+        let content = backup_browser::read_at(&database.path, filename, &key).unwrap();
+        assert_eq!(content["plans"], expected["plans"]);
+        assert_eq!(content["templates"], expected["templates"]);
     }
 
     #[test]

@@ -73,7 +73,8 @@ and use **Copy text** to recover a document by pasting it into your current work
 
 The browser includes plans, notes, day and list templates, archived list items, generated lists, and metrics.
 It shows plain text, including nested items, without images or rich formatting. It does not restore an entire database.
-Balance retains the latest seven daily backups, created after the first change each day; any retained optimization backups also appear.
+Balance retains the latest seven daily backups, created after the first change each day; any retained optimization backups also appear,
+as does the copy Balance makes before setting up or joining sync.
 Content that was never captured in a retained backup cannot be recovered here.
 
 Backups remain encrypted on disk and are opened read-only, without migrations or decrypted temporary copies.
