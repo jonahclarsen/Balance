@@ -106,9 +106,6 @@
   // A project's name: one line, and it can't be moved or removed.
   export let projectName = false
 
-  $: selected = selectedItemIds.has(item.id)
-  $: timeWarning = timeWarnings.get(item.id)
-
   $: hasChildren = item.children.length > 0
   $: collapseIds = planDate ? $todayCollapsedPlanItemIds : $collapsedPlanItemIds
   $: setCollapsed = planDate ? setTodayTaskCollapsed : setPlanItemCollapsed
@@ -499,7 +496,7 @@
 
   function handleCheckboxChange(event: Event & { currentTarget: HTMLInputElement }) {
     if (suppressCheckboxClick) return
-    if (selected && toggleSelectedDone) {
+    if (selectedItemIds.has(item.id) && toggleSelectedDone) {
       const done = toggleSelectedDone(planId)
       if (done !== null) {
         // A mixed selection is completed even when its checked box was clicked.
@@ -590,7 +587,7 @@
   }
 
   function selectedTimeShiftTargets(): TimeShiftTarget[] | null {
-    if (!selected || selectedItemIds.size < 2) return null
+    if (selectedItemIds.size < 2 || !selectedItemIds.has(item.id)) return null
 
     const targets = collectSelectedTimedItems(allItems, selectedItemIds)
     return targets.some((target) => target.itemId === item.id) ? targets : null
@@ -944,7 +941,7 @@
   {depth}
   stickyParent={hasChildren && !childrenCollapsed}
   ariaLabel={`Plan item: ${item.text || 'Untitled'}`}
-  {selected}
+  selected={selectedItemIds.has(item.id)}
   done={item.done}
   {selectionDragging}
   wholeRowSelection={mobileSelectionMode}
@@ -972,6 +969,7 @@
 
   <div class="plan-item-main" class:timed={hasActiveTimeRange(item)}>
     {#if hasActiveTimeRange(item) && !hideTime}
+      {@const timeWarning = timeWarnings.get(item.id)}
       {#if mobile}
         <button
           class="mobile-time-summary"
@@ -1077,6 +1075,7 @@
   {#if mobile && !locked}
     <div class="mobile-task-actions" bind:this={mobileTaskActions}>
       {#if mobileSelectionMode}
+        {@const selected = selectedItemIds.has(item.id)}
         <button
           class="mobile-selection-toggle"
           class:selected
@@ -1179,6 +1178,7 @@
 </TreeItemRow>
 
 {#if mobile && mobileTimeEditorOpen && hasActiveTimeRange(item)}
+  {@const timeWarning = timeWarnings.get(item.id)}
   <!-- Changes persist during the drag, so closing only dismisses the editor;
        there is no separate save or cancel state to reconcile. -->
   <OverlayModal
