@@ -559,6 +559,22 @@
     deleteItem(planId, item.id)
   }
 
+  // Retained days and idea rows can leave hundreds of editors mounted. Only
+  // an open phone menu or time editor needs to hear window events.
+  $: if (mobileMenuOpen || mobileTimeEditorOpen) {
+    window.addEventListener('pointerdown', handleWindowPointerDown)
+    window.addEventListener('keydown', handleWindowKeydown)
+  } else {
+    removeDismissListeners()
+  }
+
+  function removeDismissListeners() {
+    window.removeEventListener('pointerdown', handleWindowPointerDown)
+    window.removeEventListener('keydown', handleWindowKeydown)
+  }
+
+  onDestroy(removeDismissListeners)
+
   function handleWindowPointerDown(event: PointerEvent) {
     if (
       !mobileMenuOpen ||
@@ -882,8 +898,6 @@
     selection?.addRange(range)
   }
 </script>
-
-<svelte:window on:pointerdown={handleWindowPointerDown} on:keydown={handleWindowKeydown} />
 
 {#snippet childEditor(child: PlanItem)}
   <svelte:self
