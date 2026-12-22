@@ -25,18 +25,19 @@ export function audioReferences(value: unknown): ReadonlySet<string> {
   if (!value || typeof value !== 'object') return EMPTY
   const cached = cache.get(value)
   if (cached) return cached
-  const ids = new Set<string>()
+  let ids: Set<string> | null = null
+  const add = (child: unknown) => {
+    for (const id of audioReferences(child)) (ids ??= new Set()).add(id)
+  }
   if (Array.isArray(value)) {
-    for (const child of value) for (const id of audioReferences(child)) ids.add(id)
+    for (const child of value) add(child)
   } else {
     const record = value as Record<string, unknown>
-    for (const key of Object.keys(record)) {
-      if (SKIPPED.has(key)) continue
-      for (const id of audioReferences(record[key])) ids.add(id)
-    }
+    for (const key of Object.keys(record)) if (!SKIPPED.has(key)) add(record[key])
   }
-  cache.set(value, ids)
-  return ids
+  const references = ids ?? EMPTY
+  cache.set(value, references)
+  return references
 }
 
 // Assets seen this session, so a reference that comes back (paste after cut,

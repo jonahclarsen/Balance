@@ -924,6 +924,7 @@
   }
 
   function sanitizeInlineHTMLWithoutCaretPlaceholder(activeEditor: HTMLDivElement) {
+    if (!edgeRenderedNodeIsLineBreak(activeEditor, 'last')) return sanitizeInlineHTML(activeEditor.innerHTML)
     const clone = activeEditor.cloneNode(true) as HTMLDivElement
     if ((clone.textContent ?? '').trim() !== '') edgeRenderedNodeIsLineBreak(clone, 'last', true)
     return sanitizeInlineHTML(clone.innerHTML)

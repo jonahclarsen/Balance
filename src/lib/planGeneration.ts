@@ -54,21 +54,39 @@ function sameContent(before: PlanItem, after: PlanItem): boolean {
     beforeChildren.every((item, index) => item.id === afterChildren[index].id)
 }
 
+// The days whose tasks differ. An edit replaces one day and leaves the rest in
+// place, so compare positions first and look IDs up only when days moved.
+function daysWithOtherTasks(plans: DailyPlan[], others: DailyPlan[]): DailyPlan[] {
+  let byId: Map<string, DailyPlan> | null = null
+  return plans.filter((plan, index) => {
+    let other: DailyPlan | undefined = others[index]
+    if (other === plan) return false
+    if (other?.id !== plan.id) other = (byId ??= new Map(others.map((day) => [day.id, day]))).get(plan.id)
+    return other?.items !== plan.items
+  })
+}
+
+const markerIds = new WeakMap<UneditedPlanItem[], ReadonlySet<string>>()
+function isMarked(markers: UneditedPlanItem[], id: string): boolean {
+  let ids = markerIds.get(markers)
+  if (!ids) markerIds.set(markers, ids = new Set(markers.map((marker) => marker.id)))
+  return ids.has(id)
+}
+
 export function reconcileUneditedPlanItems(before: AppState, after: AppState): AppState {
   if (before.plans === after.plans || after.uneditedPlanItems.length === 0) return after
-  const previousPlans = new Map(before.plans.map((plan) => [plan.id, plan]))
-  const nextPlans = new Map(after.plans.map((plan) => [plan.id, plan]))
-  const previous = locations(before.plans.filter((plan) => nextPlans.get(plan.id)?.items !== plan.items))
-  const next = locations(after.plans.filter((plan) => previousPlans.get(plan.id)?.items !== plan.items))
+  const previous = locations(daysWithOtherTasks(before.plans, after.plans))
+  const next = locations(daysWithOtherTasks(after.plans, before.plans))
   const previousRanks = sharedRanks(previous, next)
   const nextRanks = sharedRanks(next, previous)
-  const markers = after.uneditedPlanItems.filter(({ id }) => {
-    const old = previous.get(id)
-    // New generated items get their markers in the generating transaction.
-    if (!old) return true
+  const touched = new Set<string>()
+  // New generated items get their markers in the generating transaction, so only
+  // tasks that were already in a changed day can lose theirs.
+  for (const [id, old] of previous) {
+    if (!isMarked(after.uneditedPlanItems, id)) continue
     const current = next.get(id)
-    return current !== undefined && sameParent(old, current) &&
-      previousRanks.get(id) === nextRanks.get(id) && sameContent(old.item, current.item)
-  })
-  return markers.length === after.uneditedPlanItems.length ? after : { ...after, uneditedPlanItems: markers }
+    if (!current || !sameParent(old, current) || previousRanks.get(id) !== nextRanks.get(id) || !sameContent(old.item, current.item)) touched.add(id)
+  }
+  if (touched.size === 0) return after
+  return { ...after, uneditedPlanItems: after.uneditedPlanItems.filter(({ id }) => !touched.has(id)) }
 }

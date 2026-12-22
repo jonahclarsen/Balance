@@ -681,22 +681,29 @@ function pickOption(options: TemplateOption[]): TemplateOption | null {
 }
 
 export function updatePlanItem(items: PlanItem[], itemId: Id, updater: (item: PlanItem) => PlanItem): PlanItem[] {
-  let changed = false
-  const nextItems = items.map((item) => {
-    if (item.id === itemId) {
-      const nextItem = updater(item)
-      if (nextItem !== item) changed = true
-      return nextItem
-    }
+  return updateTreeNode(items, itemId, updater)
+}
 
-    const children = updatePlanItem(item.children, itemId, updater)
-    if (children === item.children) return item
+// Apply the explicit selection before computing automatic completions. An
+// explicitly selected child must not appear in completedDescendantIds.
+export function setSelectedPlanItemsDone(items: PlanItem[], itemIds: Id[], done: boolean): PlanItem[] {
+  const selected = new Set(itemIds)
 
-    changed = true
-    return { ...item, children }
-  })
+  function visit(nodes: PlanItem[]): PlanItem[] {
+    let changed = false
+    const next = nodes.map((item) => {
+      // Like updatePlanItem, stop looking for this ID below its first match.
+      const matched = selected.delete(item.id)
+      const children = selected.size && item.children.length ? visit(item.children) : item.children
+      if (matched) selected.add(item.id)
+      if (children === item.children && (!matched || item.done === done)) return item
+      changed = true
+      return matched ? { ...item, children, done } : { ...item, children }
+    })
+    return changed ? next : nodes
+  }
 
-  return changed ? nextItems : items
+  return visit(items)
 }
 
 export function completePlanItemAncestors(
@@ -721,7 +728,7 @@ export function completePlanItemAncestorsAfterRemoval(
         if (survivingParentId) affectedParentIds.add(survivingParentId)
         continue
       }
-      collectAffectedParents(item.children, [...ancestors, item.id])
+      if (item.children.length) collectAffectedParents(item.children, [...ancestors, item.id])
     }
   }
 
@@ -741,6 +748,10 @@ function completePlanItemBranches(
     let changed = false
     let containsChange = false
     const nextNodes = nodes.map((item) => {
+      if (!item.children.length) {
+        containsChange ||= changedIds.has(item.id)
+        return item
+      }
       const childResult = completeAncestors(item.children)
       const itemContainsChange = changedIds.has(item.id) || childResult.containsChange
       containsChange ||= itemContainsChange
@@ -778,7 +789,7 @@ export function completePlanItemDescendants(
     let changed = false
     const nextNodes = nodes.map((item) => {
       const itemIsChanged = changedIds.has(item.id)
-      const children = completeDescendants(item.children, belowChangedItem || itemIsChanged)
+      const children = item.children.length ? completeDescendants(item.children, belowChangedItem || itemIsChanged) : item.children
       let nextItem = children === item.children ? item : { ...item, children }
 
       if (belowChangedItem && !itemIsChanged && !nextItem.done) {
@@ -873,23 +884,19 @@ export function splitPlanItem(
       return placement === 'before' ? [insertedItem, patchedItem] : [patchedItem, insertedItem]
     }
 
+    if (!item.children.length) return item
     const children = splitPlanItem(item.children, itemId, patch, newItem, placement, moveChildrenToNewItem)
-    if (children === item.children) return [item]
+    if (children === item.children) return item
 
     changed = true
-    return [{ ...item, children }]
+    return { ...item, children }
   })
 
   return changed ? nextItems : items
 }
 
 export function deletePlanItem(items: PlanItem[], itemId: Id): PlanItem[] {
-  return items
-    .filter((item) => item.id !== itemId)
-    .map((item) => ({
-      ...item,
-      children: deletePlanItem(item.children, itemId),
-    }))
+  return deletePlanItems(items, [itemId])
 }
 
 export function deletePlanItemPreservingChildren(items: PlanItem[], itemId: Id): PlanItem[] {
@@ -967,15 +974,7 @@ export function movePlanItem(
   targetId: Id,
   placement: MovePlacement,
 ): PlanItem[] {
-  if (sourceId === targetId || containsPlanItem(findPlanItem(items, sourceId)?.children ?? [], targetId)) {
-    return items
-  }
-
-  const extracted = extractPlanItem(items, sourceId)
-  if (!extracted.item) return items
-
-  const inserted = insertPlanItem(extracted.items, extracted.item, targetId, placement)
-  return inserted ?? items
+  return moveTreeNode(items, sourceId, targetId, placement)
 }
 
 export function movePlanItemWithinLevel(items: PlanItem[], itemId: Id, direction: MoveDirection): PlanItem[] {
@@ -1040,6 +1039,7 @@ export function defaultPlanItemTimeRange(
 export function findPlanItem(items: PlanItem[], itemId: Id): PlanItem | null {
   for (const item of items) {
     if (item.id === itemId) return item
+    if (!item.children.length) continue
     const child = findPlanItem(item.children, itemId)
     if (child) return child
   }
@@ -1047,11 +1047,7 @@ export function findPlanItem(items: PlanItem[], itemId: Id): PlanItem | null {
   return null
 }
 
-function containsPlanItem(items: PlanItem[], itemId: Id): boolean {
-  return Boolean(findPlanItem(items, itemId))
-}
-
-function flattenPlanItems(items: PlanItem[]): PlanItem[] {
+export function flattenPlanItems(items: PlanItem[]): PlanItem[] {
   return flattenTreeNodes(items)
 }
 
@@ -1094,57 +1090,6 @@ function moveSelectedItemsAtLevel<T extends { id: Id }>(items: T[], selectedIds:
   }
 
   return changed ? nextItems : items
-}
-
-function extractPlanItem(items: PlanItem[], itemId: Id): { items: PlanItem[]; item: PlanItem | null } {
-  let found: PlanItem | null = null
-
-  const nextItems = items.flatMap((item) => {
-    if (item.id === itemId) {
-      found = item
-      return []
-    }
-
-    const childResult = extractPlanItem(item.children, itemId)
-    if (childResult.item) {
-      found = childResult.item
-      return [{ ...item, children: childResult.items }]
-    }
-
-    return [item]
-  })
-
-  return { items: nextItems, item: found }
-}
-
-function insertPlanItem(
-  items: PlanItem[],
-  itemToInsert: PlanItem,
-  targetId: Id,
-  placement: MovePlacement,
-): PlanItem[] | null {
-  let inserted = false
-
-  const nextItems = items.flatMap((item) => {
-    if (item.id === targetId) {
-      inserted = true
-
-      if (placement === 'before') return [itemToInsert, item]
-      if (placement === 'after') return [item, itemToInsert]
-
-      return [{ ...item, children: [...item.children, itemToInsert] }]
-    }
-
-    const childResult = insertPlanItem(item.children, itemToInsert, targetId, placement)
-    if (childResult) {
-      inserted = true
-      return [{ ...item, children: childResult }]
-    }
-
-    return [item]
-  })
-
-  return inserted ? nextItems : null
 }
 
 export function updateTemplateItem(
@@ -1704,6 +1649,7 @@ export function buildItemTimeWarnings<T extends {
         previousTimedItem = item
       }
 
+      if (!item.children.length) continue
       const childAncestorStartMinutes =
         !isTimed
           ? ancestorStartMinutes
@@ -1773,10 +1719,14 @@ export function escapeHTML(value: string): string {
     .replaceAll("'", '&#039;')
 }
 
+// Plain text without markup, entities, or parser-normalized characters
+// already has the same representation as the sanitized DOM and its text.
+export function isPlainInlineText(value: string): boolean {
+  return !/[<>&"'\r\n\u0000]/.test(value)
+}
+
 export function sanitizeInlineHTML(value: string): string {
-  // Plain text without markup, entities, or parser-normalized characters
-  // already has the same representation as the sanitized DOM.
-  if (!/[<>&"'\r\n\u0000]/.test(value)) return value
+  if (isPlainInlineText(value)) return value
   if (!globalThis.document) return escapeHTML(value)
 
   const template = document.createElement('template')
@@ -1897,6 +1847,7 @@ function pruneTrailingLineBreaks(parent: ParentNode, removeBreaks: boolean): boo
 
 export function htmlToPlainText(value: string): string {
   if (!globalThis.document) return value.replace(/<[^>]+>/g, '')
+  if (isPlainInlineText(value)) return value
 
   const div = document.createElement('div')
   div.innerHTML = sanitizeInlineHTML(value)
@@ -1907,6 +1858,7 @@ export function htmlToPlainText(value: string): string {
 // being dropped. Used for read-only rendering (e.g. locked list items) where the
 // text is shown with white-space: pre-wrap, so the breaks need to survive.
 export function htmlToPlainTextWithBreaks(value: string): string {
+  if (isPlainInlineText(value)) return value
   const withBreaks = sanitizeInlineHTML(value).replace(/<br>/g, '\n')
   if (!globalThis.document) return withBreaks.replace(/<[^>]+>/g, '')
 
@@ -2025,7 +1977,7 @@ function flattenTreeNodes<T extends TreeNode<T>>(items: T[]): T[] {
   const visit = (nodes: T[]) => {
     for (const item of nodes) {
       flattened.push(item)
-      visit(item.children)
+      if (item.children.length) visit(item.children)
     }
   }
   visit(items)
@@ -2058,10 +2010,11 @@ function deleteTreeNodes<T extends TreeNode<T>>(items: T[], selectedIds: Set<Id>
       changed = true
       return []
     }
+    if (!item.children.length) return item
     const children = deleteTreeNodes(item.children, selectedIds)
-    if (children === item.children) return [item]
+    if (children === item.children) return item
     changed = true
-    return [{ ...item, children }]
+    return { ...item, children }
   })
   return changed ? nextItems : items
 }
@@ -2121,10 +2074,11 @@ function pasteTreeNodes<T extends TreeNode<T>>(
       if (placement === 'replace') return itemsToPaste
       return [{ ...item, children: [...item.children, ...itemsToPaste] }]
     }
+    if (!item.children.length) return item
     const children = pasteTreeNodes(item.children, itemsToPaste, targetId, placement)
-    if (children === item.children) return [item]
+    if (children === item.children) return item
     inserted = true
-    return [{ ...item, children }]
+    return { ...item, children }
   })
   return inserted ? nextItems : items
 }
@@ -2169,6 +2123,7 @@ function updateTreeNode<T extends TreeNode<T>>(items: T[], itemId: Id, updater: 
       if (nextItem !== item) changed = true
       return nextItem
     }
+    if (!item.children.length) return item
     const children = updateTreeNode(item.children, itemId, updater)
     if (children === item.children) return item
     changed = true
@@ -2195,12 +2150,13 @@ function extractTreeNode<T extends TreeNode<T>>(items: T[], itemId: Id): { items
       found = item
       return []
     }
+    if (!item.children.length) return item
     const childResult = extractTreeNode(item.children, itemId)
     if (childResult.item) {
       found = childResult.item
-      return [{ ...item, children: childResult.items }]
+      return { ...item, children: childResult.items }
     }
-    return [item]
+    return item
   })
   return { items: nextItems, item: found }
 }
@@ -2219,12 +2175,13 @@ function insertTreeNode<T extends TreeNode<T>>(
       if (placement === 'after') return [item, itemToInsert]
       return [{ ...item, children: [...item.children, itemToInsert] }]
     }
+    if (!item.children.length) return item
     const childResult = insertTreeNode(item.children, itemToInsert, targetId, placement)
     if (childResult) {
       inserted = true
-      return [{ ...item, children: childResult }]
+      return { ...item, children: childResult }
     }
-    return [item]
+    return item
   })
   return inserted ? nextItems : null
 }

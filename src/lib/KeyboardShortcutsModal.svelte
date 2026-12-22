@@ -159,6 +159,15 @@
       ],
     },
     {
+      title: 'Situate quiz',
+      shortcuts: [
+        { keys: ['Y'], label: 'Yes', alt: ['enter'] },
+        { keys: ['N'], label: 'No' },
+        { keys: ['5 / 1 / 6'], label: 'Pass for 5 / 15 / 60 minutes' },
+        { keys: ['U / N'], label: 'Pass until the mode turns back on / with no limit' },
+      ],
+    },
+    {
       title: 'Calendar check (generating a day)',
       shortcuts: [
         { keys: ['enter'], label: 'Done' },
