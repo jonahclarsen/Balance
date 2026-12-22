@@ -1717,10 +1717,14 @@ export function escapeHTML(value: string): string {
     .replaceAll("'", '&#039;')
 }
 
+// Plain text without markup, entities, or parser-normalized characters
+// already has the same representation as the sanitized DOM and its text.
+export function isPlainInlineText(value: string): boolean {
+  return !/[<>&"'\r\n\u0000]/.test(value)
+}
+
 export function sanitizeInlineHTML(value: string): string {
-  // Plain text without markup, entities, or parser-normalized characters
-  // already has the same representation as the sanitized DOM.
-  if (!/[<>&"'\r\n\u0000]/.test(value)) return value
+  if (isPlainInlineText(value)) return value
   if (!globalThis.document) return escapeHTML(value)
 
   const template = document.createElement('template')
@@ -1841,6 +1845,7 @@ function pruneTrailingLineBreaks(parent: ParentNode, removeBreaks: boolean): boo
 
 export function htmlToPlainText(value: string): string {
   if (!globalThis.document) return value.replace(/<[^>]+>/g, '')
+  if (isPlainInlineText(value)) return value
 
   const div = document.createElement('div')
   div.innerHTML = sanitizeInlineHTML(value)
@@ -1851,6 +1856,7 @@ export function htmlToPlainText(value: string): string {
 // being dropped. Used for read-only rendering (e.g. locked list items) where the
 // text is shown with white-space: pre-wrap, so the breaks need to survive.
 export function htmlToPlainTextWithBreaks(value: string): string {
+  if (isPlainInlineText(value)) return value
   const withBreaks = sanitizeInlineHTML(value).replace(/<br>/g, '\n')
   if (!globalThis.document) return withBreaks.replace(/<[^>]+>/g, '')
 
