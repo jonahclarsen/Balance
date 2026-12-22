@@ -934,6 +934,12 @@
     --iridescent-border-animation: none;
   }
 
+  :root[data-theme='iridescent'] body::before,
+  :root[data-theme='iridescent'] .sidebar,
+  .iridescent-sidebar-backdrop::before {
+    animation: none;
+  }
+
   :root[data-theme='iridescent'] :is(
     .sidebar nav button.active,
     .template-cards .template-card.active
