@@ -5488,8 +5488,17 @@ return rows`
     return row.dataset.listTemplateItemId ?? null
   }
 
+  function visitItemTree<T extends { children: T[] }>(items: T[], visit: (item: T) => void) {
+    for (const item of items) {
+      visit(item)
+      if (item.children.length) visitItemTree(item.children, visit)
+    }
+  }
+
   function flattenItemIds(items: TreeNode[]): Id[] {
-    return items.flatMap((item) => [item.id, ...flattenItemIds(item.children)])
+    const ids: Id[] = []
+    visitItemTree(items, (item) => ids.push(item.id))
+    return ids
   }
 
   function activeFocusedItemId(): Id | null {
@@ -5562,8 +5571,7 @@ return rows`
     releaseTextEditingFocus()
   }
 
-  function selectItemRange(fromId: Id, toId: Id, additive: boolean) {
-    const itemIds = flattenItemIds(activeItemTree())
+  function selectItemRange(fromId: Id, toId: Id, additive: boolean, itemIds = flattenItemIds(activeItemTree())) {
     const fromIndex = itemIds.indexOf(fromId)
     const toIndex = itemIds.indexOf(toId)
     if (fromIndex === -1 || toIndex === -1) return
@@ -5730,7 +5738,7 @@ return rows`
     if (targetIndex === index) return
     selectionAnchorId = itemId
     const targetId = itemIds[targetIndex]
-    selectItemRange(itemId, targetId, false)
+    selectItemRange(itemId, targetId, false, itemIds)
     scrollItemTextInputIntoView(targetId)
   }
 
@@ -5747,7 +5755,7 @@ return rows`
       focusItemTextInput(anchorId)
       return
     }
-    selectItemRange(anchorId, targetId, false)
+    selectItemRange(anchorId, targetId, false, itemIds)
     scrollItemTextInputIntoView(targetId)
   }
 
@@ -5845,11 +5853,20 @@ return rows`
   }
 
   function selectedPlanItems() {
-    if (!activeTasks) return []
-    const plan = activeTasks
+    if (!activeTasks || !selectedItemIds.length) return []
+    if (selectedItemIds.length === 1) {
+      const item = findPlanItem(activeTasks.items, selectedItemIds[0])
+      return item ? [item] : []
+    }
+
+    // Look up each row once, then preserve selection order in the operation.
+    const byId = new Map<Id, PlanItem>()
+    visitItemTree(activeTasks.items, (item) => {
+      if (!byId.has(item.id)) byId.set(item.id, item)
+    })
     return selectedItemIds
-      .map((itemId) => findPlanItem(plan.items, itemId))
-      .filter((item): item is PlanItem => item !== null)
+      .map((itemId) => byId.get(itemId))
+      .filter((item): item is PlanItem => item !== undefined)
   }
 
   // Dragging one selected task carries the whole selection with it.
