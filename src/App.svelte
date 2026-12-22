@@ -7752,6 +7752,7 @@ return rows`
                     onCopyItem={copyPlanItemFromMenu}
                     onPasteItem={pastePlanItemFromMenu}
                     onCutItem={cutPlanItemFromMenu}
+                    onMoveToIdeas={plannerStore.movePlanItemToIdeas}
                     onTextShiftArrow={selectItemWithAdjacent}
                     planDate={plan.date}
                     {listTemplates}

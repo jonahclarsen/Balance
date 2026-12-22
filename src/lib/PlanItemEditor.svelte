@@ -77,6 +77,8 @@
   export let onCopyItem: (planId: Id, itemId: Id) => void = () => {}
   export let onPasteItem: (planId: Id, itemId: Id) => void | Promise<void> = () => {}
   export let onCutItem: (planId: Id, itemId: Id) => void = () => {}
+  // Today tasks can be moved to Proposition Party from the phone menu.
+  export let onMoveToIdeas: ((planId: Id, itemId: Id) => void) | null = null
   export let onTextShiftArrow: (itemId: Id, direction: MoveDirection) => void = () => {}
   // Internal links: a plan/list item whose text matches a list template name or
   // contains a metric name becomes a clickable opener.
@@ -550,6 +552,11 @@
     onCutItem(planId, item.id)
   }
 
+  function moveTaskToIdeas() {
+    mobileMenuOpen = false
+    onMoveToIdeas?.(planId, item.id)
+  }
+
   function removeTask() {
     mobileMenuOpen = false
     deleteItem(planId, item.id)
@@ -916,6 +923,7 @@
     {onCopyItem}
     {onPasteItem}
     {onCutItem}
+    {onMoveToIdeas}
     {onTextShiftArrow}
     {listTemplates}
     {metrics}
@@ -1117,6 +1125,9 @@
             <button type="button" role="menuitem" on:click|stopPropagation={pasteTask}>Paste</button>
             {#if !projectName}
               <button type="button" role="menuitem" on:click|stopPropagation={cutTask}>Cut</button>
+              {#if onMoveToIdeas}
+                <button type="button" role="menuitem" on:click|stopPropagation={moveTaskToIdeas}>Move to Proposition Party</button>
+              {/if}
               <button type="button" role="menuitem" on:click|stopPropagation={removeTask}>Remove</button>
             {/if}
             <button type="button" role="menuitem" on:click|stopPropagation={startMobileSelection}>Select tasks</button>

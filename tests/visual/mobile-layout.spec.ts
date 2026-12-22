@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openView } from '../helpers/navigation'
 
 const isMobileProject = (projectName: string) => projectName === 'mobile'
 
@@ -284,6 +285,33 @@ test('mobile task dragging auto-scrolls near both viewport edges', async ({ page
   })
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(startingScrollY - 80)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+})
+
+test('a mobile Today task moves to Proposition Party from its menu and returns with Undo', async ({ page }, testInfo) => {
+  test.skip(!isMobileProject(testInfo.project.name), 'The task menu is mobile-only')
+
+  const task = 'Parent task with a scheduled time'
+  const child = 'Nested task without a time'
+  const today = page.getByRole('region', { name: 'Daily plan' })
+  const taskRow = today.getByRole('listitem', { name: `Plan item: ${task}` })
+  await today.getByRole('button', { name: `Task options for ${child}` }).click()
+  await expect(page.getByRole('menuitem', { name: 'Move to Proposition Party' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await taskRow.getByRole('button', { name: `Task options for ${task}` }).click()
+  await page.getByRole('menuitem', { name: 'Move to Proposition Party' }).click()
+  await expect(taskRow).toHaveCount(0)
+
+  const propositions = page.locator('[data-idea-pane="proposition"]')
+  await openView(page, 'Ideas')
+  await expect(propositions.getByText(task, { exact: true })).toBeVisible()
+  await expect(propositions.getByText(child, { exact: true })).toBeVisible()
+
+  await openView(page, 'Today')
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(taskRow).toBeVisible()
+  await expect(today.getByRole('listitem', { name: `Plan item: ${child}` })).toBeVisible()
+  await openView(page, 'Ideas')
+  await expect(propositions.getByText(task, { exact: true })).toHaveCount(0)
 })
 
 test('starting a mobile task drag dismisses the active task editor', async ({ page }, testInfo) => {
