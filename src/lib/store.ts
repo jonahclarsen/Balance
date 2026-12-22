@@ -367,6 +367,7 @@ let redoStack: HistoryEntry[] = []
 // tell whether its own typing reached the history.
 let recordedHistoryChanges = 0
 const redoAvailableState = writable(false)
+const noteItemKinds = new Set<NoteItemKind>(['paragraph', 'heading', 'quote', 'bullet', 'numbered', 'checklist'])
 // Only the latest normalized snapshot's HTML is retained. Resume can reread
 // years of unchanged history; rebuilding DOM for each field blocks the WebView.
 let storedHTMLCache = new Map<string, string>()
@@ -4936,9 +4937,11 @@ function* normalizeStateSteps(state: AppState): Generator<void, AppState, void> 
   const normalizeHTML = (value: string): string => {
     // Cache by the complete untrusted input, never an item ID. A changed field
     // still passes through the sanitizer, including changes received via sync.
-    const html = nextHTMLCache.get(value) ?? storedHTMLCache.get(value) ?? sanitizeInlineHTML(value)
+    const cached = nextHTMLCache.get(value)
+    if (cached !== undefined) return cached
+    const html = storedHTMLCache.get(value) ?? sanitizeInlineHTML(value)
     const bytes = 2 * (value.length + html.length)
-    if (!nextHTMLCache.has(value) && nextHTMLCache.size < 16_384 && cachedBytes + bytes <= 8 * 1024 * 1024) {
+    if (nextHTMLCache.size < 16_384 && cachedBytes + bytes <= 8 * 1024 * 1024) {
       nextHTMLCache.set(value, html)
       cachedBytes += bytes
     }
@@ -4998,7 +5001,7 @@ function normalizeArchivedListTemplateItem(entry: ArchivedListTemplateItem, norm
 }
 
 function normalizeNoteItems(items: NoteItem[], normalizeHTML: (value: string) => string): NoteItem[] {
-  const kinds = new Set<NoteItemKind>(['paragraph', 'heading', 'quote', 'bullet', 'numbered', 'checklist'])
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => {
     const html = normalizeHTML(item.html ?? escapeHTML(item.text ?? ''))
 
@@ -5008,7 +5011,7 @@ function normalizeNoteItems(items: NoteItem[], normalizeHTML: (value: string) =>
       html,
       startMinutes: item.startMinutes ?? null,
       endMinutes: item.endMinutes ?? null,
-      kind: kinds.has(item.kind) ? item.kind : 'paragraph',
+      kind: noteItemKinds.has(item.kind) ? item.kind : 'paragraph',
       children: normalizeNoteItems(item.children ?? [], normalizeHTML),
     }
   })
@@ -5025,6 +5028,7 @@ function normalizeListTemplateItemAlternative(alternative: ListTemplateItemAlter
 }
 
 function normalizeListTemplateItems(items: ListTemplateItem[], normalizeHTML: (value: string) => string): ListTemplateItem[] {
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => {
     const html = normalizeHTML(item.html ?? escapeHTML(item.text ?? ''))
     return {
@@ -5039,6 +5043,7 @@ function normalizeListTemplateItems(items: ListTemplateItem[], normalizeHTML: (v
 }
 
 function normalizePlanItems(items: PlanItem[], normalizeHTML: (value: string) => string): PlanItem[] {
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => {
     const html = normalizeHTML(item.html ?? escapeHTML(item.text ?? ''))
 
@@ -5055,6 +5060,7 @@ function normalizePlanItems(items: PlanItem[], normalizeHTML: (value: string) =>
 }
 
 function normalizeTemplateItems(items: TemplateItem[], normalizeHTML: (value: string) => string): TemplateItem[] {
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => ({
     ...item,
     startMinutes: item.startMinutes ?? null,
