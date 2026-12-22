@@ -153,6 +153,12 @@ full-window motion on the fixed compositor layer. When changing animated theme
 variables, dispatch `system-load-profile.yml`, which profiles interactions under
 CPU contention with `graphite` and `iridescent`.
 
+## Keep edits cheap
+
+Read [docs/optimization.md](docs/optimization.md) before changing how Today rows
+update, sticky parents, the page cache or Iridescent's animations. In WebKit,
+`:has()` on tree rows restyles every parent on each focus change or row move.
+
 ## Keep retired goal data
 
 The Goals feature was removed from the app, but its `goals` and

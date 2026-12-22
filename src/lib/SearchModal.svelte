@@ -33,15 +33,16 @@
   let historyPending = false
   let historySearchRequest = 0
 
-  $: results = debouncedQuery
-    ? [...searchBalanceState(state, debouncedQuery), ...historyResults]
-    : []
+  // Apart from the history results, which arrive later, so they don't repeat it.
+  $: stateResults = debouncedQuery ? searchBalanceState(state, debouncedQuery) : []
+  $: results = debouncedQuery ? [...stateResults, ...historyResults] : []
   $: groupedResults = groups
     .map((group) => ({ ...group, results: results.filter((result) => result.kind === group.kind) }))
     .filter((group) => group.results.length > 0)
   $: visibleResults = groupedResults
     .filter((group) => !collapsedGroups.has(group.kind))
     .flatMap((group) => group.results)
+  $: resultIndexes = new Map(visibleResults.map((result, index) => [result, index]))
   $: selectedIndex = Math.min(selectedIndex, Math.max(0, visibleResults.length - 1))
   $: pending = query.trim() !== debouncedQuery || historyPending
   $: void updateHistorySearch(debouncedQuery)
@@ -181,7 +182,7 @@
             <div id={`search-group-results-${group.kind}`} class="search-group-results" hidden={collapsedGroups.has(group.kind)}>
               {#if !collapsedGroups.has(group.kind)}
                 {#each group.results as result (result.kind + result.id)}
-                  {@const resultIndex = visibleResults.indexOf(result)}
+                  {@const resultIndex = resultIndexes.get(result) ?? -1}
                   <button
                     type="button"
                     class="search-result"
