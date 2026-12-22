@@ -121,10 +121,12 @@
 
   function dropPlacedElsewhere(groups: IdeaGroup[]) {
     if (groups.length === 0) return
+    const itemsById = new Map<Id, IdeaItem>()
+    for (const group of groups) for (const item of group.items) if (!itemsById.has(item.id)) itemsById.set(item.id, item)
     // Cards already passed belong to this sort's own history.
-    const gone = new Set(queue.filter((item, at) => {
-      const found = findIdea(groups, item.id)
-      return !found || (at >= index && decidedSinceQueued(item, found.item))
+    const gone = new Set(queue.filter((queued, at) => {
+      const item = itemsById.get(queued.id)
+      return !item || (at >= index && decidedSinceQueued(queued, item))
     }).map((item) => item.id))
     if (gone.size === 0) return
     const without = (items: IdeaItem[], at: number) => ({
