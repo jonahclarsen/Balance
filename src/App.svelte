@@ -5114,9 +5114,7 @@ return rows`
     const collapsedIds = openProject ? $collapsedPlanItemIds : $todayCollapsedPlanItemIds
     const setCollapsed = openProject ? setPlanItemsCollapsed : plannerStore.setTodayTaskCollapses
     if (selectedItemIds.length > 1) {
-      const parents = selectedItemIds
-        .map((id) => findPlanItem(items, id))
-        .filter((item): item is PlanItem => Boolean(item?.children.length))
+      const parents = selectedPlanItems(items).filter((item) => item.children.length)
       const collapse = parents.some((parent) => !collapsedIds.has(parent.id))
       setCollapsed(parents.map(parent => [parent.id, collapse]))
       return
@@ -5865,16 +5863,16 @@ return rows`
     return plannerStore.copyListTemplateItems(containerId, selectedItemIds).map((item) => item.id)
   }
 
-  function selectedPlanItems() {
-    if (!activeTasks || !selectedItemIds.length) return []
+  function selectedPlanItems(items: PlanItem[]) {
+    if (!selectedItemIds.length) return []
     if (selectedItemIds.length === 1) {
-      const item = findPlanItem(activeTasks.items, selectedItemIds[0])
+      const item = findPlanItem(items, selectedItemIds[0])
       return item ? [item] : []
     }
 
     // Look up each row once, then preserve selection order in the operation.
     const byId = new Map<Id, PlanItem>()
-    visitItemTree(activeTasks.items, (item) => {
+    visitItemTree(items, (item) => {
       if (!byId.has(item.id)) byId.set(item.id, item)
     })
     return selectedItemIds
@@ -5898,7 +5896,7 @@ return rows`
 
   function toggleSelectedPlanItemsDone(planId: Id): boolean | null {
     if (activeItemSurface() !== 'plan' || activeTasks?.id !== planId) return null
-    const items = selectedPlanItems()
+    const items = selectedPlanItems(activeTasks.items)
     if (items.length === 0) return null
     const done = !items.every((item) => item.done)
     taskActions(planId).patchPlanItemsDone(planId, items.map((item) => item.id), done)
