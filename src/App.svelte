@@ -16,7 +16,7 @@
   import SituatePills from './lib/SituatePills.svelte'
   import SituateExtensionSetup from './lib/SituateExtensionSetup.svelte'
   import { watchExtension } from './lib/situate/extension'
-  import { startSituate, situateDeepLink } from './lib/situate/store'
+  import { quizRequest, startSituate, situateDeepLink } from './lib/situate/store'
   import { startSituateSync } from './lib/situate/sync'
   import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
@@ -4349,6 +4349,9 @@ return rows`
         return
       }
     }
+
+    // An open Situate quiz answers plain keys itself, not the page behind it.
+    if ($quizRequest && !event.altKey && !primaryModifier && event.key !== 'Escape' && !isFormFieldActive() && !isRichTextActive()) return
 
     if (shortcutsHelpOpen) {
       if (event.key === 'Escape') {
