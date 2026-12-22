@@ -3,7 +3,7 @@
   import PlanItemEditor from './PlanItemEditor.svelte'
   import { limitScrollForNextTap } from './fingerScroll'
   import { pinnedParentsLine } from './itemScroll'
-  import { buildItemTimeWarnings, findPlanItem, isURL, itemLinkFromAnchor, itemMetricLink, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
+  import { buildItemTimeWarnings, findPlanItem, flattenPlanItems, isURL, itemLinkFromAnchor, itemMetricLink, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
   import { openExternalURLFromShortcut } from './externalLinks'
   import { plannerStore } from './store'
   import { focusTaskBelow, TASK_COMPLETION_FOCUS_EVENT, type TaskCompletionFocusDetail } from './taskCompletionFocus'
@@ -133,10 +133,6 @@
       onBottomCollapseSettled?.(bottomCollapse)
     }
   })
-
-  function flattenItems(items: PlanItem[]): PlanItem[] {
-    return items.flatMap((item) => [item, ...flattenItems(item.children)])
-  }
 
   // Selecting a row also moves DOM focus onto it (keeping focus inside the panel
   // so the next keystroke still reaches handleKeydown) and scrolls it into view.
@@ -365,7 +361,7 @@
   // travel: down completes the row being left (including the final row), while
   // up reopens both the row being left and the row being selected.
   export function moveSelection(direction: -1 | 1) {
-    const items = flattenItems(instance.items)
+    const items = flattenPlanItems(instance.items)
     if (items.length === 0) return
 
     const currentIndex = selectedItemId ? items.findIndex((item) => item.id === selectedItemId) : -1

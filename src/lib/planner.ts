@@ -1046,7 +1046,7 @@ export function findPlanItem(items: PlanItem[], itemId: Id): PlanItem | null {
   return null
 }
 
-function flattenPlanItems(items: PlanItem[]): PlanItem[] {
+export function flattenPlanItems(items: PlanItem[]): PlanItem[] {
   return flattenTreeNodes(items)
 }
 
@@ -1975,7 +1975,7 @@ function flattenTreeNodes<T extends TreeNode<T>>(items: T[]): T[] {
   const visit = (nodes: T[]) => {
     for (const item of nodes) {
       flattened.push(item)
-      visit(item.children)
+      if (item.children.length) visit(item.children)
     }
   }
   visit(items)
