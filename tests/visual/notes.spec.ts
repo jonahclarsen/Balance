@@ -1,6 +1,7 @@
 import { openNoteList, openView } from '../helpers/navigation'
 import { settleContextMenuTarget } from '../helpers/contextMenu'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { createInitialState, createNote, createNoteItem } from '../../src/lib/planner'
 
 async function typeNoteText(block: Locator, text: string) {
   await block.evaluate(element => {
@@ -2662,4 +2663,26 @@ test('undo and redo in a long note bring back the changed text with the caret in
   await expect(editors).toHaveCount(80)
   await expect(last).toBeInViewport()
   await expect.poll(caretItem).toBe('note_item_long_79')
+})
+
+async function seedNotes(page: Page, notes: ReturnType<typeof createNote>[]) {
+  const state = { ...createInitialState(), notes }
+  await page.addInitScript((seed) => {
+    if (!localStorage.getItem('balance.appState.v1')) localStorage.setItem('balance.appState.v1', JSON.stringify(seed))
+  }, state)
+  await page.goto('/')
+  await openNotesView(page)
+}
+
+test('binning a note opens the next one in the list', async ({ page }) => {
+  // Stored oldest first; the list shows the last edited first.
+  const notes = ['Oldest', 'Middle', 'Newest'].map((title, index) => {
+    const at = `2026-01-0${index + 1}T00:00:00.000Z`
+    return { ...createNote(title), createdAt: at, updatedAt: at }
+  })
+  await seedNotes(page, notes)
+  await openNoteList(page)
+  await page.locator('.note-card').filter({ hasText: 'Middle' }).click()
+  await page.locator('.note-actions').getByRole('button', { name: 'Bin it', exact: true }).click()
+  await expect(page.getByLabel('Note title')).toHaveValue('Oldest')
 })

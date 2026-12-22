@@ -337,7 +337,7 @@
   }
 
   async function moveToTrash(noteId: Id) {
-    const groups = groupVersions(activeNotes)
+    const groups = groupVersions(activeNotes).sort((a, b) => latestUpdate(b).localeCompare(latestUpdate(a)))
     const index = groups.findIndex((versions) => versions.some((note) => note.id === noteId))
     const nextGroup = groups[index + 1] ?? groups[index - 1]
     const nextNoteId = nextGroup ? cardNote(nextGroup, null).id : ''
