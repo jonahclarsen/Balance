@@ -896,6 +896,22 @@ export function deletePlanItemPreservingChildren(items: PlanItem[], itemId: Id):
   return deleteTreeNodePreservingChildren(items, itemId)
 }
 
+// Merging an item into the row above hands over its children. When that row is
+// its parent they take the item's own place, ahead of its later siblings.
+function childrenAfterMerge<T extends TreeNode<T>>(previous: T, current: T): T[] {
+  return previous.children.includes(current)
+    ? previous.children.flatMap((child) => child === current ? current.children : [child])
+    : [...previous.children, ...current.children]
+}
+
+// The stored merge always appends, so these children first move out in front of
+// the merged item. Empty when appending already puts them in the right place.
+export function childrenMovedBeforeMerge<T extends TreeNode<T>>(items: T[], previousId: Id, itemId: Id): Id[] {
+  const siblings = findTreeNode(items, previousId)?.children ?? []
+  const index = siblings.findIndex(({ id }) => id === itemId)
+  return index < 0 || index === siblings.length - 1 ? [] : siblings[index].children.map(({ id }) => id)
+}
+
 export function backspacePlanItemAtStart(items: PlanItem[], itemId: Id): BackspacePlanItemAtStartResult | null {
   const flattened = flattenPlanItems(items)
   const currentIndex = flattened.findIndex((item) => item.id === itemId)
@@ -925,7 +941,7 @@ export function backspacePlanItemAtStart(items: PlanItem[], itemId: Id): Backspa
   const withMergedPrevious = updatePlanItem(items, previous.id, (item) => ({
     ...item,
     ...patch,
-    children: [...item.children, ...current.children],
+    children: childrenAfterMerge(item, current),
   }))
 
   return {
@@ -1259,6 +1275,9 @@ export function backspaceTemplateOptionAtStart(
     }
   }
 
+  // Merging would silently discard the current item's other alternatives.
+  if (previous.item.id !== current.item.id && current.item.options.length > 1) return null
+
   const previousHTML = previous.option.html || escapeHTML(previous.option.text)
   const currentHTML = current.option.html || escapeHTML(current.option.text)
   const patch = {
@@ -1268,7 +1287,7 @@ export function backspaceTemplateOptionAtStart(
   let nextItems = updateTemplateItem(items, previous.item.id, (item) => ({
     ...item,
     options: item.options.map((option) => (option.id === previous.option.id ? { ...option, ...patch } : option)),
-    children: previous.item.id === current.item.id ? item.children : [...item.children, ...current.item.children],
+    children: previous.item.id === current.item.id ? item.children : childrenAfterMerge(item, current.item),
   }))
 
   if (previous.item.id === current.item.id) {
@@ -2356,7 +2375,7 @@ export function backspaceListTemplateItemAtStart(
   const withMergedPrevious = updateListTemplateItem(items, previous.id, (item) => ({
     ...item,
     ...patch,
-    children: [...item.children, ...current.children],
+    children: childrenAfterMerge(item, current),
   }))
 
   return {

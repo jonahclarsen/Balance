@@ -31,6 +31,7 @@ import {
   createTemplateOption,
   findTemplateItem,
   DEFAULT_DAILY_REMINDER,
+  childrenMovedBeforeMerge,
   backspacePlanItemAtStart as backspacePlanItemAtStartInTree,
   backspaceTemplateOptionAtStart as backspaceTemplateOptionAtStartInTree,
   calendarDateISO,
@@ -261,6 +262,12 @@ function multiItemMergeOptions(ids: Id[], options: TextChangeOptions): CommitOpt
   return options.mergeKey
     ? { mergeKey: `${options.mergeKey}:${ids.join(',')}`, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
     : {}
+}
+
+// A merge whose children move first is a batch of existing primitives, so older
+// clients replay it unchanged.
+function backspaceOperation(type: string, payload: object, moves: { type: string; payload: object }[]): [string, object] {
+  return moves.length === 0 ? [type, payload] : ['batch', { action: type, operations: [...moves, { type, payload }] }]
 }
 
 type HistoryEntry = {
@@ -1569,9 +1576,12 @@ function createPlannerStore() {
       const removedItemId = result.operation.action === 'delete_previous' ? result.operation.previousId : itemId
       const items = completeParentsAfterPlanItemRemoval(plan.items, result.items, [removedItemId], completedParentIds)
 
+      const payload = { planId, planDate: plan.date, itemId, ...result.operation, completedParentIds }
+      const movedIds = result.operation.action === 'merge' ? childrenMovedBeforeMerge(plan.items, result.operation.previousId, itemId) : []
       commit(
-        'backspace_plan_item_at_start',
-        { planId, itemId, ...result.operation, completedParentIds },
+        ...backspaceOperation('backspace_plan_item_at_start', payload, movedIds.map((sourceId) => ({
+          type: 'move_plan_item', payload: { planId, planDate: plan.date, sourceId, targetId: itemId, placement: 'before' },
+        }))),
         (state) =>
           updatePlan(state, planId, (candidate) =>
             candidate.id === plan.id ? { ...candidate, items } : candidate,
@@ -1968,9 +1978,11 @@ function createPlannerStore() {
       const result = backspaceTemplateOptionAtStartInTree(template.items, itemId, optionId)
       if (!result) return null
 
+      const movedIds = result.operation.action === 'merge' ? childrenMovedBeforeMerge(template.items, result.operation.previousItemId, itemId) : []
       commit(
-        'backspace_template_option_at_start',
-        { templateId, itemId, optionId, ...result.operation },
+        ...backspaceOperation('backspace_template_option_at_start', { templateId, itemId, optionId, ...result.operation }, movedIds.map((sourceId) => ({
+          type: 'move_template_item', payload: { templateId, sourceId, targetId: itemId, placement: 'before' },
+        }))),
         (state) =>
           updateTemplate(state, templateId, (candidate) =>
             candidate.id === template.id

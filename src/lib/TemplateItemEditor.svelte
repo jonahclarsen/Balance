@@ -271,10 +271,12 @@
     const inputs = Array.from(document.querySelectorAll<HTMLDivElement>('[data-template-option-text-input]'))
     const inputIndex = inputs.indexOf(current)
 
-    if (index === 0) {
-      deleteItem(templateId, item.id)
-    } else {
+    if (item.options.length > 1) {
       deleteOption(templateId, item.id, option.id)
+    } else if (item.children.length > 0) {
+      deleteItemPreservingChildren(templateId, item.id)
+    } else {
+      deleteItem(templateId, item.id)
     }
 
     await tick()

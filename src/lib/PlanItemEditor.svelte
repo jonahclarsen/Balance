@@ -671,7 +671,9 @@
     const targets = Array.from(scope.querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]'))
     const index = targets.indexOf(current)
 
-    deleteItem(planId, item.id)
+    // An empty first task has nothing above to merge into; keep its subtasks.
+    if (hasChildren) deleteItemPreservingChildren(planId, item.id)
+    else deleteItem(planId, item.id)
     await tick()
 
     const nextTargets = Array.from(scope.querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]'))

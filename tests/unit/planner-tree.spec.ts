@@ -164,3 +164,23 @@ test('template backspace visits options before descendants and returns to the ne
   expect(backspaceTemplateOptionAtStart(items, 'parent', 'parent-option')).toBeNull()
   expect(backspaceTemplateOptionAtStart(items, 'missing', 'missing')).toBeNull()
 })
+
+test('backspace into a parent leaves the merged row\'s children where they were', () => {
+  const items = freezeTree([item('parent', [item('merged', [item('inner-a'), item('inner-b')]), item('after')])])
+  for (const result of [
+    backspacePlanItemAtStart(items, 'merged'),
+    backspaceListTemplateItemAtStart(items, 'merged'),
+    backspaceTemplateOptionAtStart(items, 'merged', 'merged-option'),
+  ]) {
+    expect(result?.items[0].children.map(({ id }) => id)).toEqual(['inner-a', 'inner-b', 'after'])
+  }
+})
+
+test('backspace never merges away a day-template row that has other alternatives', () => {
+  const items = [item('above'), item('row')]
+  items[1].options.push({ id: 'other', text: 'other', html: 'other', probability: 50 })
+  freezeTree(items)
+  expect(backspaceTemplateOptionAtStart(items, 'row', 'row-option')).toBeNull()
+  // Its later alternatives still merge into the one before them.
+  expect(backspaceTemplateOptionAtStart(items, 'row', 'other')?.items[1].options.map(({ text }) => text)).toEqual(['rowother'])
+})
