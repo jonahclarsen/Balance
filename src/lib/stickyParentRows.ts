@@ -77,6 +77,9 @@ function measure(entry: StickyRow) {
   entry.fullHeight = row.offsetHeight
   entry.lineHeights = []
   entry.lineCount = 0
+  // A retained day just became hidden. ResizeObserver will measure the row
+  // again when it has a box, before the sticky stack is displayed.
+  if (entry.fullHeight === 0) return
   const text = row.querySelector<HTMLElement>('[data-rich-text-input], .item-text-display')
   if (text !== entry.text) {
     setFadeLine(entry, -1)
@@ -146,8 +149,8 @@ function layoutStack() {
     return stackLines.get(entry)!
   }
   for (const entry of stickyRows.values()) {
-    linesThrough(entry)
     if (entry.fullHeight === 0) continue
+    linesThrough(entry)
     const own = ownLines.get(entry)!
     const height = entry.lineCount > own ? entry.lineHeights[own - 1] : entry.fullHeight
     if (height !== entry.published) {
