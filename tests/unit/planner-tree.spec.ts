@@ -112,6 +112,19 @@ for (const [kind, indent, copy] of [
   })
 }
 
+test('plan backspace reuses untouched rows and the children moved to the merged row', () => {
+  const items = freezeTree([
+    item('parent', [item('before'), item('merge', [item('child')]), item('after')]),
+    item('unrelated', [item('nested')]),
+  ])
+  const result = backspacePlanItemAtStart(items, 'merge')!
+  const [merged, after] = result.items[0].children
+  expect(merged.text).toBe('beforemerge')
+  expect(merged.children[0]).toBe(items[0].children[1].children[0])
+  expect(after).toBe(items[0].children[2])
+  expect(result.items[1]).toBe(items[1])
+})
+
 test('plan and list backspace use the last nested descendant as the previous visible row', () => {
   const items = freezeTree([item('parent', [item('child', [item('deep')])]), item('next')])
   for (const backspace of [backspacePlanItemAtStart, backspaceListTemplateItemAtStart]) {

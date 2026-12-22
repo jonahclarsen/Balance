@@ -884,12 +884,7 @@ export function splitPlanItem(
 }
 
 export function deletePlanItem(items: PlanItem[], itemId: Id): PlanItem[] {
-  return items
-    .filter((item) => item.id !== itemId)
-    .map((item) => ({
-      ...item,
-      children: deletePlanItem(item.children, itemId),
-    }))
+  return deletePlanItems(items, [itemId])
 }
 
 export function deletePlanItemPreservingChildren(items: PlanItem[], itemId: Id): PlanItem[] {
