@@ -1,4 +1,4 @@
-import { parseNoteClipboardHTML, parseNoteChecklistClipboard } from '../../noteClipboard'
+import { parseNoteClipboardHTML, parseNoteChecklistClipboard, parsePlainTextList } from '../../noteClipboard'
 // Notes clipboard formats (contract P-40..P-43), written to the spec.
 
 import { copiedCodeHTML, htmlLines } from '../../copiedCode'
@@ -120,6 +120,8 @@ export function parseChecklistClipboard(plain: string, html: string): PastedBloc
 
 export function parsePlainTextClipboard(plain: string): PastedBlock[] {
   const copied = copiedCodeHTML(plain)
+  const list = copied ? [] : parsePlainTextList(plain)
+  if (list.length > 0) return list
   const lines = copied ? htmlLines(copied) : plain.split(/\r?\n/).map(escapeHTML)
   if (lines.length < 2) return []
   return lines.map((line) => ({ kind: 'paragraph', html: linkifyExternalURLs(line), done: false, children: [] }))

@@ -86,6 +86,11 @@ uses Balance's typography: CSS weight, slant, and underline become `<strong>`,
 `<em>`, and `<u>`; fonts, sizes, and colors are dropped. Apple Notes titles marked
 only by size become headings when at least 1.25× the dominant body size.
 
+Plain text with two or more list rows (`-`, `*`, `1.`, `- [ ]`, `☐`) pastes as
+those blocks, nested by indentation; `#` headings and `>` quotes around the list
+convert too, and every other line stays a paragraph. Text with a code fence, or
+without a list, pastes line by line unchanged.
+
 Internal copy/cut carries semantic HTML, plain text, and Balance's structured
 payload. Multi-block replacement, paste, and cut operate on the Lexical model.
 A native image paste and the app's clipboard bridge must deliver one insertion.
