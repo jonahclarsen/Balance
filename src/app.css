@@ -862,13 +862,27 @@
 /* Scrolling a long list repaints its ring, and WebKit draws a conic gradient
    that tall slowly enough to drop frames. */
 :root[data-theme='iridescent'] .list-panel:has(> [data-item-window='long'])::after {
-  background: linear-gradient(
+  background-image: linear-gradient(
     to bottom right,
     var(--iridescent-border-pink),
     var(--iridescent-border-aqua) 34%,
     var(--iridescent-border-gold) 67%,
     var(--iridescent-border-pink)
   );
+}
+
+/* Every edit repaints the task list, and WebKit composites the ring's mask over
+   all of it. It can fill just the border instead. */
+@supports (background-clip: border-area) {
+  /* Doubled to outrank the :is() list above. */
+  :root[data-theme='iridescent'] .list-panel.list-panel::after {
+    padding: 0;
+    border: 1px solid transparent;
+    background-origin: border-box;
+    background-clip: border-area;
+    -webkit-mask: none;
+    mask: none;
+  }
 }
 
 /* Keep the ring inside surfaces that clip or scroll their children. */
