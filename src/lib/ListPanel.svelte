@@ -33,6 +33,12 @@
   // this opt-in so keyboard navigation on the full Lists page stays unchanged.
   export let openMetricOnArrowSelection = false
 
+  // As on Today, avoid a reactive scan of the store for every row action.
+  const {
+    patchListItem, splitListItem, backspaceListItemAtStart, deleteListItem,
+    deleteListItemPreservingChildren, moveListItem, moveListItemWithinLevel, outdentListItem,
+  } = plannerStore
+
   let panel: HTMLDivElement
   let scrollContainer: HTMLElement | null = null
   let scrollAnimationFrame: number | null = null
@@ -92,6 +98,7 @@
   // Drop a stale selection when the item it pointed at disappears.
   $: if (selectedItemId && !findPlanItem(instance.items, selectedItemId)) selectedItemId = null
   $: selectedItemIdSet = new Set(selectedItemId ? [selectedItemId] : [])
+  $: historyRevision = $plannerStore.historyRevision
   $: timeWarnings = buildItemTimeWarnings(instance.items)
 
   onMount(() => {
@@ -500,15 +507,15 @@
       allItems={instance.items}
       {timeWarnings}
       planId={instance.id}
-      patchItem={plannerStore.patchListItem}
-      splitItem={plannerStore.splitListItem}
-      backspaceItemAtStart={plannerStore.backspaceListItemAtStart}
-      deleteItem={plannerStore.deleteListItem}
-      deleteItemPreservingChildren={plannerStore.deleteListItemPreservingChildren}
-      moveItem={plannerStore.moveListItem}
-      moveItemWithinLevel={plannerStore.moveListItemWithinLevel}
-      outdentItem={plannerStore.outdentListItem}
-      historyRevision={$plannerStore.historyRevision}
+      patchItem={patchListItem}
+      splitItem={splitListItem}
+      backspaceItemAtStart={backspaceListItemAtStart}
+      deleteItem={deleteListItem}
+      deleteItemPreservingChildren={deleteListItemPreservingChildren}
+      moveItem={moveListItem}
+      moveItemWithinLevel={moveListItemWithinLevel}
+      outdentItem={outdentListItem}
+      {historyRevision}
       {listTemplates}
       {metrics}
       {notes}
