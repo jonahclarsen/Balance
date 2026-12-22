@@ -726,6 +726,13 @@ return rows`
   let projectsPanel: ProjectsPanel | null = null
   let ideasPanel: IdeasPanel | null = null
 
+  // Pass stable actions directly. A store member expression makes Svelte
+  // inspect every store property for each callback on each mounted row.
+  const {
+    patchPlanItem, patchPlanItemsDone, splitPlanItem, backspacePlanItemAtStart,
+    deletePlanItem, deletePlanItemPreservingChildren, outdentPlanItem, movePlanItemToIdeas,
+  } = plannerStore
+
   // Svelte's legacy prop/store equality treats arrays as changed even when the
   // reference is identical. Keep stable collection references so editing one
   // plan item does not invalidate unrelated, expensive trees on every keystroke.
@@ -7757,16 +7764,16 @@ return rows`
                     allItems={plan.items}
                     {timeWarnings}
                     planId={plan.id}
-                    patchItem={plannerStore.patchPlanItem}
-                    patchItemsDone={plannerStore.patchPlanItemsDone}
+                    patchItem={patchPlanItem}
+                    patchItemsDone={patchPlanItemsDone}
                     toggleSelectedDone={toggleSelectedPlanItemsDone}
-                    splitItem={plannerStore.splitPlanItem}
-                    backspaceItemAtStart={plannerStore.backspacePlanItemAtStart}
-                    deleteItem={plannerStore.deletePlanItem}
-                    deleteItemPreservingChildren={plannerStore.deletePlanItemPreservingChildren}
+                    splitItem={splitPlanItem}
+                    backspaceItemAtStart={backspacePlanItemAtStart}
+                    deleteItem={deletePlanItem}
+                    deleteItemPreservingChildren={deletePlanItemPreservingChildren}
                     moveItem={movePlanItemFromDrag}
                     moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
-                    outdentItem={plannerStore.outdentPlanItem}
+                    outdentItem={outdentPlanItem}
                     {historyRevision}
                     selectedItemIds={selectedItemIdSet}
                     selectionDragging={selectingItems}
@@ -7781,7 +7788,7 @@ return rows`
                     onCopyItem={copyPlanItemFromMenu}
                     onPasteItem={pastePlanItemFromMenu}
                     onCutItem={cutPlanItemFromMenu}
-                    onMoveToIdeas={plannerStore.movePlanItemToIdeas}
+                    onMoveToIdeas={movePlanItemToIdeas}
                     onTextShiftArrow={selectItemWithAdjacent}
                     planDate={plan.date}
                     {listTemplates}
