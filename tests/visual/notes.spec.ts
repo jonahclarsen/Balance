@@ -2674,6 +2674,19 @@ async function seedNotes(page: Page, notes: ReturnType<typeof createNote>[]) {
   await openNotesView(page)
 }
 
+test('words on either side of a line break stay apart in the count, list and filter', async ({ page }) => {
+  await seedNotes(page, [{ ...createNote('Broken lines'), items: [{ ...createNoteItem('call mombuy milk', 'paragraph'), html: 'call mom<br>buy milk' }] }])
+  await expect(page.locator('.note-word-count')).toHaveText('4 words')
+  await openNoteList(page)
+  await expect(page.locator('.note-card span')).toHaveText(/call mom\s+buy milk/)
+  await page.getByLabel('Filter notes').fill('mom buy')
+  await expect(page.locator('.note-card')).toHaveCount(1)
+  await page.keyboard.press('ControlOrMeta+k')
+  const search = page.getByRole('dialog', { name: 'Search Balance' })
+  await search.getByRole('searchbox').fill('milk')
+  await expect(search.locator('.search-preview')).toHaveText('call mom buy milk')
+})
+
 test('binning a note opens the next one in the list', async ({ page }) => {
   // Stored oldest first; the list shows the last edited first.
   const notes = ['Oldest', 'Middle', 'Newest'].map((title, index) => {

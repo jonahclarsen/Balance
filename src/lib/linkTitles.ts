@@ -2,7 +2,7 @@ import { getProjectSortLayouts } from './legacyProjectSort'
 import { IDEA_REVIEW_LABELS, ideasLinkFromURL } from './ideaLinks'
 import { IDEA_GROUPS } from './ideas'
 import { parseNavigationURL, type LinkableView } from './navigationLinks'
-import { escapeHTML, noteIdFromURL, projectIdFromURL, templateReviewFromURL, templateReviewLabel } from './planner'
+import { escapeHTML, noteIdFromURL, projectIdFromURL, templateReviewFromURL, templateReviewLabel, textWithLineBreaks } from './planner'
 import type { AppState, Id } from './types'
 
 type LinkTitleState = Pick<AppState, 'notes' | 'projects' | 'templates' | 'listTemplates' | 'lists' | 'plans' | 'metrics' | 'ideaBuckets'> & Partial<Pick<AppState, 'projectSortLayouts' | 'projectSorts'>>
@@ -20,6 +20,11 @@ function findItem<T extends Tree>(items: T[], id: Id): T | null {
     if (child) return child
   }
   return null
+}
+
+// The first line of an item's text.
+function shortenItem(item: { text: string; html?: string } | null | undefined): string {
+  return shorten(item ? textWithLineBreaks(item).trim() : '')
 }
 
 function shorten(text: string | undefined): string {
@@ -57,24 +62,24 @@ export function balanceLinkTitle(value: string, state: LinkTitleState): string |
   if (target.kind === 'task') {
     for (const container of [...state.plans, ...state.lists, ...state.ideaBuckets]) {
       const item = findItem(container.items, target.id)
-      if (item) return shorten(item.text) || null
+      if (item) return shortenItem(item) || null
     }
     return null
   }
   if (target.kind === 'day-template') {
     const template = state.templates.find((template) => template.id === target.id)
     if (!template) return null
-    return target.itemId ? shorten(findItem(template.items, target.itemId)?.options[0]?.text) || null : shorten(template.name) || null
+    return target.itemId ? shortenItem(findItem(template.items, target.itemId)?.options[0]) || null : shorten(template.name) || null
   }
   if (target.kind === 'list-template') {
     const template = state.listTemplates.find((template) => template.id === target.id)
     if (!template) return null
-    return target.itemId ? shorten(findItem(template.items, target.itemId)?.text) || null : shorten(template.name) || null
+    return target.itemId ? shortenItem(findItem(template.items, target.itemId)) || null : shorten(template.name) || null
   }
   if (target.kind === 'list') {
     const list = state.lists.find((list) => list.id === target.id)
     if (!list) return null
-    if (target.itemId) return shorten(findItem(list.items, target.itemId)?.text) || null
+    if (target.itemId) return shortenItem(findItem(list.items, target.itemId)) || null
     return shorten(state.listTemplates.find((template) => template.id === list.listTemplateId)?.name) || null
   }
   if (target.kind === 'quiz') {

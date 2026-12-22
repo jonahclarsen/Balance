@@ -3,6 +3,7 @@ import { isNoteTrashed } from './noteTrash'
 import { noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
 import { IDEA_GROUPS } from './ideas'
 import { navigationURL } from './navigationLinks'
+import { textWithLineBreaks } from './planner'
 import { foldSearchText } from './searchText'
 import { projectTasksText } from './projectTasks'
 import { historyDayHeading, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay } from './projects'
@@ -192,7 +193,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       return [{
         kind: 'idea' as const,
         id: idea.id,
-        title: previewText(idea.text) || 'Untitled idea',
+        title: previewText(textWithLineBreaks(idea)) || 'Untitled idea',
         meta: `Idea · ${group.label}`,
         preview: previewText((match && match.itemId !== idea.id ? match.text : '') || (match ? '' : transcript)),
         target: link('task', match?.itemId ?? idea.id),
@@ -333,7 +334,7 @@ function bestLine(lines: SearchLine[], terms: string[]): SearchLine | null {
 
 function flattenPlanItems(items: PlanItem[]): SearchLine[] {
   return items.flatMap((item) => [
-    { itemId: item.id, text: item.text },
+    { itemId: item.id, text: textWithLineBreaks(item) },
     ...flattenPlanItems(item.children),
   ])
 }
@@ -346,7 +347,7 @@ function questionLine(itemId: Id, questions: Map<Id, string>): SearchLine[] {
 function flattenDayTemplateItems(items: TemplateItem[], questions: Map<Id, string>): SearchLine[] {
   return items.flatMap((item) => [
     ...questionLine(item.id, questions),
-    ...item.options.map((option) => ({ itemId: item.id, text: option.text })),
+    ...item.options.map((option) => ({ itemId: item.id, text: textWithLineBreaks(option) })),
     ...flattenDayTemplateItems(item.children, questions),
   ])
 }
@@ -354,8 +355,8 @@ function flattenDayTemplateItems(items: TemplateItem[], questions: Map<Id, strin
 function flattenListTemplateItems(items: ListTemplateItem[], questions: Map<Id, string>): SearchLine[] {
   return items.flatMap((item) => [
     ...questionLine(item.id, questions),
-    { itemId: item.id, text: item.text },
-    ...(item.alternatives ?? []).map((alternative) => ({ itemId: item.id, text: alternative.text })),
+    { itemId: item.id, text: textWithLineBreaks(item) },
+    ...(item.alternatives ?? []).map((alternative) => ({ itemId: item.id, text: textWithLineBreaks(alternative) })),
     ...flattenListTemplateItems(item.children, questions),
   ])
 }

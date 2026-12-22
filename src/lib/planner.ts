@@ -1903,6 +1903,16 @@ export function htmlToPlainText(value: string): string {
   return div.textContent ?? ''
 }
 
+// An item's text with its line breaks. `text` leaves them out, which runs the
+// words on either side together wherever it is read, counted or searched.
+const brokenTexts = new WeakMap<object, string>()
+export function textWithLineBreaks(item: { text: string; html?: string }): string {
+  if (!item.html?.includes('<br')) return item.text
+  let text = brokenTexts.get(item)
+  if (text === undefined) brokenTexts.set(item, text = htmlToPlainTextWithBreaks(item.html))
+  return text
+}
+
 // Like htmlToPlainText, but keeps line breaks: <br> becomes a newline instead of
 // being dropped. Used for read-only rendering (e.g. locked list items) where the
 // text is shown with white-space: pre-wrap, so the breaks need to survive.

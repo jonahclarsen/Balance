@@ -3,7 +3,7 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import ReadOnlyNoteItem from './ReadOnlyNoteItem.svelte'
   import NoteEditorHost from './noteEditor/NoteEditorHost.svelte'
-  import type { ItemLink } from './planner'
+  import { textWithLineBreaks, type ItemLink } from './planner'
   import { foldSearchText } from './searchText'
   import { NOTE_TRASH_RETENTION_DAYS, noteTrashDaysRemaining } from './noteTrash'
   import { noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
@@ -280,7 +280,7 @@
       let count = wordCounts.get(item)
       if (count === undefined) {
         count = 0
-        for (const segment of wordSegmenter.segment(item.text)) if (segment.isWordLike) count += 1
+        for (const segment of wordSegmenter.segment(textWithLineBreaks(item))) if (segment.isWordLike) count += 1
         count += countWords(item.children)
         wordCounts.set(item, count)
       }
@@ -293,7 +293,7 @@
   function searchText(note: Note): string {
     let text = searchTexts.get(note)
     if (text === undefined) {
-      const visit = (items: NoteItem[]): string => items.map((item) => `${item.text} ${visit(item.children)}`).join(' ')
+      const visit = (items: NoteItem[]): string => items.map((item) => `${textWithLineBreaks(item)} ${visit(item.children)}`).join(' ')
       text = foldSearchText(`${note.title} ${visit(note.items)}`)
       searchTexts.set(note, text)
     }
@@ -311,7 +311,7 @@
 
   function buildPreviewText(note: Note): string {
     const lines: string[] = []
-    const visit = (items: Note['items']) => items.forEach((item) => { lines.push(...item.text.split('\n')); visit(item.children) })
+    const visit = (items: Note['items']) => items.forEach((item) => { lines.push(...textWithLineBreaks(item).split('\n')); visit(item.children) })
     visit(note.items)
     return lines.map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\u00a0 ').slice(0, 90)
   }

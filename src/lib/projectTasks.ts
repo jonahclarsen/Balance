@@ -3,7 +3,7 @@
 // or edited since by an older version of the app, carry a text `description`
 // instead. It reads as tasks and becomes real ones on the project's next edit.
 
-import { createPlanItem, escapeHTML, htmlToPlainText, sanitizeInlineHTML } from './planner'
+import { createPlanItem, escapeHTML, htmlToPlainText, sanitizeInlineHTML, textWithLineBreaks } from './planner'
 import type { Id, PlanItem, Project } from './types'
 
 const INDENT = 2
@@ -117,8 +117,8 @@ export function projectTasksText(project: Project): string {
   if (cached !== undefined) return cached
 
   const lines: string[] = []
-  visitTasks(items, ({ text }) => {
-    const line = text.trim()
+  visitTasks(items, (task) => {
+    const line = textWithLineBreaks(task).trim()
     if (line) lines.push(line)
   })
   const text = lines.join('\n')
