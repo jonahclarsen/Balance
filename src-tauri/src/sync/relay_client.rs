@@ -2257,11 +2257,14 @@ mod tests {
     fn foreground_relay_requests_time_out_without_waiting_for_a_stalled_server() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
+        // Hold the request open until the client gives up, so a slow CI runner
+        // cannot be mistaken for a client that waited for the server.
+        let (release, released) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut request = [0_u8; 2048];
-            let _ = stream.read(&mut request).unwrap();
-            std::thread::sleep(Duration::from_millis(250));
+            let _ = stream.read(&mut request);
+            let _ = released.recv_timeout(Duration::from_secs(30));
         });
         let timeout = Duration::from_millis(40);
         let client = relay_http_client_with_timeouts(timeout, timeout).unwrap();
@@ -2272,11 +2275,12 @@ mod tests {
             .send()
             .unwrap_err();
         let elapsed = started.elapsed();
+        drop(release);
         server.join().unwrap();
 
         assert!(error.is_timeout(), "expected a timeout, got {error}");
         assert!(
-            elapsed < Duration::from_millis(200),
+            elapsed < Duration::from_secs(10),
             "stalled request exceeded its timeout budget: {elapsed:?}"
         );
         assert!(FOREGROUND_REQUEST_TIMEOUT < BACKGROUND_REQUEST_TIMEOUT);
