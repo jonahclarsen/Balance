@@ -88,11 +88,13 @@
       return
     }
 
-    debounceTimer = window.setTimeout(() => {
-      debouncedQuery = query.trim()
-      selectedIndex = 0
-      debounceTimer = null
-    }, 200)
+    debounceTimer = window.setTimeout(searchNow, 200)
+  }
+
+  function searchNow() {
+    clearDebounce()
+    debouncedQuery = query.trim()
+    selectedIndex = 0
   }
 
   function clearDebounce() {
@@ -109,7 +111,14 @@
     selectedIndex = 0
   }
 
-  function handleKeydown(event: KeyboardEvent) {
+  async function handleKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return
+    // Enter just after typing opens a match for these words, not the last ones.
+    if (event.key === 'Enter' && debounceTimer !== null) {
+      event.preventDefault()
+      searchNow()
+      await tick()
+    }
     if (visibleResults.length === 0) return
 
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
