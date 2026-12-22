@@ -288,7 +288,7 @@
   header { margin-bottom: 18px; }
   button { cursor: pointer; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; color: inherit; background: var(--paper-strong); font: inherit; }
   button:disabled { opacity: .45; cursor: default; }
-  button.primary, button.active { background: var(--accent); color: white; }
+  button.primary, button.active { background: var(--accent); color: var(--on-accent); }
   .previews { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 28%); gap: 18px; align-items: center; }
   .main-preview { display: flex; justify-content: center; align-items: center; height: clamp(160px, 45dvh, 520px); background: #8881; border-radius: 8px; overflow: hidden; }
   .main-preview img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; }
