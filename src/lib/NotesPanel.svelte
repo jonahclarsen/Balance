@@ -196,9 +196,11 @@
     const groups = new Map<Id, Note[]>()
     for (const note of notes) {
       const groupId = noteVersionGroupId(note)
-      groups.set(groupId, [...(groups.get(groupId) ?? []), note])
+      const versions = groups.get(groupId)
+      if (versions) versions.push(note)
+      else groups.set(groupId, [note])
     }
-    return [...groups.keys()].map((groupId) => noteVersionsOf(notes, groupId))
+    return [...groups].map(([groupId, versions]) => versions.length > 1 ? noteVersionsOf(versions, groupId) : versions)
   }
 
   function latestUpdate(versions: Note[]) {
