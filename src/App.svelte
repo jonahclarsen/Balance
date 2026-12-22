@@ -6287,7 +6287,7 @@ return rows`
     )
 
     const destinationDay = $plannerStore.plans.find((plan) => plan.id === destinationPlan.id)
-    if (destinationDay && countIdeas(planItemClipboard.items) >= PASTE_REVIEW_THRESHOLD && planItemClipboard.sourceDate !== destinationDay.date) {
+    if (destinationDay && planItemClipboard.sourceDate !== destinationDay.date && countIdeas(planItemClipboard.items) >= PASTE_REVIEW_THRESHOLD) {
       void sortPastedPlanItems(destinationDay, planItemClipboard.items, targetId, placement, planItemClipboard.cut)
       return
     }
@@ -6861,9 +6861,10 @@ return rows`
   }
 
   function writeItemClipboard(clipboard: ItemClipboard) {
-    const plainText = itemClipboardPlainText(clipboard)
+    const html = itemClipboardHTML(clipboard)
+    const plainText = itemClipboardPlainText(clipboard, html)
     if (!plainText) return
-    rememberCopiedCode(plainText, itemClipboardHTML(clipboard))
+    rememberCopiedCode(plainText, html)
 
     const structuredPayload = JSON.stringify(clipboard)
     if (isTauri()) {
@@ -6974,10 +6975,10 @@ return rows`
       : itemRowsHTML(clipboard.items, (item) => item)
   }
 
-  function itemClipboardPlainText(clipboard: ItemClipboard): string {
+  function itemClipboardPlainText(clipboard: ItemClipboard, html?: string): string {
     return 'sourceDate' in clipboard && clipboard.portable
       ? planItemsClipboardText(clipboard.items, true)
-      : htmlToClipboardText(itemClipboardHTML(clipboard))
+      : htmlToClipboardText(html ?? itemClipboardHTML(clipboard))
   }
 
   function isRichTextActive() {
