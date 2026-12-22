@@ -125,7 +125,7 @@
   import { keepBelowPinnedParents, scrollMovedItemsIntoView, type ItemRowKind } from './lib/itemScroll'
   import { focusTaskBelow, focusTaskById, TASK_COMPLETION_FOCUS_EVENT, type TaskCaretOffsets, type TaskCompletionFocusDetail } from './lib/taskCompletionFocus'
   import { rememberFocusReturn, type FocusReturn } from './lib/focusReturn'
-  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listRowSourceItemId, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
+  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, findPlanItem, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listRowSourceItemId, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
   import { hexToPickerColor, pickerColorToHex, type PickerColor } from './lib/colors'
   import { automaticSyncStatus, requestSync, startAutomaticSync } from './lib/syncScheduler'
   import { DEFAULT_DATABASE_LOADING_MESSAGES, replicatedDayTheme } from './lib/preferences'
@@ -5098,6 +5098,7 @@ return rows`
   function findPlanItemParent(items: PlanItem[], itemId: Id, parent: PlanItem | null = null): PlanItem | null | undefined {
     for (const item of items) {
       if (item.id === itemId) return parent
+      if (!item.children.length) continue
       const found = findPlanItemParent(item.children, itemId, item)
       if (found !== undefined) return found
     }
@@ -5137,16 +5138,6 @@ return rows`
       await tick()
       focusItemTextInput(target.id)
     }
-  }
-
-  function findPlanItem(items: PlanItem[], itemId: string): PlanItem | null {
-    for (const item of items) {
-      if (item.id === itemId) return item
-      const child = findPlanItem(item.children, itemId)
-      if (child) return child
-    }
-
-    return null
   }
 
   function collectSelectedTimeItems<T extends { id: Id; children: T[] }>(items: T[], selectedIds: Set<Id>): T[] {

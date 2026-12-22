@@ -1039,6 +1039,7 @@ export function defaultPlanItemTimeRange(
 export function findPlanItem(items: PlanItem[], itemId: Id): PlanItem | null {
   for (const item of items) {
     if (item.id === itemId) return item
+    if (!item.children.length) continue
     const child = findPlanItem(item.children, itemId)
     if (child) return child
   }
