@@ -5,7 +5,7 @@ const gold = '#ffc54c'
 const paper = '#fffdf2'
 
 // Each planted foot moves back by half a stride while the body advances by that amount.
-function step(distance: number, stride: number, side: number) {
+export function step(distance: number, stride: number, side: number) {
   const phase = (distance / stride + side / 2 + 1000) % 1
   return {
     x: stride * (phase < 0.5 ? 0.25 - phase : ease(phase, 0.5, 1) * 0.5 - 0.25),

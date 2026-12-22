@@ -1,9 +1,5 @@
-import { brushes, ease, tau, type Brushes } from './art'
-
-const cream = '#fff4db'
-const ink = '#182237'
-type Palette = readonly [string, string, string]
-type Scene = (art: Brushes, palette: Palette, t: number) => void
+import { brushes, cream, ease, ink, sky, tau, type Palette, type Scene } from './art'
+import { dreamScenes } from './dream'
 
 // Draw in a 400-unit circle. The same frame works in portrait and landscape.
 export function drawScene(
@@ -136,11 +132,6 @@ const incense: Scene = ({ ctx, oval, line, path, box }, [dark, mist, sun], t) =>
   oval(-27, 35, 5, 5, '#ff7958')
   ctx.setLineDash([500 * ease(t, 0.03, 0.52), 600])
   line(`M-27 32 C${-92 + 18 * Math.sin(16 * t)} -19 85 -58 -33 -91 S-78 -167 -14 -230`, cream, 3)
-}
-
-function sky({ star }: Brushes, t: number) {
-  for (let i = 0; i < 28; i++)
-    star(((i * 137) % 390) - 190, ((i * 53) % 339) - 170, 4 + 2 * Math.sin(i + t * 18), cream)
 }
 
 const saucer: Scene = (art, colors, t) => {
@@ -829,5 +820,6 @@ export const scenes = new Map<string, Scene>(
     domino,
     yarn,
     peel,
+    ...dreamScenes,
   }),
 )
