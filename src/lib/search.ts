@@ -3,6 +3,7 @@ import { isNoteTrashed } from './noteTrash'
 import { noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
 import { IDEA_GROUPS } from './ideas'
 import { navigationURL } from './navigationLinks'
+import { foldSearchText } from './searchText'
 import { projectTasksText } from './projectTasks'
 import { historyDayHeading, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay } from './projects'
 import type { RecoverySearchMatch } from './store'
@@ -315,21 +316,18 @@ function historyTitle(operationType: string | null): string {
 }
 
 function normalizedTerms(query: string): string[] {
-  return normalize(query).split(/\s+/).filter(Boolean)
+  return foldSearchText(query).split(/\s+/).filter(Boolean)
 }
 
-function normalize(value: string): string {
-  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
-}
 
 function matchesTerms(value: string, terms: string[]): boolean {
-  const haystack = normalize(value)
+  const haystack = foldSearchText(value)
   return terms.every((term) => haystack.includes(term))
 }
 
 function bestLine(lines: SearchLine[], terms: string[]): SearchLine | null {
   return lines.find((line) => matchesTerms(line.text, terms))
-    ?? lines.find((line) => terms.some((term) => normalize(line.text).includes(term)))
+    ?? lines.find((line) => terms.some((term) => foldSearchText(line.text).includes(term)))
     ?? null
 }
 

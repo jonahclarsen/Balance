@@ -4,6 +4,7 @@
   import ReadOnlyNoteItem from './ReadOnlyNoteItem.svelte'
   import NoteEditorHost from './noteEditor/NoteEditorHost.svelte'
   import type { ItemLink } from './planner'
+  import { foldSearchText } from './searchText'
   import { NOTE_TRASH_RETENTION_DAYS, noteTrashDaysRemaining } from './noteTrash'
   import { noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
   import { NOTE_RESURFACE_CHOICES, resurfaceLabel } from './noteResurfacing'
@@ -178,7 +179,7 @@
   $: showEditableNote(trashOpen ? null : selectedNote?.id ?? null)
   // The Bin lists each binned version on its own; Notes lists one card per note.
   $: noteCards = trashOpen ? trashedNotes.map((note) => [note]) : groupVersions(activeNotes)
-  $: filterQuery = filter.trim().toLocaleLowerCase()
+  $: filterQuery = foldSearchText(filter).trim()
   $: showResurfacingOnly = resurfacingOnly && !trashOpen
   $: filteredCards = noteCards
     .filter((versions) => !showResurfacingOnly || versions.some(({ id }) => resurfaceDaysById.has(id)))
@@ -293,7 +294,7 @@
     let text = searchTexts.get(note)
     if (text === undefined) {
       const visit = (items: NoteItem[]): string => items.map((item) => `${item.text} ${visit(item.children)}`).join(' ')
-      text = `${note.title} ${visit(note.items)}`.toLocaleLowerCase()
+      text = foldSearchText(`${note.title} ${visit(note.items)}`)
       searchTexts.set(note, text)
     }
     return text

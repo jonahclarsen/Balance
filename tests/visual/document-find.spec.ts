@@ -162,6 +162,21 @@ test('find matches formatted phrases, line breaks and Unicode with accurate rang
   expect(await highlightedText(page)).toEqual(['prefix 🪡'])
 })
 
+test('find ignores accents and curly punctuation', async ({ page }) => {
+  await seedTemplates(page)
+  await page.locator('.workspace').evaluate((root) => {
+    const fixture = document.createElement('div')
+    fixture.innerHTML = '<p>Don’t skip the cafe\u0301 “menu”</p>'
+    root.append(fixture)
+  })
+  const input = page.getByLabel('Find text', { exact: true })
+  for (const [query, match] of [["don't", 'Don’t'], ['cafe', 'cafe\u0301'], ['"menu"', '“menu”'], ['café', 'cafe\u0301']]) {
+    await input.fill(query!)
+    await expect(page.locator('.find-status')).toHaveText('1/1')
+    expect(await highlightedText(page)).toEqual([match])
+  }
+})
+
 test('find excludes navigation and hidden text and refreshes when visibility changes', async ({ page }) => {
   await seedTemplates(page)
   await page.evaluate(() => {

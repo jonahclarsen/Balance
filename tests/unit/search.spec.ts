@@ -197,3 +197,11 @@ test('recovery dates preserve timestamp precedence, unknown times and preview fo
   expect(results.map((result) => result.preview)).toEqual(['removed text', 'Saved change', `${'x'.repeat(177)}…`, 'Saved change'])
   expect(recoveryMatchesToSearchResults([])).toEqual([])
 })
+
+test('search treats curly and straight punctuation alike', () => {
+  const state = emptyState()
+  state.notes = [note('curly', { title: 'Don’t forget “this”' })]
+  expect(searchBalanceState(state, `don't "this"`)).toHaveLength(1)
+  state.notes = [note('straight', { title: `Don't` })]
+  expect(searchBalanceState(state, 'don’t')).toHaveLength(1)
+})

@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store'
+import { foldCharacters } from './searchText'
 
 type TextPiece = { node: Text; start: number; end: number }
 
@@ -58,8 +59,11 @@ export function normalizeFindText(value: string) {
   let offset = 0
   for (const character of value) {
     const end = offset + character.length
-    const normalized = /\s/u.test(character) ? ' ' : character.toLowerCase()
-    if (normalized === ' ' && text.endsWith(' ')) {
+    const normalized = /\s/u.test(character) ? ' ' : foldCharacters(character)
+    if (!normalized) {
+      // A combining accent belongs to the letter before it.
+      if (ends.length) ends[ends.length - 1] = end
+    } else if (normalized === ' ' && text.endsWith(' ')) {
       ends[ends.length - 1] = end
     } else {
       text += normalized
