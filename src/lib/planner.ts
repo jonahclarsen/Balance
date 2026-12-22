@@ -244,7 +244,7 @@ export function isUnwrittenNote(note: import('./types').Note): boolean {
   const title = note.title.trim()
   if (title && !DEFAULT_NOTE_TITLE.test(title)) return false
   const blank = (items: import('./types').NoteItem[]): boolean =>
-    items.every((item) => !item.text.trim() && !item.html.includes('<img') && blank(item.children))
+    items.every((item) => !item.text.trim() && !item.html.includes('<img') && !item.html.includes('data-balance-audio=') && blank(item.children))
   return blank(note.items)
 }
 

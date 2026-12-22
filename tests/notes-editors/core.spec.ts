@@ -285,3 +285,17 @@ test('undo still works after spaces typed on an empty line', async ({ harness })
   await harness.undo()
   await harness.waitForNote(note.id, (stored) => stored.items[0].text === note.items[0].text)
 })
+
+test('leaving a note that holds only a recording keeps it', async ({ harness }) => {
+  const other = harness.noteByTitle('Simple paragraphs')
+  const recording = {
+    ...other, id: 'recording-only', title: '', updatedAt: '2020-01-01T00:00:00.000Z',
+    items: [{ id: 'recording-row', kind: 'paragraph', text: '', html: '<span data-balance-audio="synthetic-audio"></span>', done: false, startMinutes: null, endMinutes: null, children: [] }],
+  } as typeof other
+  await harness.boot({ notes: [other, recording], select: 'Untitled note' })
+  await harness.selectNote('Simple paragraphs')
+  await harness.placeCaret(other.items[0].id, 0)
+  await harness.page.keyboard.type('Later ')
+  await harness.waitForNote(other.id, (stored) => stored.items[0].text.startsWith('Later '))
+  expect((await harness.storedNotes()).map((note) => note.id)).toContain('recording-only')
+})
