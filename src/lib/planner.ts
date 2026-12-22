@@ -684,6 +684,28 @@ export function updatePlanItem(items: PlanItem[], itemId: Id, updater: (item: Pl
   return updateTreeNode(items, itemId, updater)
 }
 
+// Apply the explicit selection before computing automatic completions. An
+// explicitly selected child must not appear in completedDescendantIds.
+export function setSelectedPlanItemsDone(items: PlanItem[], itemIds: Id[], done: boolean): PlanItem[] {
+  const selected = new Set(itemIds)
+
+  function visit(nodes: PlanItem[]): PlanItem[] {
+    let changed = false
+    const next = nodes.map((item) => {
+      // Like updatePlanItem, stop looking for this ID below its first match.
+      const matched = selected.delete(item.id)
+      const children = selected.size && item.children.length ? visit(item.children) : item.children
+      if (matched) selected.add(item.id)
+      if (children === item.children && (!matched || item.done === done)) return item
+      changed = true
+      return matched ? { ...item, children, done } : { ...item, children }
+    })
+    return changed ? next : nodes
+  }
+
+  return visit(items)
+}
+
 export function completePlanItemAncestors(
   items: PlanItem[],
   changedItemIds: Iterable<Id>,

@@ -69,6 +69,7 @@ import {
   completePlanItemAncestors,
   completePlanItemAncestorsAfterRemoval,
   completePlanItemDescendants,
+  setSelectedPlanItemsDone,
   patchNoteChecklistItemsDone,
   reconcileNoteChecklistItems,
   copyPlanItems as copyPlanItemsFromTree,
@@ -1461,11 +1462,7 @@ function createPlannerStore() {
       const completedDescendantIds: Id[] = []
 
       commit('patch_plan_items_done', { planId, itemIds, done, completedParentIds, completedDescendantIds }, (state) => updatePlan(state, planId, (plan) => {
-        let items = plan.items
-
-        for (const itemId of itemIds) {
-          items = updatePlanItem(items, itemId, (item) => applyPatch(item, { done }))
-        }
+        let items = setSelectedPlanItemsDone(plan.items, itemIds, done)
 
         if (done) {
           const completedDescendants = completePlanItemDescendants(items, itemIds)

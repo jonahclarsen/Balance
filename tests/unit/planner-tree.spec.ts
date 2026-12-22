@@ -3,12 +3,14 @@ import {
   backspaceListTemplateItemAtStart,
   backspacePlanItemAtStart,
   backspaceTemplateOptionAtStart,
+  completePlanItemDescendants,
   copyListTemplateItems,
   copyPlanItems,
   copyTemplateItems,
   indentListTemplateItems,
   indentPlanItems,
   indentTemplateItems,
+  setSelectedPlanItemsDone,
 } from '../../src/lib/planner'
 import type { TemplateOption } from '../../src/lib/types'
 
@@ -42,6 +44,21 @@ function freezeTree(items: Item[]): Item[] {
   Object.freeze(items)
   return items
 }
+
+test('a selected parent and child are explicit completions even when the child comes first', () => {
+  const items = freezeTree([item('parent', [item('child'), item('other')]), item('untouched')])
+  const selected = ['child', 'parent']
+  const checked = setSelectedPlanItemsDone(items, selected, true)
+  expect(checked[0].done).toBe(true)
+  expect(checked[0].children[0]).toEqual({ ...items[0].children[0], done: true })
+  expect(checked[0].children[1]).toBe(items[0].children[1])
+  expect(checked[1]).toBe(items[1])
+  expect(setSelectedPlanItemsDone(checked, selected, true)).toBe(checked)
+  const completed = completePlanItemDescendants(checked, selected)
+  expect(completed.completedDescendantIds).toEqual(['other'])
+  const undone = setSelectedPlanItemsDone(completed.items, selected, false)
+  expect(undone[0].children.map(({ done }) => done)).toEqual([false, true])
+})
 
 for (const [kind, indent, copy] of [
   ['plan', indentPlanItems, copyPlanItems],
