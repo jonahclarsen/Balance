@@ -223,6 +223,10 @@ test('mobile task dragging auto-scrolls near both viewport edges', async ({ page
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('Missing mobile viewport')
 
+  // The page can still settle by a few points as it loads, and a touch right
+  // after the page moves counts as stopping the scroll.
+  await page.waitForTimeout(200)
+
   const firstHandle = page
     .getByRole('listitem', { name: 'Plan item: Parent task with a scheduled time' })
     .getByRole('button', { name: 'Drag to move item' })
