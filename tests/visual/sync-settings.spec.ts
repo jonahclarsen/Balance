@@ -364,6 +364,42 @@ test('operations delivered by a nearby device refresh the planner', async ({ pag
   await expect.poll(() => stateReads(page)).toBeGreaterThan(before)
 })
 
+test('direct sync keeps running while an unreachable relay waits for its retry', async ({ page }) => {
+  await page.clock.install()
+  const panel = await openSync(page, 'failed')
+  await expect(panel.locator('#sync-error')).toBeVisible()
+  await pauseAfterStartup(page)
+  const directPasses = async () => (await calls(page)).filter((command) => command === 'sync_local_network_once').length
+
+  // Repeated failures push the next relay attempt up to a minute away.
+  await page.clock.runFor(60_000)
+  const relayBefore = await relayCalls(page)
+  const directBefore = await directPasses()
+  await page.clock.runFor(60_000)
+  expect(await relayCalls(page) - relayBefore).toBeLessThanOrEqual(3)
+  expect(await directPasses() - directBefore).toBeGreaterThanOrEqual(6)
+})
+
+test('an edit reaches nearby devices promptly while the relay waits for its retry', async ({ page }) => {
+  await page.clock.install()
+  const panel = await openSync(page, 'failed')
+  await expect(panel.locator('#sync-error')).toBeVisible()
+  await pauseAfterStartup(page)
+  await page.clock.runFor(60_000)
+  // Leave polling out of it: only the edit may start this direct pass.
+  const direct = await page.evaluate(async () => {
+    const runtime = window as any
+    const storePath = '/src/lib/store.ts'
+    const { plannerStore } = await import(/* @vite-ignore */ storePath)
+    plannerStore.addIdea('Synthetic nearby edit', 'proposition')
+    await plannerStore.flushPendingOperations()
+    return runtime.__syncCalls.filter((command: string) => command === 'sync_local_network_once').length
+  })
+  await page.clock.runFor(2_500)
+  const after = (await calls(page)).filter((command) => command === 'sync_local_network_once').length
+  expect(after).toBeGreaterThan(direct)
+})
+
 test('sync errors name the server without revealing its private path', async ({ page }) => {
   await page.addInitScript(() => {
     (window as any).__relayError = 'codec: relay request: error sending request for url (https://sync.invalid/synthetic-room/v3/manifest?epoch=a&after=1)'

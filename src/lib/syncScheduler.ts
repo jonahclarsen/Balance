@@ -131,7 +131,8 @@ function pollDelay(): number {
 
 // A relay that cannot be reached (for example a network with no internet)
 // costs each pass its full request timeout. After a failure, polls and edits
-// leave the next attempt to the retry backoff; edits stay durable locally.
+// leave the next attempt to the retry backoff and sync only with nearby
+// devices, which such a network can still reach; edits stay durable locally.
 function backingOff(): boolean {
   return retryTimer !== null
 }
@@ -141,8 +142,10 @@ function schedulePoll(): void {
   if (pollTimer) clearTimeout(pollTimer)
   pollTimer = setTimeout(() => {
     pollTimer = null
-    if (backingOff()) schedulePoll()
-    else void requestSync('poll').finally(schedulePoll)
+    if (backingOff()) {
+      syncLocalNetwork()
+      schedulePoll()
+    } else void requestSync('poll').finally(schedulePoll)
   }, pollDelay())
 }
 
@@ -400,11 +403,14 @@ export function startAutomaticSync(): () => void {
   }))
   schedulePoll()
 
+  const syncEdit = () => {
+    if (backingOff()) syncLocalNetwork()
+    else void requestSync('edit')
+  }
   const triggerEdit = () => {
     if (editTimer) clearTimeout(editTimer)
     editTimer = null
-    if (backingOff()) return
-    if (running && uploadStarted) {
+    if (running && uploadStarted && !backingOff()) {
       // The active upload may already have captured its outbox. Queue now:
       // Android can suspend the WebView before a debounce callback runs.
       void requestSync('edit')
@@ -413,12 +419,12 @@ export function startAutomaticSync(): () => void {
     // Leaving the app ends the debounce: Android suspends the WebView, and its
     // native background sync would upload only minutes later.
     if (document.visibilityState !== 'visible') {
-      void requestSync('edit')
+      syncEdit()
       return
     }
     editTimer = setTimeout(() => {
       editTimer = null
-      if (!backingOff()) void requestSync('edit')
+      syncEdit()
     }, EDIT_DEBOUNCE_MS)
   }
   // Events accelerate discovery; native snapshots remain authoritative. Polls
@@ -438,7 +444,7 @@ export function startAutomaticSync(): () => void {
       if (editTimer) clearTimeout(editTimer)
       editTimer = null
       void plannerStore.flushPendingOperations()
-        .then(() => { if (editPending && !backingOff()) return requestSync('edit') })
+        .then(() => { if (editPending) syncEdit() })
         .catch((error) => console.error('Could not upload edits when the app was hidden', error))
     }
   }
