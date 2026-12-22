@@ -729,22 +729,32 @@ return rows`
   // Svelte's legacy prop/store equality treats arrays as changed even when the
   // reference is identical. Keep stable collection references so editing one
   // plan item does not invalidate unrelated, expensive trees on every keystroke.
+  let plans = $plannerStore.plans
   let templates = $plannerStore.templates
+  let dayTemplateArchives = $plannerStore.dayTemplateArchives
   let listTemplates = $plannerStore.listTemplates
+  let templateListExpansions = $plannerStore.templateListExpansions
   let lists = $plannerStore.lists
   let metrics = $plannerStore.metrics
   let allNotes = $plannerStore.notes
   let notes = allNotes.filter((note) => !isNoteTrashed(note))
-  $: if (templates !== $plannerStore.templates) templates = $plannerStore.templates
-  $: if (listTemplates !== $plannerStore.listTemplates) listTemplates = $plannerStore.listTemplates
-  $: if (lists !== $plannerStore.lists) lists = $plannerStore.lists
-  $: if (metrics !== $plannerStore.metrics) metrics = $plannerStore.metrics
-  $: if (allNotes !== $plannerStore.notes) {
-    allNotes = $plannerStore.notes
-    notes = allNotes.filter((note) => !isNoteTrashed(note))
+  $: {
+    if (plans !== $plannerStore.plans) plans = $plannerStore.plans
+    if (templates !== $plannerStore.templates) templates = $plannerStore.templates
+    if (dayTemplateArchives !== $plannerStore.dayTemplateArchives) dayTemplateArchives = $plannerStore.dayTemplateArchives
+    if (listTemplates !== $plannerStore.listTemplates) listTemplates = $plannerStore.listTemplates
+    if (templateListExpansions !== $plannerStore.templateListExpansions) templateListExpansions = $plannerStore.templateListExpansions
+    if (lists !== $plannerStore.lists) lists = $plannerStore.lists
+    if (metrics !== $plannerStore.metrics) metrics = $plannerStore.metrics
+    if (allNotes !== $plannerStore.notes) {
+      allNotes = $plannerStore.notes
+      notes = allNotes.filter((note) => !isNoteTrashed(note))
+    }
   }
-  $: displayedPlanDate = celebrationPreview?.previewDate ?? $plannerStore.activePlanDate
-  $: activePlan = generatedPlanForDate($plannerStore.plans, displayedPlanDate)
+  $: activePlanDate = $plannerStore.activePlanDate
+  $: historyRevision = $plannerStore.historyRevision
+  $: displayedPlanDate = celebrationPreview?.previewDate ?? activePlanDate
+  $: activePlan = generatedPlanForDate(plans, displayedPlanDate)
   // Scroll position is remembered per page. Today scrolls independently for each
   // date, and List Templates scrolls independently for each template.
   $: scrollPageKey =
@@ -756,15 +766,15 @@ return rows`
   $: if (workspaceViewStateReady) restoreScrollForPage(scrollPageKey)
   $: activeDailyReminder = activePlan?.dailyReminder ?? DEFAULT_DAILY_REMINDER
   $: if (!editingReminderPlanId) dailyReminderDraft = activeDailyReminder
-  $: if ($plannerStore.historyRevision !== dailyReminderHistoryRevision) {
-    dailyReminderHistoryRevision = $plannerStore.historyRevision
+  $: if (historyRevision !== dailyReminderHistoryRevision) {
+    dailyReminderHistoryRevision = historyRevision
     if (editingReminderPlanId) {
-      const editedPlan = $plannerStore.plans.find((plan) => plan.id === editingReminderPlanId)
+      const editedPlan = plans.find((plan) => plan.id === editingReminderPlanId)
       if (editedPlan) dailyReminderDraft = editedPlan.dailyReminder
     }
   }
   // Archived days leave the rail and generation but stay openable from Archived.
-  $: archivedDayTemplateIds = new Set($plannerStore.dayTemplateArchives.map(({ id }) => id))
+  $: archivedDayTemplateIds = new Set(dayTemplateArchives.map(({ id }) => id))
   $: activeDayTemplates = templates.filter((template) => !archivedDayTemplateIds.has(template.id))
   $: archivedDayTemplates = templates.filter((template) => archivedDayTemplateIds.has(template.id))
   // Only the Days and Lists pages show the cards, so skip the work elsewhere.
@@ -796,11 +806,11 @@ return rows`
   $: if (!listViewTemplateId && listTemplates[0]) listViewTemplateId = (activeListTemplates[0] ?? listTemplates[0]).id
   $: listViewTemplate = listTemplates.find((template) => template.id === listViewTemplateId)
   $: selectedListExpectedWordCount = selectedListTemplate ? expectedWordCount(
-    selectedListTemplate.items, 1, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
+    selectedListTemplate.items, 1, metrics, listTemplates, templateListExpansions, [selectedListTemplate.id],
   ) : 0
   $: selectedListWordCount = Math.round(selectedListExpectedWordCount)
   $: if (view === 'listTemplates') {
-    scheduleListWordCounts(activeListTemplates, listTemplates, metrics, $plannerStore.templateListExpansions)
+    scheduleListWordCounts(activeListTemplates, listTemplates, metrics, templateListExpansions)
   }
   $: if (view === 'listTemplates') {
     listTemplateCards = activeListTemplates.map((template) => listTemplateCard(
@@ -808,21 +818,21 @@ return rows`
     ))
   }
   $: selectedListTotalWordCount = selectedListTemplate ? totalWordCount(
-    selectedListTemplate.items, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
+    selectedListTemplate.items, metrics, listTemplates, templateListExpansions, [selectedListTemplate.id],
   ) : 0
   $: selectedArchivedListItems = [...(selectedListTemplate?.archivedItems ?? [])]
     .sort((left, right) => right.archivedAt.localeCompare(left.archivedAt))
   // Only the list-template page shows these stats, so skip the work elsewhere.
   $: selectedListTiming =
     view === 'listTemplates' && selectedListTemplate ? summarizeListTiming(
-      lists, selectedListTemplate.id, selectedListTemplate.items, listTemplates, $plannerStore.templateListExpansions,
+      lists, selectedListTemplate.id, selectedListTemplate.items, listTemplates, templateListExpansions,
     ) : null
   $: showListTrimNudge =
     selectedListTemplate !== undefined &&
     selectedListTiming !== null &&
     shouldSuggestTrim(selectedListTiming, selectedListTemplate.idealMinutes)
   $: listViewInstance = lists.find(
-    (list) => list.listTemplateId === listViewTemplateId && list.date === $plannerStore.activePlanDate,
+    (list) => list.listTemplateId === listViewTemplateId && list.date === activePlanDate,
   )
 
   // ---- Metrics ----
@@ -1005,7 +1015,8 @@ return rows`
   // Behaviour follows the layout on screen, not the device: a phone driving a
   // desktop-sized window (Samsung DeX) is used with a keyboard and mouse.
   $: phoneLayout = isMobile && !wideWindow
-  $: mobileHeaderSelection = phoneLayout && isAndroid && selectedItemIds.length > 0
+  $: mobileSelectionMode = phoneLayout && selectedItemIds.length > 0
+  $: mobileHeaderSelection = mobileSelectionMode && isAndroid
   let windowFullscreen = false
   $: drawsWindowButtons = Boolean(captionVariant) && wideWindow
   // Reapplied on every full-screen change, since macOS rebuilds the title bar then.
@@ -7720,7 +7731,7 @@ return rows`
           </div>
         </header>
 
-        <RecentDayPlans plans={$plannerStore.plans} activePlanId={activePlan?.id ?? null} let:plan let:timeWarnings>
+        <RecentDayPlans {plans} activePlanId={activePlan?.id ?? null} let:plan let:timeWarnings>
           <div class="list-panel" data-plan-item-scope={plan.id}>
                 {#each plan.items as item (item.id)}
                   <PlanItemEditor
@@ -7738,12 +7749,12 @@ return rows`
                     moveItem={movePlanItemFromDrag}
                     moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
                     outdentItem={plannerStore.outdentPlanItem}
-                    historyRevision={$plannerStore.historyRevision}
+                    {historyRevision}
                     selectedItemIds={selectedItemIdSet}
                     selectionDragging={selectingItems}
                     mobile={phoneLayout}
                     mobileIndent={isMobile}
-                    mobileSelectionMode={phoneLayout && selectedItemIds.length > 0}
+                    {mobileSelectionMode}
                     onSelectionPointerDown={beginItemSelection}
                     onSelectionPointerMove={handleSelectionPointerMove}
                     onSelectionPointerEnter={extendItemSelection}
@@ -7863,7 +7874,7 @@ return rows`
                 splitOption={plannerStore.splitTemplateOption}
                 patchOption={plannerStore.patchTemplateOption}
                 deleteOption={plannerStore.deleteTemplateOption}
-                historyRevision={$plannerStore.historyRevision}
+                {historyRevision}
                 selectedItemIds={selectedItemIdSet}
                 selectionDragging={selectingItems}
                 onSelectionPointerDown={beginItemSelection}
@@ -7874,7 +7885,7 @@ return rows`
                 {metrics}
                 {notes}
                 onOpenLink={openTemplateLink}
-                listExpansions={$plannerStore.templateListExpansions}
+                listExpansions={templateListExpansions}
                 setListExpansion={plannerStore.setTemplateListExpansion}
                 templateQuestions={$plannerStore.templateQuestions}
                 setQuestion={plannerStore.setTemplateItemQuestion}
@@ -8064,7 +8075,7 @@ return rows`
                 deleteAlternative={plannerStore.deleteListTemplateItemAlternative}
                 templateQuestions={$plannerStore.templateQuestions}
                 setQuestion={plannerStore.setTemplateItemQuestion}
-                historyRevision={$plannerStore.historyRevision}
+                {historyRevision}
                 selectedItemIds={selectedItemIdSet}
                 selectionDragging={selectingItems}
                 onSelectionPointerDown={beginItemSelection}
@@ -8075,7 +8086,7 @@ return rows`
                 {metrics}
                 {notes}
                 onOpenLink={openTemplateLink}
-                listExpansions={$plannerStore.templateListExpansions}
+                listExpansions={templateListExpansions}
                 setListExpansion={plannerStore.setTemplateListExpansion}
               />
             {/each}
@@ -8283,7 +8294,7 @@ return rows`
           {selectedNoteId}
           {listTemplates}
           {metrics}
-          historyRevision={$plannerStore.historyRevision}
+          {historyRevision}
           viewStatesByNote={noteViewStatesById}
           onViewStateChange={rememberNoteViewState}
           onSelect={selectPrimaryNote}
@@ -8316,7 +8327,7 @@ return rows`
             selectedNoteId={noteSplit.noteId}
             {listTemplates}
             {metrics}
-            historyRevision={$plannerStore.historyRevision}
+            {historyRevision}
             viewStatesByNote={noteViewStatesById}
             onViewStateChange={rememberNoteViewState}
             onSelect={selectSplitNote}
@@ -8451,7 +8462,7 @@ return rows`
                   metricId={metric.id}
                   {question}
                   questionIds={metric.questions.map((candidate) => candidate.id)}
-                  historyRevision={$plannerStore.historyRevision}
+                  {historyRevision}
                   patchQuestion={plannerStore.patchMetricQuestion}
                   splitQuestion={plannerStore.splitMetricQuestion}
                   deleteQuestion={plannerStore.deleteMetricQuestion}
