@@ -121,10 +121,12 @@
 
   function dropPlacedElsewhere(groups: IdeaGroup[]) {
     if (groups.length === 0) return
+    const itemsById = new Map<Id, IdeaItem>()
+    for (const group of groups) for (const item of group.items) if (!itemsById.has(item.id)) itemsById.set(item.id, item)
     // Cards already passed belong to this sort's own history.
-    const gone = new Set(queue.filter((item, at) => {
-      const found = findIdea(groups, item.id)
-      return !found || (at >= index && decidedSinceQueued(item, found.item))
+    const gone = new Set(queue.filter((queued, at) => {
+      const item = itemsById.get(queued.id)
+      return !item || (at >= index && decidedSinceQueued(queued, item))
     }).map((item) => item.id))
     if (gone.size === 0) return
     const without = (items: IdeaItem[], at: number) => ({
@@ -173,9 +175,11 @@
     // few lines dropped WebKit to a few frames per warp, even when cut to what
     // the list shows. Taller cards keep the swing alone, which the compositor
     // draws, pivoting on the part the list shows.
-    const filtered = card.offsetHeight <= WARP_FILTER_MAX_HEIGHT
-    if (filtered) card.style.filter = 'url(#idea-sort-warp)'
-    else {
+    const { offsetWidth: width, offsetHeight: height } = card
+    const filtered = height <= WARP_FILTER_MAX_HEIGHT
+    if (filtered) {
+      card.style.filter = 'url(#idea-sort-warp)'
+    } else {
       const box = card.getBoundingClientRect()
       const view = card.parentElement!.getBoundingClientRect()
       card.style.transformOrigin = `50% ${(Math.max(box.top, view.top) + Math.min(box.bottom, view.bottom)) / 2 - box.top}px`
@@ -193,6 +197,14 @@
       const left = (1 - t) ** 2
       const wobble = 1 + .45 * Math.sin(t * Math.PI * 5)
       const strength = 90 * left * wobble
+      // Cover only as far as this frame can move a pixel (half the largest
+      // scale below) from the card and its 3px outline: the rest is empty.
+      const reach = strength * .75 + 4
+      const [x, y] = [Math.min(.25, reach / width), Math.min(.25, reach / height)]
+      warpFilter.setAttribute('x', String(-x))
+      warpFilter.setAttribute('y', String(-y))
+      warpFilter.setAttribute('width', String(1 + x * 2))
+      warpFilter.setAttribute('height', String(1 + y * 2))
       noise.setAttribute('baseFrequency', `${.004 + .02 * left + .006 * Math.sin(t * 9)} ${.03 + .09 * left}`)
       maps[0]!.setAttribute('scale', String(strength))
       maps[1]!.setAttribute('scale', String(-strength * .7))

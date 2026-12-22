@@ -49,7 +49,13 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
   // Keep this cache within one search so locale and timezone changes take
   // effect on the next search, without constructing a formatter for every day.
   let dateFormatter: Intl.DateTimeFormat | undefined
+  const formattedDates = new Map<string, string>()
   function formatDate(date: string): string {
+    let formatted = formattedDates.get(date)
+    if (formatted === undefined) formattedDates.set(date, formatted = newlyFormattedDate(date))
+    return formatted
+  }
+  function newlyFormattedDate(date: string): string {
     const parsed = new Date(`${date}T12:00:00`)
     if (Number.isNaN(parsed.getTime())) return date
     dateFormatter ??= new Intl.DateTimeFormat(undefined, {
@@ -338,11 +344,12 @@ function bestLine(lines: SearchLine[], terms: string[]): SearchLine | null {
     ?? null
 }
 
-function flattenPlanItems(items: PlanItem[]): SearchLine[] {
-  return items.flatMap((item) => [
-    { itemId: item.id, text: textWithLineBreaks(item) },
-    ...flattenPlanItems(item.children),
-  ])
+function flattenPlanItems(items: PlanItem[], lines: SearchLine[] = []): SearchLine[] {
+  for (const item of items) {
+    lines.push({ itemId: item.id, text: textWithLineBreaks(item) })
+    flattenPlanItems(item.children, lines)
+  }
+  return lines
 }
 
 function questionLine(itemId: Id, questions: Map<Id, string>): SearchLine[] {

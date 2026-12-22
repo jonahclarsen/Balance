@@ -12,6 +12,10 @@ export function noteVersionsOf(notes: readonly Note[], groupId: Id): Note[] {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
 
+export function latestVersionUpdate(versions: readonly Note[]): string {
+  return versions.reduce((latest, note) => note.updatedAt > latest ? note.updatedAt : latest, '')
+}
+
 export function noteVersionLabel(note: Note, versions: readonly Note[]): string {
   const name = note.versionName?.trim()
   if (name) return name

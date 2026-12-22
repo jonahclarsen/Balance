@@ -2,11 +2,12 @@
   import { externalNotePaste } from './externalNotePaste'
   import { onDestroy, onMount, tick } from 'svelte'
   import ReadOnlyNoteItem from './ReadOnlyNoteItem.svelte'
+  import NoteCard from './NoteCard.svelte'
   import NoteEditorHost from './noteEditor/NoteEditorHost.svelte'
   import { textWithLineBreaks, type ItemLink } from './planner'
   import { foldSearchText } from './searchText'
   import { NOTE_TRASH_RETENTION_DAYS, noteTrashDaysRemaining } from './noteTrash'
-  import { noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
+  import { latestVersionUpdate, noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
   import { NOTE_RESURFACE_CHOICES, resurfaceLabel } from './noteResurfacing'
   import ResurfaceIcon from './ResurfaceIcon.svelte'
   import { autoGrow } from './autoGrow'
@@ -178,7 +179,7 @@
   $: if (selectedNote && !trashOpen) lastVersionByGroup.set(noteVersionGroupId(selectedNote), selectedNote.id)
   $: showEditableNote(trashOpen ? null : selectedNote?.id ?? null)
   // The Bin lists each binned version on its own; Notes lists one card per note.
-  $: noteCards = trashOpen ? trashedNotes.map((note) => [note]) : groupVersions(activeNotes)
+  $: noteCards = trashOpen ? trashedNotes.map(loneCard) : groupVersions(activeNotes)
   $: filterQuery = foldSearchText(filter).trim()
   $: showResurfacingOnly = resurfacingOnly && !trashOpen
   $: filteredCards = noteCards
@@ -187,27 +188,34 @@
     .slice()
     .sort((a, b) => trashOpen
       ? (b[0].deletedAt ?? '').localeCompare(a[0].deletedAt ?? '')
-      : latestUpdate(b).localeCompare(latestUpdate(a)))
+      : latestVersionUpdate(b).localeCompare(latestVersionUpdate(a)))
 
   const lastVersionByGroup = new Map<Id, Id>()
   let renamingVersionId: Id | null = null
   let versionNameDraft = ''
 
+  // The same array for as long as the note stays the same, for NoteCard.
+  const loneCards = new WeakMap<Note, Note[]>()
+  function loneCard(note: Note): Note[] {
+    let versions = loneCards.get(note)
+    if (!versions) loneCards.set(note, versions = [note])
+    return versions
+  }
+
   function groupVersions(notes: Note[]): Note[][] {
     const groups = new Map<Id, Note[]>()
     for (const note of notes) {
       const groupId = noteVersionGroupId(note)
-      groups.set(groupId, [...(groups.get(groupId) ?? []), note])
+      const versions = groups.get(groupId)
+      if (versions) versions.push(note)
+      else groups.set(groupId, [note])
     }
-    return [...groups.keys()].map((groupId) => noteVersionsOf(notes, groupId))
+    return [...groups].map(([groupId, versions]) => versions.length > 1 ? noteVersionsOf(versions, groupId) : loneCard(versions[0]))
   }
 
-  function latestUpdate(versions: Note[]) {
-    return versions.reduce((latest, note) => note.updatedAt > latest ? note.updatedAt : latest, '')
-  }
-
-  function cardNote(versions: Note[], selected: Note | null): Note {
-    if (selected && versions.some((note) => note.id === selected.id)) return selected
+  function cardNote(versions: Note[], selectedNoteId: Id | null): Note {
+    const selected = versions.find((note) => note.id === selectedNoteId)
+    if (selected) return selected
     const remembered = lastVersionByGroup.get(noteVersionGroupId(versions[0]))
     return versions.find((note) => note.id === remembered)
       ?? versions.reduce((latest, note) => note.updatedAt > latest.updatedAt ? note : latest)
@@ -300,22 +308,6 @@
     return text
   }
 
-  // Lines read as two spaces apart; the no-break space keeps HTML from collapsing them.
-  // Every card re-renders on each keystroke, so previews are cached per note.
-  const previewTexts = new WeakMap<Note, string>()
-  function previewText(note: Note): string {
-    let preview = previewTexts.get(note)
-    if (preview === undefined) previewTexts.set(note, preview = buildPreviewText(note))
-    return preview
-  }
-
-  function buildPreviewText(note: Note): string {
-    const lines: string[] = []
-    const visit = (items: Note['items']) => items.forEach((item) => { lines.push(...textWithLineBreaks(item).split('\n')); visit(item.children) })
-    visit(note.items)
-    return lines.map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\u00a0 ').slice(0, 90)
-  }
-
   export function createNote() {
     trashOpen = false
     const id = onCreate()
@@ -338,7 +330,7 @@
   }
 
   async function moveToTrash(noteId: Id) {
-    const groups = groupVersions(activeNotes).sort((a, b) => latestUpdate(b).localeCompare(latestUpdate(a)))
+    const groups = groupVersions(activeNotes).sort((a, b) => latestVersionUpdate(b).localeCompare(latestVersionUpdate(a)))
     const index = groups.findIndex((versions) => versions.some((note) => note.id === noteId))
     const nextGroup = groups[index + 1] ?? groups[index - 1]
     const nextNoteId = nextGroup ? cardNote(nextGroup, null).id : ''
@@ -782,27 +774,19 @@
         </div>
         <div class="notes-list">
           {#each filteredCards as versions (noteVersionGroupId(versions[0]) + (trashOpen ? `:${versions[0].id}` : ''))}
-            {@const note = trashOpen ? versions[0] : cardNote(versions, selectedNote)}
-            {@const versionLabel = trashOpen ? binnedVersionLabel(note) : ''}
-            {@const cardResurfaceDays = trashOpen ? undefined : versions.map(({ id }) => resurfaceDaysById.get(id)).find((days) => days !== undefined)}
-            {@const updatedAt = trashOpen ? note.deletedAt ?? note.updatedAt : latestUpdate(versions)}
-            <div class="note-card-row" data-balance-link={`balance://note/${note.id}`}>
-              <button
-                type="button"
-                class="note-card"
-                class:active={note.id === selectedNote?.id}
-                draggable={!trashOpen && onNoteDragStart !== null}
-                on:dragstart={(event) => startNoteDrag(event, note.id)}
-                on:dragend={onNoteDragEnd}
-                on:click={() => selectFromDrawer(note.id)}
-              >
-                <strong>{note.title.trim() || 'Untitled note'}{#if versionLabel}<small class="note-card-version"> · {versionLabel}</small>{/if}</strong>
-                <span>{previewText(note) || 'Empty note'}</span>
-                {#if versions.length > 1}<small class="note-card-versions">{versions.length} versions</small>{/if}
-                {#if cardResurfaceDays !== undefined}<small class="note-card-resurface" title="Resurfaces">{resurfaceLabel(cardResurfaceDays)}<ResurfaceIcon size={13} /></small>{/if}
-                <time datetime={updatedAt}>{readableDate(updatedAt)}</time>
-              </button>
-            </div>
+            <NoteCard
+              {versions}
+              {cardNote}
+              selectedNoteId={selectedNote?.id ?? null}
+              {trashOpen}
+              versionLabel={trashOpen ? binnedVersionLabel(versions[0]) : ''}
+              {resurfacing}
+              {readableDate}
+              draggable={!trashOpen && onNoteDragStart !== null}
+              onSelect={selectFromDrawer}
+              onDragStart={startNoteDrag}
+              onDragEnd={onNoteDragEnd}
+            />
           {/each}
           {#if visibleNotes.length > 0 && filteredCards.length === 0}<p class="notes-no-match">No matching notes.</p>{/if}
         </div>

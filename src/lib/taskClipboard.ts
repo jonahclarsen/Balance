@@ -1,4 +1,4 @@
-import { createListTemplateItem, createListTemplateItemAlternative, createTemplateItem, createTemplateOption, escapeHTML, htmlToClipboardText, htmlToPlainText, sanitizeInlineHTML } from './planner'
+import { createListTemplateItem, createListTemplateItemAlternative, createTemplateItem, createTemplateOption, escapeHTML, htmlToClipboardText, htmlToPlainText, isPlainInlineText, sanitizeInlineHTML } from './planner'
 import { codeSpan, readCodeSpan } from './inlineCode'
 import type { Id, ListTemplateItem, NoteItemKind, PlanItem, TemplateItem, TemplateListExpansion } from './types'
 
@@ -14,9 +14,11 @@ function escapeText(text: string): string {
 type TextRun = { text: string; code: boolean; href: string | null }
 
 function taskLine(item: PlanItem): string {
-  if (!item.html || !globalThis.document) return escapeText(item.text)
+  const { html } = item
+  if (!html || !globalThis.document) return escapeText(item.text)
+  if (isPlainInlineText(html)) return escapeText(html)
   const template = document.createElement('template')
-  template.innerHTML = sanitizeInlineHTML(item.html)
+  template.innerHTML = sanitizeInlineHTML(html)
   // Runs that differ only in other formatting join, so one piece of code or
   // one link is written once.
   const runs: TextRun[] = []
@@ -53,7 +55,7 @@ export function itemRowsHTML<T extends { children: T[] }>(
   return items.flatMap((item) => {
     const { html, text } = content(item) ?? { html: '', text: '' }
     const row = `${'  '.repeat(depth)}${html || escapeHTML(text)}`
-    return item.children.length ? [row, itemRowsHTML(item.children, content, depth + 1)] : [row]
+    return item.children.length ? [row, itemRowsHTML(item.children, content, depth + 1)] : row
   }).join('<br>')
 }
 
@@ -65,7 +67,7 @@ export function planItemsClipboardText(items: PlanItem[], portable = false): str
       const marker = `${'  '.repeat(depth)}- `
       const continuation = ' '.repeat(marker.length)
       taskLine(item).split('\n').forEach((line, index) => lines.push(`${index === 0 ? marker : continuation}${line}`))
-      visit(item.children, depth + 1)
+      if (item.children.length) visit(item.children, depth + 1)
     }
   }
   visit(items, 0)

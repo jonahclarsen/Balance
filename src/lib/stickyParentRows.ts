@@ -45,6 +45,26 @@ const stickyRows = new Map<HTMLElement, StickyRow>()
 const wrappedRows = new Set<StickyRow>()
 let clipFrame = 0
 
+// The row whose text is being edited shows all of it, so app.css needs to know.
+let focusedRow: Element | null = null
+function setFocusedRow(row: Element | null) {
+  if (row === focusedRow) return
+  focusedRow?.removeAttribute('data-text-focused')
+  row?.setAttribute('data-text-focused', '')
+  focusedRow = row
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', ({ target }) => {
+    setFocusedRow(target instanceof Element && target.matches('[data-rich-text-input]')
+      ? target.closest('.plan-row, .template-main') : null)
+  }, { capture: true })
+  document.addEventListener('focusout', ({ target }) => {
+    // The text keeps focus while another window is in front.
+    if (target !== document.activeElement) setFocusedRow(null)
+  }, { capture: true })
+}
+
 // Screen pixels per CSS pixel. Browser development zooms the app with CSS, so
 // layout rects and CSS lengths differ there.
 function rowScale(row: HTMLElement, rowRect = row.getBoundingClientRect()) {
@@ -77,6 +97,9 @@ function measure(entry: StickyRow) {
   entry.fullHeight = row.offsetHeight
   entry.lineHeights = []
   entry.lineCount = 0
+  // A retained day just became hidden. ResizeObserver will measure the row
+  // again when it has a box, before the sticky stack is displayed.
+  if (entry.fullHeight === 0) return
   const text = row.querySelector<HTMLElement>('[data-rich-text-input], .item-text-display')
   if (text !== entry.text) {
     setFadeLine(entry, -1)
@@ -146,8 +169,8 @@ function layoutStack() {
     return stackLines.get(entry)!
   }
   for (const entry of stickyRows.values()) {
-    linesThrough(entry)
     if (entry.fullHeight === 0) continue
+    linesThrough(entry)
     const own = ownLines.get(entry)!
     const height = entry.lineCount > own ? entry.lineHeights[own - 1] : entry.fullHeight
     if (height !== entry.published) {
@@ -168,6 +191,8 @@ function layoutStack() {
 
 function updateClips() {
   clipFrame = 0
+  // Removing focused text from the page sends no focusout.
+  if (focusedRow && !focusedRow.contains(document.activeElement)) setFocusedRow(null)
   const entries = [...wrappedRows]
   // Read every displacement before writing any clip.
   const clips = entries.map((entry) => {
