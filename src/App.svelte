@@ -435,7 +435,7 @@
   let displayedThemeId: PresetThemeId = DEFAULT_PRESET_THEME_ID
   let completionTrackingReady = false
   let planCompletionById = new Map<Id, boolean>()
-  let listCompletionById = new Map<Id, boolean>()
+  let previousListItems = new Map<Id, PlanItem[]>()
   let celebration: Celebration | null = null
   let celebrationDate: string | null = null
   let celebrationListId: Id | null = null
@@ -1677,16 +1677,22 @@ return rows`
     if (!ready) return
 
     const currentListIds = new Set(lists.map((list) => list.id))
-    for (const trackedId of listCompletionById.keys()) {
-      if (!currentListIds.has(trackedId)) listCompletionById.delete(trackedId)
+    for (const trackedId of previousListItems.keys()) {
+      if (!currentListIds.has(trackedId)) previousListItems.delete(trackedId)
     }
 
     for (const list of lists) {
-      const complete = allPlanItemsDone(list.items)
-      const wasComplete = listCompletionById.get(list.id)
-      listCompletionById.set(list.id, complete)
+      // List edits replace the item tree. Only a changed visible list can
+      // start a celebration, and the celebrating list can finish offscreen.
+      const before = previousListItems.get(list.id)
+      if (before === list.items) continue
+      previousListItems.set(list.id, list.items)
+      if (!before) continue
 
       const visible = list.id === visibleListId || list.id === visibleOverlayListId
+      if (!visible && celebrationListId !== list.id) continue
+      const complete = allPlanItemsDone(list.items)
+      const wasComplete = allPlanItemsDone(before)
       if (wasComplete === false && complete && visible) {
         celebrateList(list.id)
       } else if (wasComplete === true && !complete && celebrationKind === 'list' && celebrationListId === list.id) {
@@ -2724,8 +2730,8 @@ return rows`
       planCompletionById = new Map(
         $plannerStore.plans.map((plan) => [plan.id, allPlanItemsDone(plan.items)]),
       )
-      listCompletionById = new Map(
-        $plannerStore.lists.map((list) => [list.id, allPlanItemsDone(list.items)]),
+      previousListItems = new Map(
+        $plannerStore.lists.map((list) => [list.id, list.items]),
       )
       completionTrackingReady = true
       await loadExportSettings()
