@@ -859,8 +859,12 @@ function createPlannerStore() {
   async function waitForNativeHistory(): Promise<void> {
     while (nativeHistoryPromise) await nativeHistoryPromise
   }
+  let savedActivePlanDate: string | null = null
   store.subscribe((state) => {
-    localStorage.setItem(ACTIVE_PLAN_DATE_KEY, state.activePlanDate)
+    if (state.activePlanDate !== savedActivePlanDate) {
+      savedActivePlanDate = state.activePlanDate
+      localStorage.setItem(ACTIVE_PLAN_DATE_KEY, state.activePlanDate)
+    }
     if (persistenceReady && persistenceTarget === 'localStorage') persistLocalState(state)
   })
   const ready = hydratePersistence(store).then(importLocalTodayCollapses)
