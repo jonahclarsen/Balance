@@ -45,6 +45,26 @@ const stickyRows = new Map<HTMLElement, StickyRow>()
 const wrappedRows = new Set<StickyRow>()
 let clipFrame = 0
 
+// The row whose text is being edited shows all of it, so app.css needs to know.
+let focusedRow: Element | null = null
+function setFocusedRow(row: Element | null) {
+  if (row === focusedRow) return
+  focusedRow?.removeAttribute('data-text-focused')
+  row?.setAttribute('data-text-focused', '')
+  focusedRow = row
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', ({ target }) => {
+    setFocusedRow(target instanceof Element && target.matches('[data-rich-text-input]')
+      ? target.closest('.plan-row, .template-main') : null)
+  }, { capture: true })
+  document.addEventListener('focusout', ({ target }) => {
+    // The text keeps focus while another window is in front.
+    if (target !== document.activeElement) setFocusedRow(null)
+  }, { capture: true })
+}
+
 // Screen pixels per CSS pixel. Browser development zooms the app with CSS, so
 // layout rects and CSS lengths differ there.
 function rowScale(row: HTMLElement, rowRect = row.getBoundingClientRect()) {
@@ -171,6 +191,8 @@ function layoutStack() {
 
 function updateClips() {
   clipFrame = 0
+  // Removing focused text from the page sends no focusout.
+  if (focusedRow && !focusedRow.contains(document.activeElement)) setFocusedRow(null)
   const entries = [...wrappedRows]
   // Read every displacement before writing any clip.
   const clips = entries.map((entry) => {

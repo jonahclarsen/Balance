@@ -1990,15 +1990,19 @@ body.mobile-checkbox-dragging {
   clip-path: inset(-100vmax -100vmax var(--tree-sticky-clip) -100vmax);
 }
 
+/* stickyParentRows marks the row whose text has focus with data-text-focused.
+   As :has([data-rich-text-input]:focus), WebKit restyled every parent row on
+   each focus change and each row added or moved. */
+
 /* A pinned row leaves with its last child. Its margin box ends at its pinned
    height, so sticky positioning pushes it out only once the last child
    reaches what it still shows, instead of sliding its first lines away while
    children remain. The children keep their place. */
-.sticky-parent:not(:has([data-rich-text-input]:focus)) {
+.sticky-parent:not([data-text-focused]) {
   margin-bottom: calc(var(--tree-sticky-clip-limit, 0px) * -1);
 }
 
-.sticky-parent:not(:has([data-rich-text-input]:focus)) + .children {
+.sticky-parent:not([data-text-focused]) + .children {
   margin-top: var(--tree-sticky-clip-limit, 0px);
 }
 
@@ -2025,7 +2029,7 @@ body.mobile-checkbox-dragging {
 }
 
 /* The last retained line of a cut-off parent fades out toward its end. */
-.sticky-parent:not(:has([data-rich-text-input]:focus)) :is([data-rich-text-input], .item-text-display)[style*="--tree-sticky-fade-top"] {
+.sticky-parent:not([data-text-focused]) :is([data-rich-text-input], .item-text-display)[style*="--tree-sticky-fade-top"] {
   --tree-sticky-fade: linear-gradient(to right, #000 calc(100% - 3em), transparent);
   -webkit-mask: linear-gradient(#000, #000) 0 0 / 100% var(--tree-sticky-fade-top) no-repeat,
     var(--tree-sticky-fade) 0 var(--tree-sticky-fade-top) / var(--tree-sticky-fade-end) 100% no-repeat;
@@ -2035,24 +2039,24 @@ body.mobile-checkbox-dragging {
 
 /* Content wrapped below the text occupies the space reserved below the
    retained lines. */
-.sticky-parent:not(:has([data-rich-text-input]:focus)) [style*="--tree-sticky-tail-shift"] {
+.sticky-parent:not([data-text-focused]) [style*="--tree-sticky-tail-shift"] {
   translate: 0 calc(var(--tree-sticky-tail-shift, 0px) * -1);
 }
 
 /* Center the controls in the visible row, including very long parents whose
    original center would otherwise scroll behind the clip. */
-.sticky-parent:not(:has([data-rich-text-input]:focus)) > :is(button, .check-target, .row-actions, .mobile-task-actions),
-.sticky-parent:not(:has([data-rich-text-input]:focus)) > .plan-item-main > :is(.add-time, .children-toggle) {
+.sticky-parent:not([data-text-focused]) > :is(button, .check-target, .row-actions, .mobile-task-actions),
+.sticky-parent:not([data-text-focused]) > .plan-item-main > :is(.add-time, .children-toggle) {
   translate: 0 calc(var(--tree-sticky-clip) / -2);
 }
 
 /* A pinned row being edited shows all of its text. */
-.plan-row.sticky-parent:has([data-rich-text-input]:focus),
-.template-main.sticky-parent:has([data-rich-text-input]:focus) {
+.plan-row.sticky-parent[data-text-focused],
+.template-main.sticky-parent[data-text-focused] {
   clip-path: none;
 }
 
-.sticky-parent:has([data-rich-text-input]:focus) [data-rich-text-input] {
+.sticky-parent[data-text-focused] [data-rich-text-input] {
   clip-path: none;
 }
 
