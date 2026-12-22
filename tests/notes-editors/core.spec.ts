@@ -276,7 +276,8 @@ test('undo still works after spaces typed on an empty line', async ({ harness })
   await harness.placeCaret(note.items[0].id, 0)
   await harness.page.keyboard.type('Typed ')
   await harness.waitForNote(note.id, (stored) => stored.items[0].text.startsWith('Typed '))
-  await harness.page.keyboard.press('End')
+  // End doesn't move the caret on a Mac.
+  await harness.placeCaret(note.items[0].id, 'Typed '.length + note.items[0].text.length)
   await harness.page.keyboard.press('Enter')
   // Blank lines are stored empty, so these spaces record nothing to undo.
   await harness.page.keyboard.type('   ')

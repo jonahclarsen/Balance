@@ -82,7 +82,8 @@ test('group cards stay visible and each opens only its own ideas', async ({ page
 
   // Long pages keep the cards in reach.
   await storeCall(page, `for (let index = 0; index < 60; index += 1) plannerStore.addIdea('Synthetic filler ' + index, 'possible')`)
-  await rows(page, 'possible').last().scrollIntoViewIfNeeded()
+  // Rows still rendering can replace the last one mid-scroll.
+  await expect(() => rows(page, 'possible').last().scrollIntoViewIfNeeded({ timeout: 1000 })).toPass()
   await expect(card(page, 'possible')).toBeInViewport()
 })
 
