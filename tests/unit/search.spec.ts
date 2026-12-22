@@ -198,6 +198,21 @@ test('recovery dates preserve timestamp precedence, unknown times and preview fo
   expect(recoveryMatchesToSearchResults([])).toEqual([])
 })
 
+test('previews show the match in a long line', () => {
+  const state = emptyState()
+  const long = `${'alpha '.repeat(60)}orchid ${'beta '.repeat(60)}`.trim()
+  state.notes = [note('long', { title: 'Long', items: [{ ...item('row', long), kind: 'paragraph' } as NoteItem] })]
+  const preview = (query: string) => searchBalanceState(state, query)[0]!.preview
+  expect(preview('orchid')).toMatch(/^…(alpha )+orchid beta/)
+  expect(preview('orchid').indexOf('orchid')).toBeLessThan(45)
+
+  // An idea's title is its opening, so only a match past that needs a preview.
+  state.notes = []
+  state.ideaBuckets = [{ id: 'bucket_backlog', kind: 'backlog', items: [item('idea', long)] }]
+  expect(preview('alpha')).toBe('')
+  expect(preview('orchid')).toMatch(/^…(alpha )+orchid beta/)
+})
+
 test('search treats curly and straight punctuation alike', () => {
   const state = emptyState()
   state.notes = [note('curly', { title: 'Don’t forget “this”' })]

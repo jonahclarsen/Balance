@@ -4,6 +4,7 @@ import { noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVers
 import { IDEA_GROUPS } from './ideas'
 import { navigationURL } from './navigationLinks'
 import { textWithLineBreaks } from './planner'
+import { findSnippet } from './documentFind'
 import { foldSearchText } from './searchText'
 import { projectTasksText } from './projectTasks'
 import { historyDayHeading, PROJECT_BACKSTORY_NOTE_ID, projectHistoryNoteDay } from './projects'
@@ -31,6 +32,9 @@ export type SearchResult = {
   preview: string
   target: SearchTarget
 }
+
+// Roughly what fits before a preview is cut off on a phone.
+const PREVIEW_VISIBLE = 40
 
 type SearchLine = { itemId: Id; text: string }
 
@@ -73,7 +77,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
         id: plan.id,
         title: plan.title || formattedDate,
         meta: `Saved day · ${formattedDate}`,
-        preview: previewText(match?.text || plan.dailyReminder || lines[0]?.text || 'No item text'),
+        preview: previewText(match?.text || plan.dailyReminder || lines[0]?.text || 'No item text', terms),
         target: match ? link('task', match.itemId) : link('day', plan.date),
       }]
     })
@@ -94,7 +98,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
         id: list.id,
         title,
         meta: `List History · ${formattedDate}`,
-        preview: previewText(match?.text || lines[0]?.text || 'No item text'),
+        preview: previewText(match?.text || lines[0]?.text || 'No item text', terms),
         target: link('list', list.id, match?.itemId),
       }]
     })
@@ -110,7 +114,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       id: template.id,
       title: template.name || 'Untitled day template',
       meta: archivedDayTemplateIds.has(template.id) ? 'Day template · Archived' : 'Day template',
-      preview: previewText(match?.text || lines[0]?.text || 'No item text'),
+      preview: previewText(match?.text || lines[0]?.text || 'No item text', terms),
       target: link('day-template', template.id, match?.itemId),
     }]
   })
@@ -126,7 +130,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
         id: template.id,
         title,
         meta: template.archivedAt ? 'List · Archived' : 'List',
-        preview: previewText(match?.text || lines[0]?.text || 'No item text'),
+        preview: previewText(match?.text || lines[0]?.text || 'No item text', terms),
         target: template.archivedAt
           ? { kind: 'list-history', listTemplateId: template.id }
           : link('list-template', template.id, match?.itemId),
@@ -140,7 +144,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
         id: `${template.id}:deleted`,
         title,
         meta: 'List · Deleted items',
-        preview: previewText(deletedMatch.text),
+        preview: previewText(deletedMatch.text, terms),
         target: template.archivedAt
           ? { kind: 'list-history', listTemplateId: template.id }
           : { kind: 'deleted-list-items', listTemplateId: template.id },
@@ -177,7 +181,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
         id: note.id,
         title: note.title || 'Untitled note',
         meta: noteMeta(note),
-        preview: previewText(match?.text || lines[0]?.text || 'Empty note'),
+        preview: previewText(match?.text || lines[0]?.text || 'Empty note', terms),
         target: link('note', note.id, match?.itemId),
       }]
     })
@@ -190,12 +194,14 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       const transcript = transcripts.get(idea.id) ?? ''
       if (!matchesTerms([...lines.map((line) => line.text), transcript].join(' '), terms)) return []
       const match = bestLine(lines, terms)
+      const own = previewText(match?.text ?? transcript, terms)
       return [{
         kind: 'idea' as const,
         id: idea.id,
         title: previewText(textWithLineBreaks(idea)) || 'Untitled idea',
         meta: `Idea · ${group.label}`,
-        preview: previewText((match && match.itemId !== idea.id ? match.text : '') || (match ? '' : transcript)),
+        // The title already shows the idea's opening.
+        preview: match?.itemId === idea.id && !own.startsWith('…') ? '' : own,
         target: link('task', match?.itemId ?? idea.id),
       }]
     })
@@ -209,7 +215,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       id: project.id,
       title: project.name || 'Untitled project',
       meta: `Project${status}`,
-      preview: previewText(projectTasksText(project)),
+      preview: previewText(projectTasksText(project), terms),
       target: { kind: 'project' as const, projectId: project.id },
     }]
   })
@@ -227,7 +233,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
         id: note.id,
         title: heading,
         meta: 'Project History',
-        preview: previewText(match?.text || lines[0]?.text || ''),
+        preview: previewText(match?.text || lines[0]?.text || '', terms),
         target: { kind: 'project-history' as const, itemId: match?.itemId ?? null },
       }]
     })
@@ -242,7 +248,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       id: metric.id,
       title: metric.name || 'Untitled quiz',
       meta: metric.archivedAt ? 'Quiz · Archived' : 'Quiz',
-      preview: previewText(match?.text || lines[0]?.text || 'No questions'),
+      preview: previewText(match?.text || lines[0]?.text || 'No questions', terms),
       target: link('quiz', metric.id, match?.itemId),
     }]
   })
@@ -267,7 +273,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
         id: entry.id,
         title: metric.name || 'Untitled quiz',
         meta: `Answers · ${formattedDate}`,
-        preview: previewText(match.text),
+        preview: previewText(match.text, terms),
         target: link('quiz', metric.id, match.itemId, entry.date),
       }]
     })
@@ -361,7 +367,14 @@ function flattenListTemplateItems(items: ListTemplateItem[], questions: Map<Id, 
   ])
 }
 
-function previewText(value: string): string {
-  const compact = value.replace(/\s+/g, ' ').trim()
+// Results show one line, so a match past its start begins the preview.
+function previewText(value: string, terms: string[] = []): string {
+  let compact = value.replace(/\s+/g, ' ').trim()
+  if (compact.length > PREVIEW_VISIBLE) {
+    const phrase = [terms.join(' '), ...terms].find((term) => foldSearchText(compact).includes(term))
+    if (phrase && foldSearchText(compact).indexOf(phrase) > PREVIEW_VISIBLE - phrase.length) {
+      compact = findSnippet(compact, phrase, { before: 24, length: 180 }) ?? compact
+    }
+  }
   return compact.length > 180 ? `${compact.slice(0, 177)}…` : compact
 }
