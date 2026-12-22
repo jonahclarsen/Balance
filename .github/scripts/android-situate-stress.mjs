@@ -66,7 +66,7 @@ function diagnostics(label) {
     const content = adb(['shell', 'dumpsys', kind], { allowFailure: true })
     writeFileSync(`situate-stress-${label}-${kind}.txt`, content)
   }
-  writeFileSync(`situate-stress-${label}-logcat.txt`, adb(['logcat', '-d', '-s', 'BalanceSituate:I', 'AndroidRuntime:E', '*:S'], { allowFailure: true }))
+  writeFileSync(`situate-stress-${label}-logcat.txt`, adb(['logcat', '-d', '-s', 'BalanceSituate:I', 'ActivityTaskManager:I', 'AndroidRuntime:E', '*:S'], { allowFailure: true }))
 }
 async function check(name, run) {
   const started = Date.now()
@@ -178,6 +178,28 @@ try {
       rules('on'); await waitFor(gate, 'gate over keyboard')
       shell('am', 'force-stop', allowed); launch(allowed, ['--ez', 'keyboard', 'true'])
       await stable(false, 'allowed app with keyboard'); await waitFor(() => visibleWindow('InputMethod'), 'allowed app software keyboard')
+    })
+    await check('quiz-opens-over-an-app-with-a-splash-screen', async () => {
+      const foreground = () => shell('dumpsys', 'activity', 'activities').split('\n').find(line => /topResumedActivity|mResumedActivity/.test(line)) ?? ''
+      const quizOpen = () => foreground().includes(`${pkg}/`) && !gate()
+      const failures = []
+      marker('situate-ci-gate', false)
+      try {
+        for (const splash of [0, 50, 100, 200, 300, 400, 600, 900, 1500]) {
+          shell('am', 'force-stop', blocked)
+          launch(allowed); rules('on'); await stable(false, 'allowed app before the blocked one')
+          shell('am', 'start', '-n', `${blocked}/app.balance.fixture.FixtureActivity`, '--ei', 'splash_ms', String(splash))
+          try {
+            await sleep(splash)
+            const ms = await waitFor(quizOpen, `quiz with a ${splash}ms splash`, 6000)
+            // The app's main screen must not end up back over the quiz.
+            await sleep(2500)
+            assert(quizOpen(), `quiz covered again after a ${splash}ms splash: ${foreground()} gate=${gate()}`)
+            console.log(`quiz open ${ms}ms after a ${splash}ms splash`)
+          } catch (error) { failures.push(String(error)); console.log(`splash ${splash}ms: ${error}`) }
+        }
+      } finally { marker('situate-ci-gate', true) }
+      assert.deepEqual(failures, [])
     })
     await check('late-pane-events-do-not-reblock-allowed-app', async () => {
       rules('off'); shell('am', 'force-stop', blocked); launch(blocked, ['--ez', 'late_pane', 'true']); launch(allowed); rules('on'); await stable(false, 'late background pane')

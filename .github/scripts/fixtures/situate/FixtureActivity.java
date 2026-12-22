@@ -23,6 +23,12 @@ public class FixtureActivity extends Activity {
         edit.setHint("Synthetic input");
         layout.addView(edit);
         setContentView(layout);
+        // Like an app whose splash screen opens its main screen a moment later.
+        int splash = getIntent().getIntExtra("splash_ms", -1);
+        if (splash >= 0) new Handler(getMainLooper()).postDelayed(() -> {
+            startActivity(new android.content.Intent(this, FixtureActivity.class));
+            finish();
+        }, splash);
         if (getIntent().getBooleanExtra("spoof_resume", false)) new Handler(getMainLooper()).postDelayed(() -> {
             sendBroadcast(new android.content.Intent("app.balance.local.SITUATE_APP_RESUMED").setPackage("app.balance.local"));
         }, 1000);
