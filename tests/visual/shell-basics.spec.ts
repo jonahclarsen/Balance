@@ -34,3 +34,10 @@ test('the page title fits beside the Today buttons on a 360px phone', async ({ p
   await expect(title).toHaveText('Today')
   expect(await title.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
 })
+
+test('the empty Notes page keeps its button beside its text', async ({ page }) => {
+  await openView(page, 'Notes')
+  const button = page.locator('.note-empty-new')
+  await expect(button).toBeVisible()
+  expect((await button.boundingBox())!.height).toBeLessThan(60)
+})

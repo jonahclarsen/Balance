@@ -5326,6 +5326,7 @@ a[href^="balance://page/settings"] {
 .note-empty-new {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
 }
 
@@ -6156,7 +6157,6 @@ textarea.note-title {
 }
 
 .note-empty {
-  min-height: 420px;
   margin-top: clamp(18px, 4vw, 48px);
 }
 

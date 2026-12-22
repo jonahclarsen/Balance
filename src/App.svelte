@@ -7649,7 +7649,7 @@ return rows`
         ><span>Generate day</span><kbd class="nav-shortcut" aria-hidden="true">{primaryShortcutLabel(shiftShortcutLabel('G'))}</kbd></button>
       {/if}
       <p class="tiny sidebar-stats">
-        <span>{$plannerStore.plans.length} saved days</span>
+        <span>{$plannerStore.plans.length} saved {$plannerStore.plans.length === 1 ? 'day' : 'days'}</span>
       </p>
     </div>
   </aside>
