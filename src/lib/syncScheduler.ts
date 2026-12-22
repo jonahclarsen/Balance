@@ -152,7 +152,8 @@ function hasActualChanges(result: SyncPassResult): boolean {
 
 function syncErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
-  const cleaned = message.replace(/^codec:\s*/i, '').trim()
+  // A relay URL's path is its access secret, and HTTP errors quote the whole URL.
+  const cleaned = message.replace(/^codec:\s*/i, '').replace(/(https?:\/\/[^\s/)]+)\/[^\s)]*/gi, '$1/…').trim()
   return cleaned ? `${cleaned[0].toUpperCase()}${cleaned.slice(1)}` : 'Unknown sync error.'
 }
 

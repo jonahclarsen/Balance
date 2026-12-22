@@ -42,7 +42,7 @@ async function openSync(page: Page, mode = 'new') {
           case 'sync_enable_primary':
           case 'sync_enable_joiner': settings.enabled = true; settings.pairingCode = args.pairingCode; settings.relayUrl = args.relayUrl; return { ...settings }
           case 'sync_relay_once':
-            if (mode === 'failed' || mode === 'new-failed') throw new Error('Synthetic server unavailable')
+            if (mode === 'failed' || mode === 'new-failed') throw new Error(runtime.__relayError ?? 'Synthetic server unavailable')
             if (runtime.__syncDelayMs) await new Promise((resolve) => setTimeout(resolve, runtime.__syncDelayMs))
             return { pulledOperations: 0, pushedOperations: 0, stateChanged: false, checkpointCommitted: false }
           case 'plugin:barcode-scanner|check_permissions':
@@ -362,4 +362,14 @@ test('operations delivered by a nearby device refresh the planner', async ({ pag
   const before = await stateReads(page)
   await page.evaluate(() => (window as any).__listeners['balance-local-network-sync']({ event: 'balance-local-network-sync', id: 1, payload: null }))
   await expect.poll(() => stateReads(page)).toBeGreaterThan(before)
+})
+
+test('sync errors name the server without revealing its private path', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__relayError = 'codec: relay request: error sending request for url (https://sync.invalid/synthetic-room/v3/manifest?epoch=a&after=1)'
+  })
+  const panel = await openSync(page, 'failed')
+  await expect(panel.locator('#sync-error')).toContainText('Relay request: error sending request for url (https://sync.invalid/…)')
+  await expect(page.locator('body')).not.toContainText('synthetic-room')
+  expect(await page.locator('[title*="synthetic-room"]').count()).toBe(0)
 })
