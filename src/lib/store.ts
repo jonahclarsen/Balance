@@ -160,10 +160,10 @@ import { isNoteTrashExpired } from './noteTrash'
 import { copyNoteItemsWithNewIds, noteVersionGroupId } from './noteVersions'
 import { scheduleResurfacing } from './noteResurfacing'
 import { findIdea, ideaGroupId, IDEA_GROUP_KINDS, isIdeaTrashExpired, parseIdeaCount, parseIdeaReviewDays, type AfterlifeSample, type ScheduledIdeaReviewKind } from './ideas'
-import { reconcileTaskNotifications } from './taskNotifications'
+import { reconcileTaskNotifications, taskItemIds } from './taskNotifications'
 import { reconcileVoiceClips } from './voiceClips'
 import { hasTextOrImage } from './imageMarkup'
-import { audioHTML, reconcileAudio, rememberAudio } from './audioMarkup'
+import { audioHTML, audioReferences, reconcileAudio, rememberAudio } from './audioMarkup'
 import { withListCompletionTime } from './listTiming'
 
 const STORAGE_KEY = 'balance.appState.v1'
@@ -189,21 +189,57 @@ function imageReferences(value: unknown): ReadonlySet<string> {
   if (!value || typeof value !== 'object') return EMPTY_IMAGE_REFERENCES
   const cached = imageReferenceCache.get(value)
   if (cached) return cached
-  const ids = new Set<string>()
+  // Nearly every record holds no image, so only one that does gets its own Set.
+  let ids: Set<string> | null = null
+  const add = (child: unknown) => {
+    for (const id of imageReferences(child)) (ids ??= new Set()).add(id)
+  }
   if (Array.isArray(value)) {
-    for (const child of value) for (const id of imageReferences(child)) ids.add(id)
+    for (const child of value) add(child)
   } else {
     // Walk fields directly instead of allocating entry pairs and two more
     // arrays for large objects such as the historical theme preferences.
     const record = value as Record<string, unknown>
     for (const key of Object.keys(record)) {
       if (key === 'images' || key === 'operations') continue
-      for (const id of imageReferences(record[key])) ids.add(id)
+      add(record[key])
     }
   }
-  imageReferenceCache.set(value, ids)
-  return ids
+  const references = ids ?? EMPTY_IMAGE_REFERENCES
+  imageReferenceCache.set(value, references)
+  return references
 }
+
+// An edit looks for the images, audio and reminders its result refers to. The
+// answers are cached per record, so without this the first edit after launch
+// would walk years of plans and notes at once. Short slices leave time for input.
+async function warmReferenceCaches(state: AppState): Promise<void> {
+  const images = state.images.length > 0
+  const audio = state.audio.length > 0
+  let sliceStarted = performance.now()
+  const pause = async () => {
+    if (performance.now() - sliceStarted < 4) return
+    await new Promise((resolve) => window.setTimeout(resolve, 16))
+    sliceStarted = performance.now()
+  }
+  if (images || audio) {
+    for (const [key, collection] of Object.entries(state)) {
+      if (!Array.isArray(collection) || ['images', 'audio', 'voiceClips', 'operations'].includes(key)) continue
+      for (const record of collection) {
+        if (images) imageReferences(record)
+        if (audio) audioReferences(record)
+        await pause()
+      }
+    }
+  }
+  if (state.taskNotifications.length > 0) {
+    for (const { items } of [...state.plans, ...state.lists]) {
+      taskItemIds(items)
+      await pause()
+    }
+  }
+}
+
 function withoutResurfacingOfMissingNotes(state: AppState): AppState {
   const noteResurfacing = state.noteResurfacing.filter(({ id }) => state.notes.some((note) => note.id === id))
   return noteResurfacing.length === state.noteResurfacing.length ? state : { ...state, noteResurfacing }
@@ -868,6 +904,7 @@ function createPlannerStore() {
     if (persistenceReady && persistenceTarget === 'localStorage') persistLocalState(state)
   })
   const ready = hydratePersistence(store).then(importLocalTodayCollapses)
+  void ready.then(() => warmReferenceCaches(get(store)))
 
   async function importLocalTodayCollapses() {
     const migrationKey = 'balance.todayTaskCollapsesImported'
