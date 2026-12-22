@@ -3108,6 +3108,35 @@ fn compaction_paths(database_path: &Path) -> Result<(PathBuf, PathBuf), String> 
     Ok((working_path, rollback_path))
 }
 
+/// Put the compacted copy at the live path, keeping the original at
+/// `rollback_path`. The live path holds a complete database at every moment:
+/// if Balance stopped while it was absent, the next launch would find no
+/// database and start an empty workspace there.
+fn install_compacted_database(
+    working_path: &Path,
+    database_path: &Path,
+    rollback_path: &Path,
+) -> Result<(), String> {
+    // Android does not let apps create hard links, so copy there.
+    let kept = fs::hard_link(database_path, rollback_path)
+        .or_else(|_| fs::copy(database_path, rollback_path).map(|_| ()));
+    if let Err(error) = kept {
+        let _ = fs::remove_file(rollback_path);
+        return Err(format!(
+            "Could not keep the original database at {} for rollback: {error}",
+            rollback_path.display()
+        ));
+    }
+    if let Err(error) = fs::rename(working_path, database_path) {
+        let _ = fs::remove_file(rollback_path);
+        return Err(format!(
+            "Could not install compacted database; the original is unchanged: {error}"
+        ));
+    }
+    let _ = sync_parent_directory(database_path);
+    Ok(())
+}
+
 #[cfg(test)]
 fn compact_database_at(
     database_path: &Path,
@@ -3194,24 +3223,7 @@ fn maintain_database_at(
             .map_err(|error| format!("Could not release compaction lock: {error}"))?;
         drop(source);
 
-        fs::rename(database_path, &rollback_path).map_err(|error| {
-            format!(
-                "Could not stage original database for rollback at {}: {error}",
-                rollback_path.display()
-            )
-        })?;
-        if let Err(error) = fs::rename(&working_path, database_path) {
-            let restore = fs::rename(&rollback_path, database_path);
-            return Err(match restore {
-                Ok(()) => format!(
-                    "Could not install compacted database; original was restored: {error}"
-                ),
-                Err(restore_error) => format!(
-                    "Could not install compacted database ({error}) or restore original ({restore_error}). Original remains at {}",
-                    rollback_path.display()
-                ),
-            });
-        }
+        install_compacted_database(&working_path, database_path, &rollback_path)?;
 
         let installed_check = (|| {
             let installed = open_database_at(database_path, recovery_key)?;
@@ -3234,13 +3246,6 @@ fn maintain_database_at(
         let latest_backup = match installed_check {
             Ok(path) => path,
             Err(error) => {
-                let rejected_path = working_path.with_extension("rejected.sqlite3");
-                fs::rename(database_path, &rejected_path).map_err(|reject_error| {
-                format!(
-                    "{error}; optimized database could not be set aside ({reject_error}). Original remains at {}",
-                    rollback_path.display()
-                )
-            })?;
                 fs::rename(&rollback_path, database_path).map_err(|restore_error| {
                     format!(
                         "{error}; original database could not be restored from {}: {restore_error}",
@@ -13385,6 +13390,41 @@ mod tests {
                 .unwrap(),
             2
         );
+    }
+
+    #[test]
+    fn installing_a_compacted_database_never_leaves_the_live_path_empty() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let database = TestDatabaseAt::new("compaction-install");
+        let working = database.directory.join("working.sqlite3");
+        let rollback = database.directory.join("rollback.sqlite3");
+        fs::write(&database.path, b"original").unwrap();
+
+        assert!(install_compacted_database(&working, &database.path, &rollback).is_err());
+        assert_eq!(fs::read(&database.path).unwrap(), b"original");
+        assert!(!rollback.exists());
+
+        let finished = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let watcher = scope.spawn(|| {
+                let mut missing = 0;
+                while !finished.load(Ordering::Acquire) {
+                    missing += usize::from(!database.path.exists());
+                }
+                missing
+            });
+            for index in 0..500 {
+                let previous = fs::read(&database.path).unwrap();
+                let next = format!("compacted {index}").into_bytes();
+                fs::write(&working, &next).unwrap();
+                install_compacted_database(&working, &database.path, &rollback).unwrap();
+                assert_eq!(fs::read(&database.path).unwrap(), next);
+                assert_eq!(fs::read(&rollback).unwrap(), previous);
+                fs::remove_file(&rollback).unwrap();
+            }
+            finished.store(true, Ordering::Release);
+            assert_eq!(watcher.join().unwrap(), 0);
+        });
     }
 
     #[test]
