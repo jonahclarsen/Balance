@@ -73,7 +73,11 @@ pub fn install_dmg(bundle: &Path, dmg: &Path, staging: &Path, version: &str) -> 
     );
     let _ = run(
         "hdiutil",
-        &[OsStr::new("detach"), mount.as_os_str(), OsStr::new("-force")],
+        &[
+            OsStr::new("detach"),
+            mount.as_os_str(),
+            OsStr::new("-force"),
+        ],
     );
     copied.map_err(|error| format!("Could not unpack the downloaded update: {error}"))?;
 
@@ -140,7 +144,9 @@ fn verify(app: &Path, requirement: &str, version: &str) -> Result<(), String> {
             app.as_os_str(),
         ],
     )
-    .map_err(|error| format!("The downloaded update isn't signed by Balance's developer: {error}"))?;
+    .map_err(|error| {
+        format!("The downloaded update isn't signed by Balance's developer: {error}")
+    })?;
     run(
         "spctl",
         &[
@@ -181,7 +187,9 @@ mod tests {
     }
 
     fn executable_inode(bundle: &Path) -> u64 {
-        fs::metadata(bundle.join("Contents/MacOS/Balance")).unwrap().ino()
+        fs::metadata(bundle.join("Contents/MacOS/Balance"))
+            .unwrap()
+            .ino()
     }
 
     #[test]
@@ -196,15 +204,28 @@ mod tests {
         let wrong = install_dmg(&bundle, &dmg, &staging, "0.0.0");
         fs::remove_dir_all(&staging).unwrap();
         assert!(wrong.unwrap_err().contains("not 0.0.0"));
-        assert_eq!(executable_inode(&bundle), before, "a rejected update must leave the app alone");
+        assert_eq!(
+            executable_inode(&bundle),
+            before,
+            "a rejected update must leave the app alone"
+        );
 
         let staging = staging_dir(&bundle).unwrap();
         install_dmg(&bundle, &dmg, &staging, &version).unwrap();
         fs::remove_dir_all(&staging).unwrap();
-        assert_ne!(executable_inode(&bundle), before, "the app was not replaced");
+        assert_ne!(
+            executable_inode(&bundle),
+            before,
+            "the app was not replaced"
+        );
         run(
             "codesign",
-            &[OsStr::new("--verify"), OsStr::new("--deep"), OsStr::new("--strict"), bundle.as_os_str()],
+            &[
+                OsStr::new("--verify"),
+                OsStr::new("--deep"),
+                OsStr::new("--strict"),
+                bundle.as_os_str(),
+            ],
         )
         .unwrap();
     }

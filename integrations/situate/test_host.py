@@ -57,6 +57,26 @@ class HostTests(unittest.TestCase):
         identity=''.join(chr(97+n) for byte in digest for n in (byte>>4,byte&15))
         source=(ROOT.parents[1]/'src-tauri/src/situate.rs').read_text()
         self.assertIn(f'const EXTENSION_ID: &str = "{identity}";',source)
+    def test_frank_refresh_runs_only_when_configured_and_throttled(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(host.subprocess,'Popen') as popen:
+            root=Path(root)
+            self.assertFalse(host.refresh_frank(root,1000))
+            (root/'sync-frank.py').write_text('');config=root/'frank-sync.json'
+            config.write_text(json.dumps({'host':'frank','sessions':['/state/sessions.json']}));config.chmod(0o644)
+            self.assertFalse(host.refresh_frank(root,1000))
+            config.chmod(0o600)
+            self.assertTrue(host.refresh_frank(root,1000))
+            self.assertEqual(popen.call_args.args[0][-2:],['--config',str(config)])
+            self.assertFalse(host.refresh_frank(root,1029))
+            self.assertTrue(host.refresh_frank(root,1031))
+            self.assertEqual(popen.call_count,2)
+    def test_status_requests_refresh_only_from_discord(self):
+        with patch.object(host,'refresh_frank') as refresh, patch.object(host,'read_status',return_value={'version':1}):
+            for message,expected in [({'type':'status'},0),({'type':'status','discord':True},1)]:
+                raw=json.dumps(message).encode()
+                with patch.object(sys,'stdin',type('S',(),{'buffer':__import__('io').BytesIO(struct.pack('=I',len(raw))+raw)})()), patch.object(sys,'stdout',type('S',(),{'buffer':__import__('io').BytesIO()})()):
+                    host.main()
+                self.assertEqual(refresh.call_count,expected)
     def test_invalid_ids_and_requests_rejected(self):
         for threads in [['bad'],['1; exit'],[{}]]:
             with self.assertRaises(ValueError):sync.validate({'version':1,'threads':threads})

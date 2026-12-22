@@ -73,9 +73,12 @@ fn retained_references(
     let mut ids = HashSet::new();
     references(state, &mut ids);
     // Feature-blind clients must retain image references in opaque collections.
-    let mut entities = conn.prepare("SELECT value_json FROM state_entities WHERE collection != 'images'")
+    let mut entities = conn
+        .prepare("SELECT value_json FROM state_entities WHERE collection != 'images'")
         .map_err(|error| error.to_string())?;
-    let rows = entities.query_map([], |row| row.get::<_, rusqlite::types::Value>(0)).map_err(|error| error.to_string())?;
+    let rows = entities
+        .query_map([], |row| row.get::<_, rusqlite::types::Value>(0))
+        .map_err(|error| error.to_string())?;
     let mut reader = crate::list_storage::Reader::new(conn);
     for row in rows {
         let value = reader.read(row.map_err(|error| error.to_string())?)?;

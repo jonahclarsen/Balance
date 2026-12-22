@@ -69,7 +69,9 @@ fn number(v: &Value) -> i64 {
 const NO_CODES_BY_DEFAULT: [&str; 2] = ["com.discord", "org.thoughtcrime.securesms"];
 fn public_target(target: &Value) -> Value {
     let codes = target["codes"].as_bool().unwrap_or_else(|| {
-        !target["value"].as_str().is_some_and(|v| NO_CODES_BY_DEFAULT.contains(&v))
+        !target["value"]
+            .as_str()
+            .is_some_and(|v| NO_CODES_BY_DEFAULT.contains(&v))
     });
     json!({"id":target["id"],"kind":target["kind"],"value":target["value"],"category":target["category"],"codes":codes})
 }
@@ -98,9 +100,23 @@ pub(crate) fn status(doc: &Value, platform: &str, now: i64) -> Value {
         let mut times: Vec<i64> = epochs
             .iter()
             .flat_map(|e| [number(&e["at"]), number(&e["end"])])
-            .chain(windows.iter().filter(|w| w["mode"] == id).flat_map(|w| [number(&w["at"]), number(&w["end"])]))
-            .chain(grants.iter().filter(|g| g["mode"] == id).map(|g| number(&g["until"])))
-            .chain(active_projects_override(doc, id.as_str().unwrap_or("")).into_iter().flat_map(|(at, end)| [at, end]))
+            .chain(
+                windows
+                    .iter()
+                    .filter(|w| w["mode"] == id)
+                    .flat_map(|w| [number(&w["at"]), number(&w["end"])]),
+            )
+            .chain(
+                grants
+                    .iter()
+                    .filter(|g| g["mode"] == id)
+                    .map(|g| number(&g["until"])),
+            )
+            .chain(
+                active_projects_override(doc, id.as_str().unwrap_or(""))
+                    .into_iter()
+                    .flat_map(|(at, end)| [at, end]),
+            )
             .filter(|&t| t > now && t <= now + CHANGE_HORIZON_MS)
             .collect();
         times.sort_unstable();
@@ -114,7 +130,9 @@ pub(crate) fn status(doc: &Value, platform: &str, now: i64) -> Value {
                 }
             };
             let modes = later[index].1["modes"].as_array();
-            modes.and_then(|ms| ms.iter().find(|m| m["id"] == id)).is_some_and(|m| m["active"] != mode["active"])
+            modes
+                .and_then(|ms| ms.iter().find(|m| m["id"] == id))
+                .is_some_and(|m| m["active"] != mode["active"])
         });
         mode["changeAt"] = json!(change);
     }
@@ -136,7 +154,9 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
     // it schedules a device wakeup, so it reports every real future rule boundary.
     let android = platform == "android";
     let mut refresh = if android && epoch.is_none() {
-        epochs.into_iter().flatten()
+        epochs
+            .into_iter()
+            .flatten()
             .map(|e| number(&e["at"]))
             .filter(|&at| at > now)
             .min()
@@ -167,7 +187,12 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
                     refresh = refresh.min(if start > now { start } else { stop });
                 }
             }
-            for window in doc["windows"].as_array().into_iter().flatten().filter(|w| w["mode"] == id) {
+            for window in doc["windows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|w| w["mode"] == id)
+            {
                 let (start, stop) = (number(&window["at"]), number(&window["end"]));
                 active |= start <= now && now < stop;
                 if android && stop > now {
@@ -182,8 +207,17 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         let night = epoch.is_some_and(|e| e["phase"] == "night");
         // An evening-only mode turned on by hand stays on only until the next morning.
         let manual = number(&doc["manual"][id]);
-        let manual = if evening_only && manual < at { 0 } else { manual };
-        let activation = if scheduled && (night || !evening_only) { at } else { 0 }.max(manual);
+        let manual = if evening_only && manual < at {
+            0
+        } else {
+            manual
+        };
+        let activation = if scheduled && (night || !evening_only) {
+            at
+        } else {
+            0
+        }
+        .max(manual);
         let enabled = activation > 0;
         let target_of = |g: &Value| g["target"].as_str().unwrap_or("").to_string();
         let allowed = |target: &str| {
@@ -206,13 +240,24 @@ fn evaluate(doc: &Value, platform: &str, now: i64) -> Value {
         if !active {
             let pass = allowed("").map(|g| number(&g["until"]));
             let back_on = match pass {
-                Some(until) if until < MAX_SAFE_INTEGER && (until < end || !scheduled) => Some(until),
-                _ if scheduled => epochs.into_iter().flatten().find(|e| number(&e["at"]) > now && (!evening_only || e["phase"] == "night")).map(|e| number(&e["at"])),
+                Some(until) if until < MAX_SAFE_INTEGER && (until < end || !scheduled) => {
+                    Some(until)
+                }
+                _ if scheduled => epochs
+                    .into_iter()
+                    .flatten()
+                    .find(|e| number(&e["at"]) > now && (!evening_only || e["phase"] == "night"))
+                    .map(|e| number(&e["at"])),
                 _ => None,
             };
             if let Some(on) = back_on {
                 let mut reached = None;
-                for minutes in mode["headsUp"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
+                for minutes in mode["headsUp"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_i64)
+                {
                     let notice = on - minutes * 60_000;
                     if now >= notice {
                         reached = Some(reached.map_or(minutes, |r: i64| r.min(minutes)));
@@ -328,7 +373,9 @@ pub(crate) fn situate_app_names(ids: Vec<String>) -> std::collections::HashMap<S
                 if pointer.is_null() {
                     return None;
                 }
-                let name = unsafe { std::ffi::CStr::from_ptr(pointer) }.to_string_lossy().into_owned();
+                let name = unsafe { std::ffi::CStr::from_ptr(pointer) }
+                    .to_string_lossy()
+                    .into_owned();
                 unsafe { balance_situate_free(pointer) };
                 Some((id, name))
             })
@@ -342,25 +389,69 @@ pub(crate) fn situate_app_names(ids: Vec<String>) -> std::collections::HashMap<S
 }
 const EXTENSION_ID: &str = "ffookcmhbhdhicpdijnanfjifepgkkon";
 const EXTENSION_FILES: [(&str, &[u8]); 11] = [
-    ("manifest.json", include_bytes!("../../integrations/situate/chrome/manifest.json")),
-    ("background.js", include_bytes!("../../integrations/situate/chrome/background.js")),
-    ("content.js", include_bytes!("../../integrations/situate/chrome/content.js")),
-    ("discord.js", include_bytes!("../../integrations/situate/chrome/discord.js")),
-    ("policy.js", include_bytes!("../../integrations/situate/chrome/policy.js")),
-    ("popup.html", include_bytes!("../../integrations/situate/chrome/popup.html")),
-    ("popup.js", include_bytes!("../../integrations/situate/chrome/popup.js")),
-    ("icons/icon-16.png", include_bytes!("../../integrations/situate/chrome/icons/icon-16.png")),
-    ("icons/icon-32.png", include_bytes!("../../integrations/situate/chrome/icons/icon-32.png")),
-    ("icons/icon-48.png", include_bytes!("../../integrations/situate/chrome/icons/icon-48.png")),
-    ("icons/icon-128.png", include_bytes!("../../integrations/situate/chrome/icons/icon-128.png")),
+    (
+        "manifest.json",
+        include_bytes!("../../integrations/situate/chrome/manifest.json"),
+    ),
+    (
+        "background.js",
+        include_bytes!("../../integrations/situate/chrome/background.js"),
+    ),
+    (
+        "content.js",
+        include_bytes!("../../integrations/situate/chrome/content.js"),
+    ),
+    (
+        "discord.js",
+        include_bytes!("../../integrations/situate/chrome/discord.js"),
+    ),
+    (
+        "policy.js",
+        include_bytes!("../../integrations/situate/chrome/policy.js"),
+    ),
+    (
+        "popup.html",
+        include_bytes!("../../integrations/situate/chrome/popup.html"),
+    ),
+    (
+        "popup.js",
+        include_bytes!("../../integrations/situate/chrome/popup.js"),
+    ),
+    (
+        "icons/icon-16.png",
+        include_bytes!("../../integrations/situate/chrome/icons/icon-16.png"),
+    ),
+    (
+        "icons/icon-32.png",
+        include_bytes!("../../integrations/situate/chrome/icons/icon-32.png"),
+    ),
+    (
+        "icons/icon-48.png",
+        include_bytes!("../../integrations/situate/chrome/icons/icon-48.png"),
+    ),
+    (
+        "icons/icon-128.png",
+        include_bytes!("../../integrations/situate/chrome/icons/icon-128.png"),
+    ),
 ];
 const NATIVE_HOST: &str = include_str!("../../integrations/situate/native-host.py");
+const SYNC_FRANK: &str = include_str!("../../integrations/situate/sync-frank.py");
 /// Browsers that load the Situate extension, with their macOS profile roots.
 fn browsers(home: &Path) -> [(&'static str, &'static str, PathBuf, &'static str); 2] {
     let support = home.join("Library/Application Support");
     [
-        ("chrome", "Chrome", support.join("Google/Chrome"), "com.google.Chrome"),
-        ("brave", "Brave", support.join("BraveSoftware/Brave-Browser"), "com.brave.Browser"),
+        (
+            "chrome",
+            "Chrome",
+            support.join("Google/Chrome"),
+            "com.google.Chrome",
+        ),
+        (
+            "brave",
+            "Brave",
+            support.join("BraveSoftware/Brave-Browser"),
+            "com.brave.Browser",
+        ),
     ]
 }
 /// Looks up only the Situate extension's entry in each profile's preferences.
@@ -407,13 +498,22 @@ pub(crate) fn situate_extension(app: tauri::AppHandle, action: String) -> Result
     // Keep an installed copy current so a browser reload picks up new rules.
     let stale = EXTENSION_FILES
         .iter()
-        .any(|(name, contents)| fs::read(folder.join(name)).ok().as_deref() != Some(*contents));
+        .any(|(name, contents)| fs::read(folder.join(name)).ok().as_deref() != Some(*contents))
+        || [
+            ("native-host.py", NATIVE_HOST),
+            ("sync-frank.py", SYNC_FRANK),
+        ]
+        .iter()
+        .any(|(name, contents)| {
+            fs::read(root.join(name)).ok().as_deref() != Some(contents.as_bytes())
+        });
     if action == "install" || (folder.exists() && stale) {
         for (name, contents) in EXTENSION_FILES {
             write_file(&folder.join(name), contents, 0o600)?;
         }
         let host = root.join("native-host.py");
         write_file(&host, NATIVE_HOST.as_bytes(), 0o700)?;
+        write_file(&root.join("sync-frank.py"), SYNC_FRANK.as_bytes(), 0o700)?;
         let manifest = json!({"name":"app.balance.situate","description":"Read-only Balance Situate status","path":host,"type":"stdio","allowed_origins":[format!("chrome-extension://{EXTENSION_ID}/")]});
         for (_, _, browser, _) in browsers(&home) {
             if browser.exists() {
@@ -490,7 +590,9 @@ pub(crate) fn open_widget(app: &tauri::AppHandle, raw: &str) -> bool {
                 .hidden_title(true);
             #[cfg(target_os = "macos")]
             if let Ok(window) = builder.build() {
-                let _ = window.clone().run_on_main_thread(move || crate::window_buttons::set_hidden(&window, true));
+                let _ = window
+                    .clone()
+                    .run_on_main_thread(move || crate::window_buttons::set_hidden(&window, true));
             }
             #[cfg(not(target_os = "macos"))]
             let _ = builder.decorations(false).build();
@@ -544,7 +646,8 @@ pub(crate) fn start(app: tauri::AppHandle) {
             if let Some(doc) = current {
                 #[cfg(target_os = "macos")]
                 // Saves bump the revision; only schedule and pass changes announce a mode.
-                let saved = revision.replace(doc["revision"].clone()).as_ref() != Some(&doc["revision"]);
+                let saved =
+                    revision.replace(doc["revision"].clone()).as_ref() != Some(&doc["revision"]);
                 let current = status(
                     &doc,
                     if cfg!(target_os = "macos") {
@@ -565,7 +668,9 @@ pub(crate) fn start(app: tauri::AppHandle) {
                     {
                         publish_mac(&current, !saved);
                         if crate::macos_widget::published_snapshot_is_current() {
-                            if let Ok(_guard) = crate::database_access_guard(crate::freeze_diagnostics::DatabaseUser::Situate) {
+                            if let Ok(_guard) = crate::database_access_guard(
+                                crate::freeze_diagnostics::DatabaseUser::Situate,
+                            ) {
                                 let _ = crate::with_database(&app, |connection| {
                                     crate::macos_widget::publish_snapshot(connection)
                                 });
@@ -628,7 +733,11 @@ fn shared_rules(doc: &Value) -> Value {
     }
     let grants = doc["grants"].as_array().into_iter().flatten().map(|grant| {
         let mut grant = grant.clone();
-        let id = format!("{}|{}", grant["mode"].as_str().unwrap_or(""), grant["target"].as_str().unwrap_or(""));
+        let id = format!(
+            "{}|{}",
+            grant["mode"].as_str().unwrap_or(""),
+            grant["target"].as_str().unwrap_or("")
+        );
         if let Some(fields) = grant.as_object_mut() {
             fields.insert("id".into(), json!(id));
         }
@@ -639,9 +748,20 @@ fn shared_rules(doc: &Value) -> Value {
 }
 #[cfg(any(test, target_os = "android"))]
 fn reminders(rules: &Value) -> serde_json::Map<String, Value> {
-    rules["modes"].as_array().into_iter().flatten()
-        .filter(|mode| !mode["reminder"].is_null() && !RETIRED_MODES.contains(&mode["id"].as_str().unwrap_or("")))
-        .map(|mode| (mode["id"].as_str().unwrap_or("").to_string(), mode["reminder"].clone()))
+    rules["modes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|mode| {
+            !mode["reminder"].is_null()
+                && !RETIRED_MODES.contains(&mode["id"].as_str().unwrap_or(""))
+        })
+        .map(|mode| {
+            (
+                mode["id"].as_str().unwrap_or("").to_string(),
+                mode["reminder"].clone(),
+            )
+        })
         .collect()
 }
 #[cfg(any(test, target_os = "android"))]
@@ -675,7 +795,10 @@ pub(crate) fn adopt_remote_rules(doc: &Value, remote: &Value) -> Option<Value> {
     }
     // Expired passes stay until the window prunes them: dropping one here would
     // read as an unpublished local edit and hold back every later change.
-    next["grants"] = taken["grants"].as_array().into_iter().flatten()
+    next["grants"] = taken["grants"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|grant| {
             let mut grant = grant.clone();
             if let Some(fields) = grant.as_object_mut() {
@@ -700,7 +823,10 @@ pub(crate) fn adopt_background_sync(
         return Ok(false);
     };
     let _guard = LOCK.lock().map_err(|e| e.to_string())?;
-    let path = DIRECTORY.get().cloned().unwrap_or_else(|| data_dir.join("situate/rules.json"));
+    let path = DIRECTORY
+        .get()
+        .cloned()
+        .unwrap_or_else(|| data_dir.join("situate/rules.json"));
     let Some(doc) = read(&path)? else {
         return Ok(false);
     };
@@ -835,24 +961,56 @@ mod tests {
             link_turns_on(doc, "mac", now, &tauri::Url::parse(link).unwrap())
         };
         doc["modes"][0]["scheduled"] = json!(false);
-        assert!(turns_on(&doc, 50, "balance://situate?mode=touch-grass&widget=1"));
+        assert!(turns_on(
+            &doc,
+            50,
+            "balance://situate?mode=touch-grass&widget=1"
+        ));
         doc["manual"] = json!({"touch-grass": 40});
-        assert!(!turns_on(&doc, 50, "balance://situate?mode=touch-grass&widget=1"));
+        assert!(!turns_on(
+            &doc,
+            50,
+            "balance://situate?mode=touch-grass&widget=1"
+        ));
         doc["manual"] = json!({});
-        assert!(!turns_on(&doc, 50, "balance://situate?mode=touch-grass&target=yt&widget=1"));
-        assert!(!turns_on(&doc, 50, "balance://situate?mode=active-projects&widget=1"));
-        assert!(!turns_on(&doc, 50, "balance://situate?mode=missing&widget=1"));
+        assert!(!turns_on(
+            &doc,
+            50,
+            "balance://situate?mode=touch-grass&target=yt&widget=1"
+        ));
+        assert!(!turns_on(
+            &doc,
+            50,
+            "balance://situate?mode=active-projects&widget=1"
+        ));
+        assert!(!turns_on(
+            &doc,
+            50,
+            "balance://situate?mode=missing&widget=1"
+        ));
         assert!(!turns_on(&doc, 50, "balance://situate?widget=1"));
     }
     #[test]
     fn discord_and_signal_codes_are_off_unless_turned_on() {
         let t = |v: Value| public_target(&v)["codes"].clone();
         assert_eq!(t(json!({"kind":"app","value":"com.discord"})), json!(false));
-        assert_eq!(t(json!({"kind":"app","value":"com.discord","codes":true})), json!(true));
-        assert_eq!(t(json!({"kind":"app","value":"org.thoughtcrime.securesms"})), json!(false));
-        assert_eq!(t(json!({"kind":"app","value":"org.thoughtcrime.securesms","codes":true})), json!(true));
+        assert_eq!(
+            t(json!({"kind":"app","value":"com.discord","codes":true})),
+            json!(true)
+        );
+        assert_eq!(
+            t(json!({"kind":"app","value":"org.thoughtcrime.securesms"})),
+            json!(false)
+        );
+        assert_eq!(
+            t(json!({"kind":"app","value":"org.thoughtcrime.securesms","codes":true})),
+            json!(true)
+        );
         assert_eq!(t(json!({"kind":"app","value":"com.whatsapp"})), json!(true));
-        assert_eq!(t(json!({"kind":"app","value":"com.whatsapp","codes":false})), json!(false));
+        assert_eq!(
+            t(json!({"kind":"app","value":"com.whatsapp","codes":false})),
+            json!(false)
+        );
     }
     fn fixture() -> Value {
         json!({"generatedAt":1,"epochs":[{"at":100,"end":1000,"phase":"night"}],"modes":[{"id":"touch-grass","name":"Touch grass","platforms":["mac"],"scheduled":true,"targets":[{"id":"yt","kind":"domain","value":"youtube.com"}]}],"manual":{},"grants":[]})
@@ -882,7 +1040,10 @@ mod tests {
         assert_eq!(next["epochs"], doc["epochs"]);
         // The expired pass it just took must not read as a local edit that blocks the next change.
         remote["manual"] = json!({"touch-grass": 300});
-        assert_eq!(adopt_remote_rules(&next, &remote).unwrap()["manual"], json!({"touch-grass": 300}));
+        assert_eq!(
+            adopt_remote_rules(&next, &remote).unwrap()["manual"],
+            json!({"touch-grass": 300})
+        );
     }
     #[test]
     fn background_sync_leaves_merges_to_the_window() {
@@ -918,18 +1079,29 @@ mod tests {
             assert_eq!(next["syncBase"][key], doc["syncBase"][key]);
         }
         remote["manual"] = json!({"touch-grass": 300});
-        assert_eq!(adopt_remote_rules(&next, &remote).unwrap()["manual"], json!({"touch-grass": 300}));
+        assert_eq!(
+            adopt_remote_rules(&next, &remote).unwrap()["manual"],
+            json!({"touch-grass": 300})
+        );
     }
     #[test]
     fn retired_modes_from_older_devices_stay_hidden() {
         let mut d = fixture();
         d["modes"].as_array_mut().unwrap().push(json!({"id":"high-friction-project","name":"High-Friction Project","platforms":["mac"],"reminder":{"from":0,"until":60},"targets":[]}));
         d["windows"] = json!([{"mode":"high-friction-project","at":100,"end":1000}]);
-        let ids: Vec<Value> = status(&d, "mac", 200)["modes"].as_array().unwrap().iter().map(|m| m["id"].clone()).collect();
+        let ids: Vec<Value> = status(&d, "mac", 200)["modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].clone())
+            .collect();
         assert_eq!(ids, [json!("touch-grass")]);
         let doc = synced_doc();
         let mut remote = doc["syncBase"].clone();
-        remote["modes"].as_array_mut().unwrap().push(d["modes"][1].clone());
+        remote["modes"]
+            .as_array_mut()
+            .unwrap()
+            .push(d["modes"][1].clone());
         assert!(adopt_remote_rules(&doc, &remote).is_some());
     }
     #[test]
@@ -955,7 +1127,14 @@ mod tests {
         d["modes"][0]["headsUp"] = json!([15, 5]);
         d["modes"][0]["platforms"] = json!(["android"]);
         let s = status(&d, "android", 60_000);
-        assert_eq!((s["aiBlocked"].clone(), s["modes"][0]["soon"].clone(), s["refreshAt"].clone()), (json!(false), Value::Null, json!(2_700_000)));
+        assert_eq!(
+            (
+                s["aiBlocked"].clone(),
+                s["modes"][0]["soon"].clone(),
+                s["refreshAt"].clone()
+            ),
+            (json!(false), Value::Null, json!(2_700_000))
+        );
         assert_eq!(status(&d, "android", 2_700_000)["modes"][0]["soon"], 15);
         assert_eq!(status(&d, "android", 3_400_000)["modes"][0]["soon"], 5);
         assert_eq!(status(&d, "android", 3_600_000)["aiBlocked"], true);
@@ -970,11 +1149,18 @@ mod tests {
         d["windows"] = json!([{"mode":"active-projects","at":0,"end":1_000_000}]);
         // Neither the reminder's end nor the 15- and 5-minute heads-ups count.
         for now in [60_000, 2_700_000, 3_300_000] {
-            assert_eq!(status(&d, "mac", now)["refreshAt"], 3_600_000 + STALE_GRACE_MS);
+            assert_eq!(
+                status(&d, "mac", now)["refreshAt"],
+                3_600_000 + STALE_GRACE_MS
+            );
         }
         // A pass ending starts a block.
-        d["grants"] = json!([{"mode":"touch-grass","target":"","epoch":3_600_000,"until":5_000_000}]);
-        assert_eq!(status(&d, "mac", 3_700_000)["refreshAt"], 5_000_000 + STALE_GRACE_MS);
+        d["grants"] =
+            json!([{"mode":"touch-grass","target":"","epoch":3_600_000,"until":5_000_000}]);
+        assert_eq!(
+            status(&d, "mac", 3_700_000)["refreshAt"],
+            5_000_000 + STALE_GRACE_MS
+        );
     }
     #[test]
     fn android_does_not_poll_when_no_rule_transition_is_due() {
@@ -998,10 +1184,20 @@ mod tests {
         d["modes"][0]["eveningOnly"] = json!(true);
         // Off by day, on at evening, and a pass ends early.
         assert_eq!(status(&d, "mac", 60_000)["modes"][0]["changeAt"], 3_600_000);
-        d["grants"] = json!([{"mode":"touch-grass","target":"","epoch":3_600_000,"until":5_000_000}]);
-        assert_eq!(status(&d, "mac", 3_700_000)["modes"][0]["changeAt"], 5_000_000);
-        assert_eq!(status(&d, "mac", 5_000_000)["modes"][0]["changeAt"], 7_200_000);
-        assert_eq!(status(&d, "mac", 7_200_000)["modes"][0]["changeAt"], Value::Null);
+        d["grants"] =
+            json!([{"mode":"touch-grass","target":"","epoch":3_600_000,"until":5_000_000}]);
+        assert_eq!(
+            status(&d, "mac", 3_700_000)["modes"][0]["changeAt"],
+            5_000_000
+        );
+        assert_eq!(
+            status(&d, "mac", 5_000_000)["modes"][0]["changeAt"],
+            7_200_000
+        );
+        assert_eq!(
+            status(&d, "mac", 7_200_000)["modes"][0]["changeAt"],
+            Value::Null
+        );
     }
     #[test]
     fn target_grant_never_unlocks_mode_and_manual_reactivation_revokes_pass() {
@@ -1011,6 +1207,12 @@ mod tests {
         assert_eq!(s["aiBlocked"], true);
         assert_eq!(s["modes"][0]["targets"], json!([]));
         d["manual"] = json!({"touch-grass":201});
-        assert_eq!(status(&d, "mac", 202)["modes"][0]["targets"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            status(&d, "mac", 202)["modes"][0]["targets"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }

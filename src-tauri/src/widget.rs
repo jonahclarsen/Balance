@@ -178,7 +178,8 @@ pub(crate) fn active_projects(projects: &Value, now: DateTime<Utc>) -> Vec<Widge
             let active_until = if project["activeSelection"].is_object() {
                 None
             } else {
-                let end = project["activeUntil"].as_str()
+                let end = project["activeUntil"]
+                    .as_str()
                     .and_then(|value| DateTime::parse_from_rfc3339(value).ok())?
                     .with_timezone(&Utc);
                 if end <= now {
@@ -528,10 +529,16 @@ mod tests {
         assert_eq!(ids, ["project_late", "project_offset"]);
         assert_eq!(active[0].name, "Garden");
         assert_eq!(active[0].color, "#4a9b6f");
-        assert_eq!(active[0].active_until.as_deref(), Some("2026-10-21T08:30:00Z"));
+        assert_eq!(
+            active[0].active_until.as_deref(),
+            Some("2026-10-21T08:30:00Z")
+        );
         assert_eq!(active[1].name, "Untitled project");
         assert_eq!(active[1].color, "");
-        assert_eq!(active[1].active_until.as_deref(), Some("2026-10-20T13:00:00Z"));
+        assert_eq!(
+            active[1].active_until.as_deref(),
+            Some("2026-10-20T13:00:00Z")
+        );
         assert_eq!(
             serde_json::to_value(&active[0]).unwrap(),
             json!({ "id": "project_late", "name": "Garden", "color": "#4a9b6f", "activeUntil": "2026-10-21T08:30:00Z" })

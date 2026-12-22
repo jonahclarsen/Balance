@@ -222,7 +222,13 @@ pub fn apply(conn: &Connection, changes: &Value) -> Result<(), String> {
         if item.collection == "images" {
             crate::images::validate(&value, &item.key)?;
         }
-        crate::list_storage::write(conn, &item.collection, &item.key, item.position.unwrap_or(position), &value)?;
+        crate::list_storage::write(
+            conn,
+            &item.collection,
+            &item.key,
+            item.position.unwrap_or(position),
+            &value,
+        )?;
     }
     for item in changes.deletes {
         conn.execute(

@@ -252,7 +252,11 @@ struct RelayEnvelope {
 impl RelayEnvelope {
     fn new(epoch: &str, ops: Vec<Op>, externals: Vec<External>) -> Self {
         Self {
-            v: if externals.is_empty() { PROTOCOL_VERSION } else { ASSET_ENVELOPE_VERSION },
+            v: if externals.is_empty() {
+                PROTOCOL_VERSION
+            } else {
+                ASSET_ENVELOPE_VERSION
+            },
             epoch: epoch.to_string(),
             ops,
             externals,
@@ -502,7 +506,8 @@ impl DownloadBudget {
     }
 }
 
-const LARGE_PENDING_SYNC: &str = "the pending sync is large and will finish next time Balance is open";
+const LARGE_PENDING_SYNC: &str =
+    "the pending sync is large and will finish next time Balance is open";
 
 /// Bytes received against bytes planned for this pass, reported to the UI.
 struct Progress {
@@ -546,7 +551,10 @@ impl Progress {
             return;
         };
         let expected = self.expected.load(Ordering::Relaxed).max(received);
-        let mut last = self.last_report.lock().unwrap_or_else(|error| error.into_inner());
+        let mut last = self
+            .last_report
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if received < expected && last.is_some_and(|at| at.elapsed() < PROGRESS_INTERVAL) {
             return;
         }
@@ -632,7 +640,10 @@ impl<'a> Transport<'a> {
             base,
             key,
             features: Features::default(),
-            cache: options.download_cache.clone().map(|root| DownloadCache { root }),
+            cache: options
+                .download_cache
+                .clone()
+                .map(|root| DownloadCache { root }),
             progress: Arc::new(Progress::new(options.progress.clone())),
         }
     }
@@ -649,7 +660,10 @@ impl<'a> Transport<'a> {
         let mut cached = false;
         for index in 0..chunks {
             let last = index + 1 == chunks;
-            if let Some(chunk) = directory.as_deref().and_then(|dir| DownloadCache::read(dir, index)) {
+            if let Some(chunk) = directory
+                .as_deref()
+                .and_then(|dir| DownloadCache::read(dir, index))
+            {
                 if last || chunk.len() == CHECKPOINT_CHUNK_BYTES {
                     cached = true;
                     self.progress.receive_chunk(chunk.len(), last);
@@ -686,14 +700,18 @@ impl<'a> Transport<'a> {
         chunks: usize,
         verify: impl Fn(&[u8]) -> Result<T>,
     ) -> Result<T> {
-        let directory = self.cache.as_ref().map(|cache| cache.directory(self.base, kind, id));
+        let directory = self
+            .cache
+            .as_ref()
+            .map(|cache| cache.directory(self.base, kind, id));
         let (bytes, cached) = self.download(kind, id, chunks)?;
         let mut result = verify(&bytes);
         if result.is_err() && cached {
             if let Some(dir) = &directory {
                 DownloadCache::discard(dir);
             }
-            self.progress.expect((chunks * CHECKPOINT_CHUNK_BYTES) as u64);
+            self.progress
+                .expect((chunks * CHECKPOINT_CHUNK_BYTES) as u64);
             let (fresh, _) = self.download(kind, id, chunks)?;
             result = verify(&fresh);
         }
@@ -761,7 +779,10 @@ impl<'a> Transport<'a> {
                 duplicate: bool,
             }
             // Another device finished the same asset first.
-            if response.json::<Uploaded>().is_ok_and(|uploaded| uploaded.duplicate) {
+            if response
+                .json::<Uploaded>()
+                .is_ok_and(|uploaded| uploaded.duplicate)
+            {
                 break;
             }
         }
@@ -852,7 +873,9 @@ fn decode_ciphertext(key: &SyncKey, epoch: &str, ciphertext: &[u8]) -> Result<De
     // Read existing rooms during upgrade. New envelopes require peers to use
     // the same split replay rule before they can reconcile or checkpoint edits.
     if ![4, 5, 6, 7, PROTOCOL_VERSION, ASSET_ENVELOPE_VERSION].contains(&envelope.v) {
-        return Err(Error::Codec("Update required: this sync data uses a newer storage protocol".into()));
+        return Err(Error::Codec(
+            "Update required: this sync data uses a newer storage protocol".into(),
+        ));
     }
     if envelope.epoch != epoch {
         return Err(Error::Codec(
@@ -860,7 +883,9 @@ fn decode_ciphertext(key: &SyncKey, epoch: &str, ciphertext: &[u8]) -> Result<De
         ));
     }
     if envelope.v < ASSET_ENVELOPE_VERSION && !envelope.externals.is_empty() {
-        return Err(Error::Codec("relay blob has assets without declaring them".into()));
+        return Err(Error::Codec(
+            "relay blob has assets without declaring them".into(),
+        ));
     }
     Ok(Decoded {
         ops: envelope.ops,
@@ -942,7 +967,9 @@ fn resolve_literals(
         };
         let chunks = (bytes as usize).div_ceil(CHECKPOINT_CHUNK_BYTES).max(1);
         if budget.reserve(chunks) {
-            transport.progress.expect((chunks * CHECKPOINT_CHUNK_BYTES) as u64);
+            transport
+                .progress
+                .expect((chunks * CHECKPOINT_CHUNK_BYTES) as u64);
             fetch.push((token, bytes));
         } else {
             shortfall.deferred.insert(token);
@@ -1029,9 +1056,7 @@ fn rebuild_from_header(
         .map_err(|error| Error::Codec(error.to_string()))
         .and_then(|bytes| open::<CheckpointHeader>(transport.key, &bytes));
     let header = match header {
-        Ok(header)
-            if header.v == CHECKPOINT_HEADER_VERSION && header.epoch == manifest.epoch =>
-        {
+        Ok(header) if header.v == CHECKPOINT_HEADER_VERSION && header.epoch == manifest.epoch => {
             header
         }
         Ok(_) => return None,
@@ -1162,7 +1187,9 @@ fn apply_manifest_with_budget_and_gate(
     } else {
         let mut checkpoint_ops = None;
         if let Some(checkpoint) = &manifest.checkpoint {
-            if let Some(op) = rebuild_from_header(conn, transport, manifest, checkpoint, budget, gate) {
+            if let Some(op) =
+                rebuild_from_header(conn, transport, manifest, checkpoint, budget, gate)
+            {
                 checkpoint_ops = Some((vec![op], true));
             } else if !budget.reserve(checkpoint.chunks) {
                 return Err(Error::Codec(LARGE_PENDING_SYNC.into()));
@@ -1278,7 +1305,9 @@ fn apply_batches(
                             .unwrap_or_else(|_| {
                                 Err(Error::Codec("relay download worker panicked".into()))
                             })
-                            .and_then(|ciphertext| decode_ciphertext(transport.key, epoch, &ciphertext))
+                            .and_then(|ciphertext| {
+                                decode_ciphertext(transport.key, epoch, &ciphertext)
+                            })
                     })
                     .collect::<Vec<_>>()
             }))
@@ -1322,7 +1351,8 @@ fn apply_batches(
         }
     }
     if !decoded_batches.is_empty() {
-        let (count, did_change) = apply_decoded_batches(conn, decoded_ops, &decoded_batches, epoch)?;
+        let (count, did_change) =
+            apply_decoded_batches(conn, decoded_ops, &decoded_batches, epoch)?;
         pulled += count;
         changed |= did_change;
     }
@@ -1331,7 +1361,13 @@ fn apply_batches(
 
 #[cfg(test)]
 fn stage_outbox(conn: &Connection, key: &SyncKey, epoch: &str) -> Result<bool> {
-    stage_outbox_with_gate(conn, key, epoch, Features::default(), &mut ContinuousDatabaseAccess)
+    stage_outbox_with_gate(
+        conn,
+        key,
+        epoch,
+        Features::default(),
+        &mut ContinuousDatabaseAccess,
+    )
 }
 
 /// One operation ready for a batch: its relay form and the assets it needs.
@@ -1460,11 +1496,16 @@ fn encode_outbox(
         let mut externals = Vec::new();
         let mut tokens = std::collections::BTreeSet::new();
         for (index, staged_op) in batch.into_iter().enumerate() {
-            externals.extend(staged_op.externals.into_iter().map(|(offset, token)| External {
-                op: index,
-                offset,
-                token,
-            }));
+            externals.extend(
+                staged_op
+                    .externals
+                    .into_iter()
+                    .map(|(offset, token)| External {
+                        op: index,
+                        offset,
+                        token,
+                    }),
+            );
             tokens.extend(staged_op.tokens);
             ops.push(staged_op.op);
         }
@@ -1497,7 +1538,10 @@ pub(crate) fn stage_android_ci_outbox_batches(
     let epoch = relay_state(conn)?.0;
     for op in ops {
         let batch_id = random_token();
-        let ciphertext = seal(key, &RelayEnvelope::new(&epoch, vec![op.clone()], Vec::new()))?;
+        let ciphertext = seal(
+            key,
+            &RelayEnvelope::new(&epoch, vec![op.clone()], Vec::new()),
+        )?;
         let ids =
             serde_json::to_string(&[&op.id]).map_err(|error| Error::Codec(error.to_string()))?;
         conn.execute(
@@ -1524,7 +1568,10 @@ fn ensure_assets(
     }
     let missing = match known_missing {
         Some(missing) => missing,
-        None => gate.without_database_lock(|| transport.query_assets(tokens))?.0,
+        None => {
+            gate.without_database_lock(|| transport.query_assets(tokens))?
+                .0
+        }
     };
     if missing.is_empty() {
         return Ok(());
@@ -1616,7 +1663,9 @@ fn upload_outbox(
             // The relay collected an asset between our query and the push.
             ensure_assets(conn, transport, &assets, Some(missing), gate)?;
             if push(gate)?.is_err() {
-                return Err(Error::Codec("relay is still missing this batch's assets".into()));
+                return Err(Error::Codec(
+                    "relay is still missing this batch's assets".into(),
+                ));
             }
         }
         let ids: Vec<String> =
@@ -1672,7 +1721,10 @@ fn upload_current_checkpoint(
     let new_epoch = random_token();
     let upload_id = random_token();
     let checkpoint_ops = all_ops(conn)?;
-    let blueprint = match checkpoint_ops.iter().find(|op| op.op_type == "replace_full_state") {
+    let blueprint = match checkpoint_ops
+        .iter()
+        .find(|op| op.op_type == "replace_full_state")
+    {
         Some(op) if features.headers => Some(CheckpointBlueprint {
             base,
             ..CheckpointBlueprint::describe(key, op)?
@@ -1688,7 +1740,10 @@ fn upload_current_checkpoint(
         } else {
             (checkpoint_ops.clone(), Vec::new())
         };
-        let ciphertext = seal(key, &RelayEnvelope::new(&new_epoch, body_ops, body_externals))?;
+        let ciphertext = seal(
+            key,
+            &RelayEnvelope::new(&new_epoch, body_ops, body_externals),
+        )?;
         let header = match blueprint {
             Some(blueprint) => {
                 let (tail_ops, tail_externals, tail_tokens) = if features.assets {
@@ -1753,7 +1808,10 @@ fn upload_current_checkpoint(
         gate.without_database_lock(|| {
             let response = transport
                 .client
-                .put(format!("{}/v3/checkpoints/{upload_id}/{index}", transport.base))
+                .put(format!(
+                    "{}/v3/checkpoints/{upload_id}/{index}",
+                    transport.base
+                ))
                 .header("content-type", "application/octet-stream")
                 .body(chunk.to_vec())
                 .send()
@@ -1832,12 +1890,15 @@ fn ensure_current_outbox_protocol(conn: &Connection) -> Result<()> {
     // must re-encode unsent envelopes with its current protocol, including a
     // previous upload whose acknowledgement was lost. Operation IDs remain
     // immutable, so re-delivery is safe.
-    if crate::metadata_value(conn, "sync_outbox_protocol").map_err(Error::Codec)?.as_deref()
+    if crate::metadata_value(conn, "sync_outbox_protocol")
+        .map_err(Error::Codec)?
+        .as_deref()
         != Some(version.as_str())
     {
         let tx = conn.unchecked_transaction()?;
         tx.execute("DELETE FROM sync_relay_outbox", [])?;
-        crate::set_metadata(&tx, "sync_outbox_protocol", &PROTOCOL_VERSION.to_string()).map_err(Error::Codec)?;
+        crate::set_metadata(&tx, "sync_outbox_protocol", &PROTOCOL_VERSION.to_string())
+            .map_err(Error::Codec)?;
         tx.commit()?;
     }
     Ok(())
@@ -1981,7 +2042,13 @@ fn sync_once_inner(
     let checkpoint_committed = options.allow_checkpoint
         && checkpoint_safe(conn)?
         && (second.compact_recommended || options.force_checkpoint)
-        && commit_checkpoint(conn, &transport, &second.epoch, second.latest_sequence, gate)?;
+        && commit_checkpoint(
+            conn,
+            &transport,
+            &second.epoch,
+            second.latest_sequence,
+            gate,
+        )?;
     let (epoch, latest_sequence) = relay_state(conn)?;
     conn.execute(
         "UPDATE sync_relay_state SET last_success_ms = ?1, last_error = NULL WHERE singleton = 1",
@@ -2065,21 +2132,36 @@ mod tests {
             connection: &connection,
             yielded: false,
         };
-        assert!(!stage_outbox_with_gate(&connection, &key, "epoch-1", Features::default(), &mut gate).unwrap());
+        assert!(!stage_outbox_with_gate(
+            &connection,
+            &key,
+            "epoch-1",
+            Features::default(),
+            &mut gate
+        )
+        .unwrap());
         assert!(gate.yielded);
         let staged: String = connection
-            .query_row("SELECT op_ids_json FROM sync_relay_outbox", [], |row| row.get(0))
+            .query_row("SELECT op_ids_json FROM sync_relay_outbox", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(
             serde_json::from_str::<Vec<String>>(&staged).unwrap(),
             vec!["captured-edit"]
         );
         assert!(!stage_outbox(&connection, &key, "epoch-1").unwrap());
-        let mut stmt = connection.prepare("SELECT ciphertext FROM sync_relay_outbox").unwrap();
+        let mut stmt = connection
+            .prepare("SELECT ciphertext FROM sync_relay_outbox")
+            .unwrap();
         let mut ids = stmt
             .query_map([], |row| row.get::<_, Vec<u8>>(0))
             .unwrap()
-            .flat_map(|row| decode_ciphertext(&key, "epoch-1", &row.unwrap()).unwrap().ops)
+            .flat_map(|row| {
+                decode_ciphertext(&key, "epoch-1", &row.unwrap())
+                    .unwrap()
+                    .ops
+            })
             .map(|op| op.id)
             .collect::<Vec<_>>();
         ids.sort();
@@ -2147,16 +2229,21 @@ mod tests {
             deferred: HashSet::from([token.clone()]),
             ..AssetShortfall::default()
         };
-        let (error, is_deferred) = rehydrate_decoded(decoded(), &HashMap::new(), &deferred).unwrap_err();
+        let (error, is_deferred) =
+            rehydrate_decoded(decoded(), &HashMap::new(), &deferred).unwrap_err();
         assert!(is_deferred);
-        assert_eq!(error.to_string(), Error::Codec(LARGE_PENDING_SYNC.into()).to_string());
+        assert_eq!(
+            error.to_string(),
+            Error::Codec(LARGE_PENDING_SYNC.into()).to_string()
+        );
 
         let failed = AssetShortfall {
             failed: HashSet::from([token.clone()]),
             error: Some(Error::Codec("gone".into())),
             ..AssetShortfall::default()
         };
-        let (error, is_deferred) = rehydrate_decoded(decoded(), &HashMap::new(), &failed).unwrap_err();
+        let (error, is_deferred) =
+            rehydrate_decoded(decoded(), &HashMap::new(), &failed).unwrap_err();
         assert!(!is_deferred);
         assert!(error.to_string().contains("gone"));
 
@@ -2171,11 +2258,18 @@ mod tests {
 
     #[test]
     fn the_download_cache_keeps_recent_chunks_and_prunes_old_ones() {
-        let root = std::env::temp_dir().join(format!("balance-cache-{}-{}", std::process::id(), random_token()));
+        let root = std::env::temp_dir().join(format!(
+            "balance-cache-{}-{}",
+            std::process::id(),
+            random_token()
+        ));
         let cache = DownloadCache { root: root.clone() };
         let fresh = cache.directory("https://relay", "blobs", "fresh");
         let stale = cache.directory("https://relay", "blobs", "stale");
-        assert_ne!(fresh, cache.directory("https://other-relay", "blobs", "fresh"));
+        assert_ne!(
+            fresh,
+            cache.directory("https://other-relay", "blobs", "fresh")
+        );
         DownloadCache::write(&fresh, 0, b"chunk");
         DownloadCache::write(&stale, 0, b"chunk");
         let old = SystemTime::now() - DOWNLOAD_CACHE_MAX_AGE - Duration::from_secs(60);
@@ -2183,12 +2277,13 @@ mod tests {
             .write(true)
             .open(&stale)
             .and_then(|file| file.set_modified(old))
-            .or_else(|_| {
-                std::fs::File::open(&stale).and_then(|file| file.set_modified(old))
-            })
+            .or_else(|_| std::fs::File::open(&stale).and_then(|file| file.set_modified(old)))
             .unwrap();
         cache.prune();
-        assert_eq!(DownloadCache::read(&fresh, 0).as_deref(), Some(&b"chunk"[..]));
+        assert_eq!(
+            DownloadCache::read(&fresh, 0).as_deref(),
+            Some(&b"chunk"[..])
+        );
         assert!(!stale.exists());
         assert!(!fresh.join("0.partial").exists());
         DownloadCache::discard(&fresh);
@@ -2450,32 +2545,70 @@ mod tests {
     #[test]
     fn protocol_upgrade_reencodes_cached_outbox_without_changing_operations() {
         let conn = relay_database();
-        conn.execute_batch("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)").unwrap();
+        conn.execute_batch("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            .unwrap();
         let key = SyncKey::generate();
         insert_op(&conn, "cached-edit", "{}");
         let operations = all_ops(&conn).unwrap();
-        let legacy = seal(&key, &RelayEnvelope { externals: Vec::new(), v: 6, epoch: "epoch-1".into(), ops: operations.clone() }).unwrap();
+        let legacy = seal(
+            &key,
+            &RelayEnvelope {
+                externals: Vec::new(),
+                v: 6,
+                epoch: "epoch-1".into(),
+                ops: operations.clone(),
+            },
+        )
+        .unwrap();
         conn.execute("INSERT INTO sync_relay_outbox (batch_id, epoch, ciphertext, op_ids_json) VALUES ('old', 'epoch-1', ?1, '[\"cached-edit\"]')", params![legacy]).unwrap();
         crate::set_metadata(&conn, "sync_outbox_protocol", "6").unwrap();
         ensure_current_outbox_protocol(&conn).unwrap();
         assert_eq!(all_ops(&conn).unwrap(), operations);
         stage_outbox(&conn, &key, "epoch-1").unwrap();
-        let ciphertext: Vec<u8> = conn.query_row("SELECT ciphertext FROM sync_relay_outbox", [], |r| r.get(0)).unwrap();
+        let ciphertext: Vec<u8> = conn
+            .query_row("SELECT ciphertext FROM sync_relay_outbox", [], |r| r.get(0))
+            .unwrap();
         let envelope: RelayEnvelope = open(&key, &ciphertext).unwrap();
         assert_eq!(envelope.v, PROTOCOL_VERSION);
         assert_eq!(envelope.ops, operations);
         ensure_current_outbox_protocol(&conn).unwrap();
-        let unchanged: Vec<u8> = conn.query_row("SELECT ciphertext FROM sync_relay_outbox", [], |r| r.get(0)).unwrap();
-        assert_eq!(ciphertext, unchanged, "ordinary retries retain the durable envelope");
+        let unchanged: Vec<u8> = conn
+            .query_row("SELECT ciphertext FROM sync_relay_outbox", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            ciphertext, unchanged,
+            "ordinary retries retain the durable envelope"
+        );
     }
 
     #[test]
     fn protocol_upgrade_reads_existing_envelopes_but_rejects_future_rules() {
         let key = SyncKey::generate();
-        for version in [4, 5, 6, 7, PROTOCOL_VERSION, ASSET_ENVELOPE_VERSION, ASSET_ENVELOPE_VERSION + 1] {
-            let bytes = seal(&key, &RelayEnvelope { externals: Vec::new(), v: version, epoch: "upgrade".into(), ops: vec![] }).unwrap();
+        for version in [
+            4,
+            5,
+            6,
+            7,
+            PROTOCOL_VERSION,
+            ASSET_ENVELOPE_VERSION,
+            ASSET_ENVELOPE_VERSION + 1,
+        ] {
+            let bytes = seal(
+                &key,
+                &RelayEnvelope {
+                    externals: Vec::new(),
+                    v: version,
+                    epoch: "upgrade".into(),
+                    ops: vec![],
+                },
+            )
+            .unwrap();
             let result = decode_ciphertext(&key, "upgrade", &bytes);
-            assert_eq!(result.is_ok(), version <= ASSET_ENVELOPE_VERSION, "version {version}");
+            assert_eq!(
+                result.is_ok(),
+                version <= ASSET_ENVELOPE_VERSION,
+                "version {version}"
+            );
         }
     }
 

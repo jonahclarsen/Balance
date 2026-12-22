@@ -46,11 +46,17 @@ def sync(host,source,destination):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--host',required=True,help='SSH alias, e.g. oracle-arm')
-    parser.add_argument('--sessions',required=True,action='append',help='Absolute sessions.json path; repeat for multiple instances on this host')
+    parser.add_argument('--host',help='SSH alias, e.g. oracle-arm')
+    parser.add_argument('--sessions',action='append',help='Absolute sessions.json path; repeat for multiple instances on this host')
+    parser.add_argument('--config',help='JSON file with "host" and "sessions", used by the Chrome host while Discord is open')
     parser.add_argument('--watch',action='store_true',help='Refresh every 30 seconds; retain known IDs during outages')
     args=parser.parse_args()
-    if any(not path.startswith('/') for path in args.sessions): parser.error('--sessions must be absolute')
+    if args.config:
+        config=json.loads(Path(args.config).read_text())
+        args.host=args.host or config.get('host')
+        args.sessions=args.sessions or config.get('sessions')
+    if not isinstance(args.host,str) or not isinstance(args.sessions,list) or not args.sessions: parser.error('Give --host and --sessions, or --config')
+    if any(not isinstance(path,str) or not path.startswith('/') for path in args.sessions): parser.error('--sessions must be absolute')
     destination=Path.home()/'.local/share/balance-situate/frank-threads.json'
     while True:
         try: sync(args.host,args.sessions,destination)

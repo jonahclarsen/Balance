@@ -191,7 +191,9 @@ mod platform {
         let result =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
                 let path: String = env.get_string(&path).map_err(|e| e.to_string())?.into();
-                let _guard = crate::database_access_guard(crate::freeze_diagnostics::DatabaseUser::Notifications)?;
+                let _guard = crate::database_access_guard(
+                    crate::freeze_diagnostics::DatabaseUser::Notifications,
+                )?;
                 let database = crate::app_database_path_from_data_dir(std::path::Path::new(&path));
                 if !database.exists() {
                     return Ok(());

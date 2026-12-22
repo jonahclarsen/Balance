@@ -89,21 +89,21 @@ the extension restores the configured boundaries until Balance refreshes it. Hea
 and reminders never make it stale, and after sleep the extension gives Balance 5 seconds
 to refresh it first. Before the first successful connection, the popup reports setup is incomplete.
 
-For Frank, the companion can refresh all thread IDs from its existing session index.
-No Frank code changes or Discord token are needed. Run:
+For Frank, the Chrome host refreshes all thread IDs from Frank's existing session index,
+only while a Discord tab is open (at most every 30 seconds). No Frank code changes or
+Discord token are needed. Create a private (0600) `~/.local/share/balance-situate/frank-sync.json`:
 
-```sh
-python3 integrations/situate/sync-frank.py --host oracle-arm \
-  --sessions /absolute/Frank/state/sessions.json --watch
+```json
+{"host": "oracle-arm", "sessions": ["/absolute/Frank/state/sessions.json"]}
 ```
 
-Use the instance's actual `FRANK_STATE_DIR/sessions.json` path. The fixed remote
+Use each instance's actual `FRANK_STATE_DIR/sessions.json` path. Balance installs
+`sync-frank.py` next to the native host, which runs it over SSH. The fixed remote
 reader outputs **only numeric Discord thread IDs**; session data and messages stay
-on Frank's host. Keep this optional helper running (or add the command to your
-login automation). It atomically updates a private local file every 30 seconds;
+on Frank's host. It atomically updates a private local `frank-threads.json`;
 known IDs remain blocked during SSH outages. Newly created threads become known
 on the next successful refresh. The Chrome host adds these IDs only to Touch grass.
-For multiple instances on one host, repeat `--sessions` for each index. The SSH
+For multiple instances on one host, list each index in `sessions`. The SSH
 account needs read access to those indexes; the helper never elevates privileges.
 If an instance is unavailable, it retains the previous combined list. Different
 hosts can instead export a combined ID list into the same private

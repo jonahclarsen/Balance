@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Read-only Chrome bridge. It cannot open planner data, run commands, or grant access."""
+"""Read-only Chrome bridge. It cannot open planner data, run arbitrary commands, or grant access.
+
+While a Discord tab is open it may start the bundled Frank thread-ID refresh, at most every 30 seconds."""
+import fcntl
 import json
 import os
 from pathlib import Path
 import stat
 import re
 import struct
+import subprocess
 import sys
+import time
 
 STATUS = Path.home() / '.local/share/balance-situate/status.json'
 def read_status(path=STATUS):
@@ -38,6 +43,27 @@ def with_frank(status, path=None):
     except (ValueError,OSError,AttributeError): pass
     return status
 
+REFRESH_SECONDS = 30
+def refresh_frank(root=None, now=None):
+    """Start one detached Frank refresh if configured and none was attempted in the last 30 seconds."""
+    root = root or STATUS.parent
+    config, script = root/'frank-sync.json', root/'sync-frank.py'
+    try:
+        metadata = os.stat(config, follow_symlinks=False)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077: return False
+        if not script.is_file(): return False
+        stamp = os.open(root/'.frank-attempt', os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        with os.fdopen(stamp, 'rb+') as handle:
+            try: fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError: return False
+            now = time.time() if now is None else now
+            if os.fstat(handle.fileno()).st_size and now - os.fstat(handle.fileno()).st_mtime < REFRESH_SECONDS: return False
+            handle.truncate(0); handle.write(b'1'); handle.flush(); os.utime(handle.fileno(), (now, now))
+        subprocess.Popen([sys.executable, str(script), '--config', str(config)], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+        return True
+    except OSError: return False
+
 def main():
     while True:
         header = sys.stdin.buffer.read(4)
@@ -49,7 +75,8 @@ def main():
         if len(raw) != length: return
         try:
             message = json.loads(raw)
-            if message != {'type':'status'}: raise ValueError('Unsupported request')
+            if message not in ({'type':'status'}, {'type':'status','discord':True}): raise ValueError('Unsupported request')
+            if message.get('discord'): refresh_frank()
             response = with_frank(read_status())
         except (ValueError, OSError):
             response = {'error':'Open Balance to enable Situate.'}

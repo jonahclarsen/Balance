@@ -36,7 +36,10 @@ pub(crate) fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 pub(crate) fn record_persist(elapsed: Duration) {
-    if let (Ok(mut samples), Ok(now)) = (PERSISTS.lock(), SystemTime::now().duration_since(UNIX_EPOCH)) {
+    if let (Ok(mut samples), Ok(now)) = (
+        PERSISTS.lock(),
+        SystemTime::now().duration_since(UNIX_EPOCH),
+    ) {
         samples.push((now.as_secs_f64() * 1_000.0, elapsed.as_secs_f64() * 1_000.0));
     }
 }
@@ -149,7 +152,8 @@ pub(crate) fn typing_profile_take_persists() -> Vec<(f64, f64)> {
 
 #[tauri::command]
 pub(crate) fn typing_profile_finish(app: tauri::AppHandle, report: String) -> Result<(), String> {
-    let output = std::env::var("BALANCE_TYPING_PROFILE_OUTPUT").map_err(|error| error.to_string())?;
+    let output =
+        std::env::var("BALANCE_TYPING_PROFILE_OUTPUT").map_err(|error| error.to_string())?;
     std::fs::write(output, report).map_err(|error| error.to_string())?;
     app.exit(0);
     Ok(())

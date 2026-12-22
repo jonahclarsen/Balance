@@ -42,7 +42,9 @@ mod macos {
         // `tauri dev` runs the bare binary; scripts/build-macos-transcriber.mjs builds here.
         #[cfg(debug_assertions)]
         {
-            let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/macos-transcriber").join(HELPER);
+            let development = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("target/macos-transcriber")
+                .join(HELPER);
             if development.exists() {
                 return Ok(development);
             }
@@ -52,10 +54,14 @@ mod macos {
 
     // Float32 files are what the helper reads; i16 halves the IPC payload.
     fn write_samples(path: &std::path::Path, encoded: &str) -> Result<(), String> {
-        let bytes = data_encoding::BASE64.decode(encoded.as_bytes()).map_err(|_| "Invalid audio samples")?;
+        let bytes = data_encoding::BASE64
+            .decode(encoded.as_bytes())
+            .map_err(|_| "Invalid audio samples")?;
         let samples: Vec<u8> = bytes
             .chunks_exact(2)
-            .flat_map(|pair| (i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).to_le_bytes())
+            .flat_map(|pair| {
+                (i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).to_le_bytes()
+            })
             .collect();
         std::fs::write(path, samples).map_err(|error| error.to_string())
     }
@@ -68,13 +74,20 @@ mod macos {
         }
     }
 
-    pub(super) fn transcribe(clips: &[String], on_event: &tauri::ipc::Channel<Value>) -> Result<(), String> {
+    pub(super) fn transcribe(
+        clips: &[String],
+        on_event: &tauri::ipc::Channel<Value>,
+    ) -> Result<(), String> {
         if clips.is_empty() {
             return Ok(());
         }
         let helper = helper_path()?;
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos());
-        let directory = TemporaryDirectory(std::env::temp_dir().join(format!("balance-voice-{}-{nanos}", std::process::id())));
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let directory = TemporaryDirectory(
+            std::env::temp_dir().join(format!("balance-voice-{}-{nanos}", std::process::id())),
+        );
         std::fs::create_dir_all(&directory.0).map_err(|error| error.to_string())?;
         let mut paths = Vec::with_capacity(clips.len());
         for (index, clip) in clips.iter().enumerate() {
@@ -92,7 +105,9 @@ mod macos {
         let mut failure = None;
         for line in BufReader::new(stdout).lines() {
             let line = line.map_err(|error| error.to_string())?;
-            let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
+            let Ok(event) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
             if event["event"] == "error" {
                 failure = event["message"].as_str().map(str::to_owned);
             }
