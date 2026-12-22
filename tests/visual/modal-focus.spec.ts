@@ -4,8 +4,7 @@ import { createInitialState, createPlanItem } from '../../src/lib/planner'
 const date = '2026-10-20'
 const now = `${date}T17:00:00Z`
 
-test.beforeEach(async ({ page }, info) => {
-  test.skip(info.project.name === 'mobile', 'Touch screens keep their keyboard down when a modal closes')
+test.beforeEach(async ({ page }) => {
   const state = createInitialState()
   state.activePlanDate = date
   state.plans = [{
@@ -16,6 +15,18 @@ test.beforeEach(async ({ page }, info) => {
   await page.clock.setFixedTime(new Date(now))
   await page.addInitScript((state) => localStorage.setItem('balance.appState.v1', JSON.stringify(state)), state)
   await page.goto('/')
+})
+
+test('on a touch screen, tapping a modal closed leaves the on-screen keyboard down', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'Touch screens only')
+  const task = page.locator('[data-plan-item-id="Call the dentist"] [data-plan-text-input]')
+  await task.click()
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog', { name: 'Search Balance' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(task).not.toBeFocused()
 })
 
 test('a modal keeps typing and Tab away from the task behind it, then returns the caret', async ({ page }) => {
@@ -49,7 +60,8 @@ test('a modal keeps typing and Tab away from the task behind it, then returns th
   }
 })
 
-test('closing a modal opened from a button returns to that button', async ({ page }) => {
+test('closing a modal opened from a button returns to that button', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'The sidebar is a closed drawer on phones')
   const search = page.locator('.sidebar-search-button')
   await search.focus()
   await page.keyboard.press('Enter')

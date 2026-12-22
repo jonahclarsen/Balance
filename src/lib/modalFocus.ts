@@ -4,6 +4,16 @@ import { rememberFocusReturn, type FocusReturn } from './focusReturn'
 const FOCUSABLE = 'a[href], button, input, select, textarea, audio[controls], summary, [contenteditable="true"], [tabindex]'
 const TEXT_FIELD = 'input, textarea, [contenteditable="true"]'
 
+// Whether the latest input was Escape on a physical keyboard. Android's Back
+// gesture sends an untrusted Escape. Registered on load, ahead of the app's own
+// key handling, because that can close a modal before later listeners run.
+let escapeKeyLast = false
+for (const type of ['keydown', 'pointerdown'] as const) {
+  window.addEventListener(type, (event) => {
+    escapeKeyLast = event instanceof KeyboardEvent && event.isTrusted && event.key === 'Escape'
+  }, { capture: true, passive: true })
+}
+
 function focusableElements(card: HTMLElement) {
   return Array.from(card.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((element) =>
     element.tabIndex >= 0 && !element.matches(':disabled') && !element.closest('[inert]') &&
@@ -42,8 +52,9 @@ export function createModalFocus() {
       open = false
       const returnTo = opener
       opener = null
-      // Refocusing text on a touch screen would raise the keyboard again.
-      const skip = openerIsTextField && window.matchMedia('(pointer: coarse)').matches
+      // Refocusing text on a touch screen would raise the on-screen keyboard
+      // again, unless a physical one closed the modal.
+      const skip = openerIsTextField && !escapeKeyLast && window.matchMedia('(pointer: coarse)').matches
       await tick()
       const active = document.activeElement
       // Whatever closed the modal may already have moved focus somewhere new.

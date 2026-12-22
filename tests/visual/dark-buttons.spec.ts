@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-test('filled buttons stay readable in every dark palette, hovered or not', async ({ page }) => {
+test('filled buttons stay readable in every dark palette, hovered or not', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'Export JSON is desktop only, and phones share these colors')
   const softly = expect.configure({ soft: true })
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.goto('/')
