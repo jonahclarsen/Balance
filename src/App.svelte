@@ -745,6 +745,9 @@ return rows`
   let metrics = $plannerStore.metrics
   let allNotes = $plannerStore.notes
   let notes = allNotes.filter((note) => !isNoteTrashed(note))
+  // Rows read only note titles, to label links. Writing in a note keeps this
+  // list, so it doesn't update every row of the pages kept mounted behind it.
+  let linkableNotes = notes
   $: {
     if (plans !== $plannerStore.plans) plans = $plannerStore.plans
     if (templates !== $plannerStore.templates) templates = $plannerStore.templates
@@ -756,6 +759,8 @@ return rows`
     if (allNotes !== $plannerStore.notes) {
       allNotes = $plannerStore.notes
       notes = allNotes.filter((note) => !isNoteTrashed(note))
+      if (notes.length !== linkableNotes.length || notes.some(({ id, title }, index) =>
+        id !== linkableNotes[index]!.id || title !== linkableNotes[index]!.title)) linkableNotes = notes
     }
   }
   $: activePlanDate = $plannerStore.activePlanDate
@@ -7789,7 +7794,7 @@ return rows`
                     planDate={plan.date}
                     {listTemplates}
                     {metrics}
-                    {notes}
+                    notes={linkableNotes}
                     onOpenLink={(link, itemId) => openLink(link, { container: 'plan', containerId: plan.id, itemId })}
                     collapsible
                   />
@@ -7904,7 +7909,7 @@ return rows`
                 onTextShiftArrow={selectItemWithAdjacent}
                 {listTemplates}
                 {metrics}
-                {notes}
+                notes={linkableNotes}
                 onOpenLink={openTemplateLink}
                 listExpansions={templateListExpansions}
                 setListExpansion={plannerStore.setTemplateListExpansion}
@@ -8105,7 +8110,7 @@ return rows`
                 onTextShiftArrow={selectItemWithAdjacent}
                 {listTemplates}
                 {metrics}
-                {notes}
+                notes={linkableNotes}
                 onOpenLink={openTemplateLink}
                 listExpansions={templateListExpansions}
                 setListExpansion={plannerStore.setTemplateListExpansion}
@@ -8261,7 +8266,7 @@ return rows`
           {instance}
           {listTemplates}
           {metrics}
-          {notes}
+          notes={linkableNotes}
           escapeClearsSelection
           onOpenLink={(link, itemId) => openLink(link, { container: 'list', containerId: instance.id, itemId })}
           onEditTemplate={(itemId) => editListItemInTemplate(instance, itemId)}
@@ -8540,7 +8545,7 @@ return rows`
         voiceClips={$plannerStore.voiceClips}
         {listTemplates}
         {metrics}
-        {notes}
+        notes={linkableNotes}
         mobile={phoneLayout}
         activeGroup={activeIdeaGroup}
         findOpen={documentFindOpen}
@@ -8974,7 +8979,7 @@ return rows`
           allowPageNavigation={view === 'projects'}
           {listTemplates}
           {metrics}
-          {notes}
+          notes={linkableNotes}
           onClose={closeProjectDetails}
           onOpenLink={openProjectDetailsLink}
         />
@@ -9004,7 +9009,7 @@ return rows`
           {instance}
           {listTemplates}
           {metrics}
-          {notes}
+          notes={linkableNotes}
           bind:selectedItemId={selectedListOverlayItemIdsByList[instance.id]}
           initialScrollTop={listOverlayScrollTopsByList[instance.id] ?? null}
           initialBottomCollapse={listOverlayBottomCollapsesByList[instance.id] ?? 0}
