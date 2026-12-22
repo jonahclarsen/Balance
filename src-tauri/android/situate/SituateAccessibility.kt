@@ -27,15 +27,17 @@ class SituateAccessibility : AccessibilityService() {
     private var gateTitle: TextView? = null
     private var gateStatus: TextView? = null
     private var gateButton: Button? = null
-    /** Shows the button if a quiz that opened by itself hasn't arrived. */
-    private var gateStalled: Runnable? = null
+    /** Opens the quiz again until Balance reports that it is in front. */
+    private var quizRetry: Runnable? = null
     private var gatePackage = ""
     private var gateLeaving: Runnable? = null
     private var quizUrl = ""
+    /** When the quiz still waiting for Balance was first requested, or 0. */
     private var quizRequestedAt = 0L
     /** The blocked app whose quiz opened by itself. Coming back to it from Balance shows
      *  the gate instead of reopening the quiz, so Back can't loop between them. */
     private var quizOpenedFor = ""
+    private var quizOpenedAt = 0L
     private var observer: FileObserver? = null
     private val tick = object : Runnable {
         override fun run() {
@@ -49,10 +51,13 @@ class SituateAccessibility : AccessibilityService() {
             val at = intent.getLongExtra("at", 0)
             // Lifecycle callbacks can arrive late after the planner is backgrounded.
             // Only acknowledge the explicit quiz handoff that is still pending.
-            if (quizRequestedAt == 0L || at < quizRequestedAt) return
+            // If the blocked app has opened another window since, it may be in front
+            // again: keep waiting, and the retry settles it.
+            if (quizRequestedAt == 0L || at < quizRequestedAt || at < eventTime) return
+            trace("quiz arrived after ${at - quizRequestedAt}ms")
             quizRequestedAt = 0
             foregroundPackage = packageName
-            eventTime = SystemClock.uptimeMillis()
+            eventTime = at
             invalidate()
         }
     }
@@ -113,7 +118,9 @@ class SituateAccessibility : AccessibilityService() {
         if (pkg == packageName && gate != null && event.className?.toString() != MainActivity::class.java.name) return
         if (getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                 .enabledInputMethodList.any { it.packageName == pkg }) return
-        if (pkg != packageName && event.eventTime >= quizRequestedAt) quizRequestedAt = 0
+        // The blocked app often opens more windows while the quiz is on its way, such
+        // as its main screen after a splash screen. Only leaving it cancels the quiz.
+        if (pkg != packageName && pkg != gatePackage && event.eventTime >= quizRequestedAt) quizRequestedAt = 0
         eventTime = event.eventTime
         // Repeated pane events in the same app must not continually discard the
         // in-flight decision. Only an identity/rule/lifecycle change makes it stale.
@@ -136,6 +143,8 @@ class SituateAccessibility : AccessibilityService() {
     private fun reconcile() {
         if (!connected) return
         if (!interactive()) {
+            // A quiz that never arrived opens again after unlocking.
+            if (quizRequestedAt != 0L) quizOpenedFor = ""
             hideGate()
             return
         }
@@ -198,14 +207,20 @@ class SituateAccessibility : AccessibilityService() {
         gateTitle?.text = title
         gatePackage = pkg
         // The gate covers the app while the quiz opens, and stays if Balance can't open.
-        val autoQuiz = quizOpenedFor != pkg && !ciGateOnly()
-        if (autoQuiz) quizOpenedFor = pkg
+        // An app still starting can put its next screen over the quiz that just opened;
+        // within a few seconds of the first opening, that isn't someone coming back.
+        val covered = (gate == null || gateLeaving != null) && SystemClock.uptimeMillis() - quizOpenedAt < 3000
+        val autoQuiz = (quizOpenedFor != pkg || covered) && !ciGateOnly()
+        if (autoQuiz && quizOpenedFor != pkg) {
+            quizOpenedFor = pkg
+            quizOpenedAt = SystemClock.uptimeMillis()
+        }
         gate?.let { view ->
             gateLeaving?.let { main.removeCallbacks(it); gateLeaving = null }
             view.animate().cancel()
             view.alpha = 1f
             setGateTouchable(view, true)
-            if (autoQuiz) { showOpening(true); openQuiz() }
+            if (autoQuiz) openQuizAutomatically()
             return
         }
         val themed = ContextThemeWrapper(this, applicationInfo.theme)
@@ -251,31 +266,51 @@ class SituateAccessibility : AccessibilityService() {
             android.util.Log.w("BalanceSituate", "App gate unavailable: " + error.javaClass.simpleName)
             // Retry on the next tick; never mark a failed window as displayed.
         }
-        if (gate === layout) showOpening(autoQuiz)
-        if (autoQuiz) openQuiz()
+        if (autoQuiz) openQuizAutomatically() else showOpening(false)
     }
     // While a quiz opens by itself, say so instead of offering a button for it.
-    // Android can hold the launch for up to 5 seconds after Home; past that, offer the button.
     private fun showOpening(opening: Boolean) {
-        gateStalled?.let { main.removeCallbacks(it); gateStalled = null }
         gateStatus?.visibility = if (opening) View.VISIBLE else View.GONE
         gateButton?.visibility = if (opening) View.GONE else View.VISIBLE
-        if (!opening) return
-        val stalled = Runnable { gateStalled = null; showOpening(false) }
-        gateStalled = stalled
-        main.postDelayed(stalled, 8000)
+    }
+    // Android can drop or hold the launch, and the blocked app can open its next screen
+    // over it, so keep asking until Balance reports that it is in front.
+    private fun openQuizAutomatically() {
+        cancelQuizRetry()
+        showOpening(true)
+        openQuiz()
+        var attempts = 0
+        val retry = object : Runnable {
+            override fun run() {
+                if (quizRetry !== this) return
+                // Balance arrived, or the blocked app was left.
+                if (quizRequestedAt == 0L || gate == null || gateLeaving != null || foregroundPackage != gatePackage) { quizRetry = null; return }
+                attempts++
+                // The quiz should be open by now, so offer the button as well.
+                if (attempts == 4) showOpening(false)
+                if (attempts > 8) { quizRetry = null; return }
+                openQuiz()
+                main.postDelayed(this, 1000)
+            }
+        }
+        quizRetry = retry
+        main.postDelayed(retry, 1000)
+    }
+    private fun cancelQuizRetry() {
+        quizRetry?.let { main.removeCallbacks(it) }
+        quizRetry = null
     }
     private fun openQuiz() {
         if (quizUrl.isBlank()) return
         trace("quiz package=$gatePackage generation=$generation")
-        quizRequestedAt = SystemClock.uptimeMillis()
+        // Retries keep the first time, so whichever launch arrives is recognized.
+        if (quizRequestedAt == 0L) quizRequestedAt = SystemClock.uptimeMillis()
         try {
             startActivity(Intent(this, MainActivity::class.java)
                 .setData(android.net.Uri.parse(quizUrl))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             // MainActivity.resume acknowledges the handoff and removes the gate.
         } catch (error: RuntimeException) {
-            quizRequestedAt = 0
             android.util.Log.w("BalanceSituate", "Quiz unavailable: " + error.javaClass.simpleName)
         }
     }
@@ -319,8 +354,7 @@ class SituateAccessibility : AccessibilityService() {
         val view = gate ?: return
         gateLeaving?.let { main.removeCallbacks(it) }
         gateLeaving = null
-        gateStalled?.let { main.removeCallbacks(it) }
-        gateStalled = null
+        cancelQuizRetry()
         view.animate().cancel()
         gate = null
         gateTitle = null

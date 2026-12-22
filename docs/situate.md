@@ -172,8 +172,9 @@ Without this access, accessibility events still work, but missed-event recovery
 is unavailable. Enable **Mode notifications** so activation notices can appear. The accessibility service requests window-change identities only; it
 cannot retrieve screen content or perform gestures. The blocker runs in its own process, separate from the planner and WebView.
 A service-owned accessibility overlay covers a blocked app while the quiz opens, naming the mode
-and saying the quiz is opening. Android can hold that launch for up to 5 seconds after Home;
-if it takes longer than 8, the overlay offers an **Open quiz** button. Back to
+and saying the quiz is opening. Android can drop or hold that launch, and an app that is still
+starting can open its next screen over it, so the blocker asks again every second (up to 8 times)
+until Balance is in front. After 4 seconds the overlay also offers an **Open quiz** button. Back to
 that app from Balance, it stays with an **Open quiz** button instead of reopening the quiz; leaving for
 another app or Home ends that visit. It
 rechecks the current rules while an app is open, dismisses the gate when a pass or
