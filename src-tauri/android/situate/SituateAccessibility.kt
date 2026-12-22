@@ -38,6 +38,8 @@ class SituateAccessibility : AccessibilityService() {
      *  the gate instead of reopening the quiz, so Back can't loop between them. */
     private var quizOpenedFor = ""
     private var quizOpenedAt = 0L
+    /** Balance came to the front for the last quiz opened. */
+    private var quizArrived = false
     private var observer: FileObserver? = null
     private val tick = object : Runnable {
         override fun run() {
@@ -56,6 +58,7 @@ class SituateAccessibility : AccessibilityService() {
             if (quizRequestedAt == 0L || at < quizRequestedAt || at < eventTime) return
             trace("quiz arrived after ${at - quizRequestedAt}ms")
             quizRequestedAt = 0
+            quizArrived = true
             foregroundPackage = packageName
             eventTime = at
             invalidate()
@@ -185,6 +188,7 @@ class SituateAccessibility : AccessibilityService() {
                 else {
                     // Any other app, Home included, ends the visit; a pass does too.
                     if (pkg.isNotBlank() && pkg != packageName) quizOpenedFor = ""
+                    if (pkg == packageName) quizArrived = true
                     // Leaving for another app: the launcher or next app reports its window
                     // when the transition starts, so wait for it to cover the blocked app.
                     if (gate != null && pkg != gatePackage) releaseGateAfterTransition()
@@ -209,7 +213,7 @@ class SituateAccessibility : AccessibilityService() {
         // The gate covers the app while the quiz opens, and stays if Balance can't open.
         // An app still starting can put its next screen over the quiz that just opened;
         // within a few seconds of the first opening, that isn't someone coming back.
-        val covered = (gate == null || gateLeaving != null) && SystemClock.uptimeMillis() - quizOpenedAt < 3000
+        val covered = quizArrived && SystemClock.uptimeMillis() - quizOpenedAt < 4000
         val autoQuiz = (quizOpenedFor != pkg || covered) && !ciGateOnly()
         if (autoQuiz && quizOpenedFor != pkg) {
             quizOpenedFor = pkg
@@ -221,6 +225,8 @@ class SituateAccessibility : AccessibilityService() {
             view.alpha = 1f
             setGateTouchable(view, true)
             if (autoQuiz) openQuizAutomatically()
+            // Nothing is opening the quiz any more, so don't keep saying so.
+            else if (quizRequestedAt == 0L && quizRetry == null) showOpening(false)
             return
         }
         val themed = ContextThemeWrapper(this, applicationInfo.theme)
@@ -277,6 +283,7 @@ class SituateAccessibility : AccessibilityService() {
     // over it, so keep asking until Balance reports that it is in front.
     private fun openQuizAutomatically() {
         cancelQuizRetry()
+        quizArrived = false
         showOpening(true)
         openQuiz()
         var attempts = 0
@@ -322,6 +329,7 @@ class SituateAccessibility : AccessibilityService() {
         java.io.File(filesDir, "situate-ci-gate").exists()
     private fun leave() {
         quizRequestedAt = 0
+        quizArrived = false
         trace("leave generation=$generation")
         // Home is asynchronous. Keep the gate until the launcher's window
         // event arrives; removing it here briefly refocuses the blocked app,
