@@ -757,33 +757,32 @@
   }
 
   function focusAdjacentTextInput(current: HTMLDivElement, direction: MoveDirection, position: 'start' | 'end' = 'end') {
-    const targets = planTextFocusTargets(current)
-    const index = targets.indexOf(current)
-    const target = targets[direction === 'up' ? index - 1 : index + 1]
-
-    if (target) focusTextTarget(target, position)
+    const targets = Array.from(planScopeFor(current).querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]'))
+    const index = current.closest('[hidden], [inert]') ? -1 : targets.indexOf(current)
+    const step = direction === 'up' ? -1 : 1
+    for (let i = index + step; i >= 0 && i < targets.length; i += step) {
+      if (targets[i].closest('[hidden], [inert]')) continue
+      focusTextTarget(targets[i], position)
+      return
+    }
   }
 
   function focusItemTextInput(itemId: Id, position: 'start' | 'end' = 'end') {
-    const input = planTextFocusTargets().find(
-      (candidate) => candidate.dataset.planTextFocusTargetId === itemId,
-    )
-
-    if (input) focusTextTarget(input, position)
+    for (const target of document.querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]')) {
+      if (target.dataset.planTextFocusTargetId === itemId && !target.closest('[hidden], [inert]')) {
+        focusTextTarget(target, position)
+        return
+      }
+    }
   }
 
   function focusItemTextInputAtOffset(itemId: Id, offset: number) {
-    const input = Array.from(document.querySelectorAll<HTMLDivElement>('[data-plan-text-input]')).find(
-      (candidate) => candidate.dataset.planTextInputId === itemId && !candidate.closest('[hidden], [inert]'),
-    )
-
-    if (input) focusTextInputAtOffset(input, offset)
-  }
-
-  function planTextFocusTargets(scopeFrom?: HTMLElement) {
-    const root = scopeFrom ? planScopeFor(scopeFrom) : document
-    return Array.from(root.querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]'))
-      .filter((target) => !target.closest('[hidden], [inert]'))
+    for (const input of document.querySelectorAll<HTMLDivElement>('[data-plan-text-input]')) {
+      if (input.dataset.planTextInputId === itemId && !input.closest('[hidden], [inert]')) {
+        focusTextInputAtOffset(input, offset)
+        return
+      }
+    }
   }
 
   function focusTextTarget(target: HTMLDivElement, position: 'start' | 'end' = 'end') {
