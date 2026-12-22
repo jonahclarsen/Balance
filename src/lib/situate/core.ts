@@ -324,10 +324,15 @@ export function nextScheduled(doc: Document, mode: Mode, now: number): number | 
 export function nextChange(doc: Document, mode: Mode, platform: Platform, now: number, within = 60 * minute): number | null {
   if (!mode.platforms.includes(platform)) return null
   const on = isActive(doc, mode, platform, now)
-  const times = [...doc.epochs.flatMap(e => [e.at, e.end]), ...doc.windows.filter(w => w.mode === mode.id).flatMap(w => [w.at, w.end]), ...doc.grants.filter(g => g.mode === mode.id).map(g => g.until)]
+  // Runs every second for each mode, over more than a year of epochs.
+  const soon: number[] = []
+  const consider = (t: number) => { if (t > now && t <= now + within) soon.push(t) }
+  for (const e of doc.epochs) { consider(e.at); consider(e.end) }
+  for (const w of doc.windows) if (w.mode === mode.id) { consider(w.at); consider(w.end) }
+  for (const g of doc.grants) if (g.mode === mode.id) consider(g.until)
   const extra = activeProjectsOverride(doc, mode)
-  if (extra) times.push(extra.at, extra.end)
-  const soon = [...new Set(times.filter(t => t > now && t <= now + within))].sort((a, b) => a - b)
+  if (extra) { consider(extra.at); consider(extra.end) }
+  soon.sort((a, b) => a - b)
   return soon.find(t => isActive(doc, mode, platform, t) !== on) ?? null
 }
 /** Site passes in force on this platform that end within the next `within` milliseconds, soonest first. */

@@ -3,7 +3,7 @@
   import PlanItemEditor from './PlanItemEditor.svelte'
   import { limitScrollForNextTap } from './fingerScroll'
   import { pinnedParentsLine } from './itemScroll'
-  import { buildItemTimeWarnings, findPlanItem, isURL, itemLinkFromAnchor, itemMetricLink, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
+  import { buildItemTimeWarnings, findPlanItem, flattenPlanItems, isURL, itemLinkFromAnchor, itemMetricLink, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
   import { openExternalURLFromShortcut } from './externalLinks'
   import { plannerStore } from './store'
   import { focusTaskBelow, TASK_COMPLETION_FOCUS_EVENT, type TaskCompletionFocusDetail } from './taskCompletionFocus'
@@ -32,6 +32,12 @@
   // In the overlay, arrowing onto a metric-linked row starts its survey. Keep
   // this opt-in so keyboard navigation on the full Lists page stays unchanged.
   export let openMetricOnArrowSelection = false
+
+  // As on Today, avoid a reactive scan of the store for every row action.
+  const {
+    patchListItem, splitListItem, backspaceListItemAtStart, deleteListItem,
+    deleteListItemPreservingChildren, moveListItem, moveListItemWithinLevel, outdentListItem,
+  } = plannerStore
 
   let panel: HTMLDivElement
   let scrollContainer: HTMLElement | null = null
@@ -92,6 +98,7 @@
   // Drop a stale selection when the item it pointed at disappears.
   $: if (selectedItemId && !findPlanItem(instance.items, selectedItemId)) selectedItemId = null
   $: selectedItemIdSet = new Set(selectedItemId ? [selectedItemId] : [])
+  $: historyRevision = $plannerStore.historyRevision
   $: timeWarnings = buildItemTimeWarnings(instance.items)
 
   onMount(() => {
@@ -126,10 +133,6 @@
       onBottomCollapseSettled?.(bottomCollapse)
     }
   })
-
-  function flattenItems(items: PlanItem[]): PlanItem[] {
-    return items.flatMap((item) => [item, ...flattenItems(item.children)])
-  }
 
   // Selecting a row also moves DOM focus onto it (keeping focus inside the panel
   // so the next keystroke still reaches handleKeydown) and scrolls it into view.
@@ -358,7 +361,7 @@
   // travel: down completes the row being left (including the final row), while
   // up reopens both the row being left and the row being selected.
   export function moveSelection(direction: -1 | 1) {
-    const items = flattenItems(instance.items)
+    const items = flattenPlanItems(instance.items)
     if (items.length === 0) return
 
     const currentIndex = selectedItemId ? items.findIndex((item) => item.id === selectedItemId) : -1
@@ -500,15 +503,15 @@
       allItems={instance.items}
       {timeWarnings}
       planId={instance.id}
-      patchItem={plannerStore.patchListItem}
-      splitItem={plannerStore.splitListItem}
-      backspaceItemAtStart={plannerStore.backspaceListItemAtStart}
-      deleteItem={plannerStore.deleteListItem}
-      deleteItemPreservingChildren={plannerStore.deleteListItemPreservingChildren}
-      moveItem={plannerStore.moveListItem}
-      moveItemWithinLevel={plannerStore.moveListItemWithinLevel}
-      outdentItem={plannerStore.outdentListItem}
-      historyRevision={$plannerStore.historyRevision}
+      patchItem={patchListItem}
+      splitItem={splitListItem}
+      backspaceItemAtStart={backspaceListItemAtStart}
+      deleteItem={deleteListItem}
+      deleteItemPreservingChildren={deleteListItemPreservingChildren}
+      moveItem={moveListItem}
+      moveItemWithinLevel={moveListItemWithinLevel}
+      outdentItem={outdentListItem}
+      {historyRevision}
       {listTemplates}
       {metrics}
       {notes}

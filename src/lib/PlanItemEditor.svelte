@@ -112,13 +112,10 @@
   // A project's name: one line, and it can't be moved or removed.
   export let projectName = false
 
-  $: selected = selectedItemIds.has(item.id)
-  $: timeWarning = timeWarnings.get(item.id)
-
   $: hasChildren = item.children.length > 0
-  $: collapseIds = planDate ? $todayCollapsedPlanItemIds : $collapsedPlanItemIds
   $: setCollapsed = planDate ? setTodayTaskCollapsed : setPlanItemCollapsed
-  $: savedCollapsed = collapsible && hasChildren && collapseIds.has(item.id)
+  $: savedCollapsed = collapsible && hasChildren
+    && (planDate ? $todayCollapsedPlanItemIds : $collapsedPlanItemIds).has(item.id)
   // Cmd+F opens collapsed subtasks to show a match until find closes.
   $: childrenCollapsed = savedCollapsed && !$findRevealedIds.has(item.id)
   // Find searches collapsed subtasks it can match, rendered hidden.
@@ -505,7 +502,7 @@
 
   function handleCheckboxChange(event: Event & { currentTarget: HTMLInputElement }) {
     if (suppressCheckboxClick) return
-    if (selected && toggleSelectedDone) {
+    if (selectedItemIds.has(item.id) && toggleSelectedDone) {
       const done = toggleSelectedDone(planId)
       if (done !== null) {
         // A mixed selection is completed even when its checked box was clicked.
@@ -568,6 +565,22 @@
     deleteItem(planId, item.id)
   }
 
+  // Retained days and idea rows can leave hundreds of editors mounted. Only
+  // an open phone menu or time editor needs to hear window events.
+  $: if (mobileMenuOpen || mobileTimeEditorOpen) {
+    window.addEventListener('pointerdown', handleWindowPointerDown)
+    window.addEventListener('keydown', handleWindowKeydown)
+  } else {
+    removeDismissListeners()
+  }
+
+  function removeDismissListeners() {
+    window.removeEventListener('pointerdown', handleWindowPointerDown)
+    window.removeEventListener('keydown', handleWindowKeydown)
+  }
+
+  onDestroy(removeDismissListeners)
+
   function handleWindowPointerDown(event: PointerEvent) {
     if (
       !mobileMenuOpen ||
@@ -596,15 +609,13 @@
   }
 
   function selectedTimeShiftTargets(): TimeShiftTarget[] | null {
-    if (!patchItems || !selected || selectedItemIds.size < 2) return null
+    if (!patchItems || selectedItemIds.size < 2 || !selectedItemIds.has(item.id)) return null
 
     const targets = collectSelectedTimedItems(allItems, selectedItemIds)
     return targets.some((target) => target.itemId === item.id) ? targets : null
   }
 
-  function collectSelectedTimedItems(items: PlanItem[], selectedIds: Set<Id>): TimeShiftTarget[] {
-    const targets: TimeShiftTarget[] = []
-
+  function collectSelectedTimedItems(items: PlanItem[], selectedIds: Set<Id>, targets: TimeShiftTarget[] = []): TimeShiftTarget[] {
     for (const planItem of items) {
       if (selectedIds.has(planItem.id) && hasActiveTimeRange(planItem)) {
         targets.push({
@@ -614,7 +625,7 @@
         })
       }
 
-      targets.push(...collectSelectedTimedItems(planItem.children, selectedIds))
+      if (planItem.children.length) collectSelectedTimedItems(planItem.children, selectedIds, targets)
     }
 
     return targets
@@ -769,33 +780,32 @@
   }
 
   function focusAdjacentTextInput(current: HTMLDivElement, direction: MoveDirection, position: 'start' | 'end' = 'end') {
-    const targets = planTextFocusTargets(current)
-    const index = targets.indexOf(current)
-    const target = targets[direction === 'up' ? index - 1 : index + 1]
-
-    if (target) focusTextTarget(target, position)
+    const targets = Array.from(planScopeFor(current).querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]'))
+    const index = current.closest('[hidden], [inert]') ? -1 : targets.indexOf(current)
+    const step = direction === 'up' ? -1 : 1
+    for (let i = index + step; i >= 0 && i < targets.length; i += step) {
+      if (targets[i].closest('[hidden], [inert]')) continue
+      focusTextTarget(targets[i], position)
+      return
+    }
   }
 
   function focusItemTextInput(itemId: Id, position: 'start' | 'end' = 'end') {
-    const input = planTextFocusTargets().find(
-      (candidate) => candidate.dataset.planTextFocusTargetId === itemId,
-    )
-
-    if (input) focusTextTarget(input, position)
+    for (const target of document.querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]')) {
+      if (target.dataset.planTextFocusTargetId === itemId && !target.closest('[hidden], [inert]')) {
+        focusTextTarget(target, position)
+        return
+      }
+    }
   }
 
   function focusItemTextInputAtOffset(itemId: Id, offset: number) {
-    const input = Array.from(document.querySelectorAll<HTMLDivElement>('[data-plan-text-input]')).find(
-      (candidate) => candidate.dataset.planTextInputId === itemId && !candidate.closest('[hidden], [inert]'),
-    )
-
-    if (input) focusTextInputAtOffset(input, offset)
-  }
-
-  function planTextFocusTargets(scopeFrom?: HTMLElement) {
-    const root = scopeFrom ? planScopeFor(scopeFrom) : document
-    return Array.from(root.querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]'))
-      .filter((target) => !target.closest('[hidden], [inert]'))
+    for (const input of document.querySelectorAll<HTMLDivElement>('[data-plan-text-input]')) {
+      if (input.dataset.planTextInputId === itemId && !input.closest('[hidden], [inert]')) {
+        focusTextInputAtOffset(input, offset)
+        return
+      }
+    }
   }
 
   function focusTextTarget(target: HTMLDivElement, position: 'start' | 'end' = 'end') {
@@ -896,8 +906,6 @@
   }
 </script>
 
-<svelte:window on:pointerdown={handleWindowPointerDown} on:keydown={handleWindowKeydown} />
-
 {#snippet childEditor(child: PlanItem)}
   <svelte:self
     item={child}
@@ -954,7 +962,7 @@
   {depth}
   stickyParent={hasChildren && !childrenCollapsed}
   ariaLabel={`Plan item: ${item.text || 'Untitled'}`}
-  {selected}
+  selected={selectedItemIds.has(item.id)}
   done={item.done}
   {selectionDragging}
   wholeRowSelection={mobileSelectionMode}
@@ -982,6 +990,7 @@
 
   <div class="plan-item-main" class:timed={hasActiveTimeRange(item)}>
     {#if hasActiveTimeRange(item) && !hideTime}
+      {@const timeWarning = timeWarnings.get(item.id)}
       {#if mobile}
         <button
           class="mobile-time-summary"
@@ -1087,6 +1096,7 @@
   {#if mobile && !locked}
     <div class="mobile-task-actions" bind:this={mobileTaskActions}>
       {#if mobileSelectionMode}
+        {@const selected = selectedItemIds.has(item.id)}
         <button
           class="mobile-selection-toggle"
           class:selected
@@ -1189,6 +1199,7 @@
 </TreeItemRow>
 
 {#if mobile && mobileTimeEditorOpen && hasActiveTimeRange(item)}
+  {@const timeWarning = timeWarnings.get(item.id)}
   <!-- Changes persist during the drag, so closing only dismisses the editor;
        there is no separate save or cancel state to reconcile. -->
   <OverlayModal

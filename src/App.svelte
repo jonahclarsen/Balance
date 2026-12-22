@@ -16,7 +16,7 @@
   import SituatePills from './lib/SituatePills.svelte'
   import SituateExtensionSetup from './lib/SituateExtensionSetup.svelte'
   import { watchExtension } from './lib/situate/extension'
-  import { startSituate, situateDeepLink } from './lib/situate/store'
+  import { quizRequest, startSituate, situateDeepLink } from './lib/situate/store'
   import { startSituateSync } from './lib/situate/sync'
   import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
@@ -125,7 +125,7 @@
   import { keepBelowPinnedParents, scrollMovedItemsIntoView, type ItemRowKind } from './lib/itemScroll'
   import { focusTaskBelow, focusTaskById, TASK_COMPLETION_FOCUS_EVENT, type TaskCaretOffsets, type TaskCompletionFocusDetail } from './lib/taskCompletionFocus'
   import { rememberFocusReturn, type FocusReturn } from './lib/focusReturn'
-  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listRowSourceItemId, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, updatePlanItem, updateTemplateItem, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
+  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, findPlanItem, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listRowSourceItemId, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, updatePlanItem, updateTemplateItem, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
   import { hexToPickerColor, pickerColorToHex, type PickerColor } from './lib/colors'
   import { automaticSyncStatus, requestSync, startAutomaticSync } from './lib/syncScheduler'
   import { DEFAULT_DATABASE_LOADING_MESSAGES, replicatedDayTheme } from './lib/preferences'
@@ -313,7 +313,7 @@
   const launchDate = todayISO()
   // Start on Today each day, then resume the last page on subsequent launches.
   const resumesLastView = import.meta.env.VITE_BALANCE_START_VIEW === 'today' || storedWorkspaceViewState?.launchDate === launchDate
-  const recentPages = createRecentPages()
+  const recentPages = createRecentPages(['today', 'templates', 'listTemplates', 'lists'])
   $: recentPages.visit(view)
   onDestroy(() => recentPages.destroy())
 
@@ -436,7 +436,7 @@
   let displayedThemeId: PresetThemeId = DEFAULT_PRESET_THEME_ID
   let completionTrackingReady = false
   let planCompletionById = new Map<Id, boolean>()
-  let listCompletionById = new Map<Id, boolean>()
+  let previousListItems = new Map<Id, PlanItem[]>()
   let celebration: Celebration | null = null
   let celebrationDate: string | null = null
   let celebrationListId: Id | null = null
@@ -727,25 +727,47 @@ return rows`
   let projectsPanel: ProjectsPanel | null = null
   let ideasPanel: IdeasPanel | null = null
 
+  // Pass stable actions directly. A store member expression makes Svelte
+  // inspect every store property for each callback on each mounted row.
+  const {
+    patchPlanItem, patchPlanItems, patchPlanItemsDone, splitPlanItem, backspacePlanItemAtStart,
+    deletePlanItem, deletePlanItemPreservingChildren, outdentPlanItem, movePlanItemToIdeas,
+  } = plannerStore
+
   // Svelte's legacy prop/store equality treats arrays as changed even when the
   // reference is identical. Keep stable collection references so editing one
   // plan item does not invalidate unrelated, expensive trees on every keystroke.
+  let plans = $plannerStore.plans
   let templates = $plannerStore.templates
+  let dayTemplateArchives = $plannerStore.dayTemplateArchives
   let listTemplates = $plannerStore.listTemplates
+  let templateListExpansions = $plannerStore.templateListExpansions
   let lists = $plannerStore.lists
   let metrics = $plannerStore.metrics
   let allNotes = $plannerStore.notes
   let notes = allNotes.filter((note) => !isNoteTrashed(note))
-  $: if (templates !== $plannerStore.templates) templates = $plannerStore.templates
-  $: if (listTemplates !== $plannerStore.listTemplates) listTemplates = $plannerStore.listTemplates
-  $: if (lists !== $plannerStore.lists) lists = $plannerStore.lists
-  $: if (metrics !== $plannerStore.metrics) metrics = $plannerStore.metrics
-  $: if (allNotes !== $plannerStore.notes) {
-    allNotes = $plannerStore.notes
-    notes = allNotes.filter((note) => !isNoteTrashed(note))
+  // Rows read only note titles, to label links. Writing in a note keeps this
+  // list, so it doesn't update every row of the pages kept mounted behind it.
+  let linkableNotes = notes
+  $: {
+    if (plans !== $plannerStore.plans) plans = $plannerStore.plans
+    if (templates !== $plannerStore.templates) templates = $plannerStore.templates
+    if (dayTemplateArchives !== $plannerStore.dayTemplateArchives) dayTemplateArchives = $plannerStore.dayTemplateArchives
+    if (listTemplates !== $plannerStore.listTemplates) listTemplates = $plannerStore.listTemplates
+    if (templateListExpansions !== $plannerStore.templateListExpansions) templateListExpansions = $plannerStore.templateListExpansions
+    if (lists !== $plannerStore.lists) lists = $plannerStore.lists
+    if (metrics !== $plannerStore.metrics) metrics = $plannerStore.metrics
+    if (allNotes !== $plannerStore.notes) {
+      allNotes = $plannerStore.notes
+      notes = allNotes.filter((note) => !isNoteTrashed(note))
+      if (notes.length !== linkableNotes.length || notes.some(({ id, title }, index) =>
+        id !== linkableNotes[index]!.id || title !== linkableNotes[index]!.title)) linkableNotes = notes
+    }
   }
-  $: displayedPlanDate = celebrationPreview?.previewDate ?? $plannerStore.activePlanDate
-  $: activePlan = generatedPlanForDate($plannerStore.plans, displayedPlanDate)
+  $: activePlanDate = $plannerStore.activePlanDate
+  $: historyRevision = $plannerStore.historyRevision
+  $: displayedPlanDate = celebrationPreview?.previewDate ?? activePlanDate
+  $: activePlan = generatedPlanForDate(plans, displayedPlanDate)
   // Scroll position is remembered per page. Today scrolls independently for each
   // date, and List Templates scrolls independently for each template.
   $: scrollPageKey =
@@ -757,15 +779,15 @@ return rows`
   $: if (workspaceViewStateReady) restoreScrollForPage(scrollPageKey)
   $: activeDailyReminder = activePlan?.dailyReminder ?? DEFAULT_DAILY_REMINDER
   $: if (!editingReminderPlanId) dailyReminderDraft = activeDailyReminder
-  $: if ($plannerStore.historyRevision !== dailyReminderHistoryRevision) {
-    dailyReminderHistoryRevision = $plannerStore.historyRevision
+  $: if (historyRevision !== dailyReminderHistoryRevision) {
+    dailyReminderHistoryRevision = historyRevision
     if (editingReminderPlanId) {
-      const editedPlan = $plannerStore.plans.find((plan) => plan.id === editingReminderPlanId)
+      const editedPlan = plans.find((plan) => plan.id === editingReminderPlanId)
       if (editedPlan) dailyReminderDraft = editedPlan.dailyReminder
     }
   }
   // Archived days leave the rail and generation but stay openable from Archived.
-  $: archivedDayTemplateIds = new Set($plannerStore.dayTemplateArchives.map(({ id }) => id))
+  $: archivedDayTemplateIds = new Set(dayTemplateArchives.map(({ id }) => id))
   $: activeDayTemplates = templates.filter((template) => !archivedDayTemplateIds.has(template.id))
   $: archivedDayTemplates = templates.filter((template) => archivedDayTemplateIds.has(template.id))
   // Only the Days and Lists pages show the cards, so skip the work elsewhere.
@@ -797,11 +819,11 @@ return rows`
   $: if (!listViewTemplateId && listTemplates[0]) listViewTemplateId = (activeListTemplates[0] ?? listTemplates[0]).id
   $: listViewTemplate = listTemplates.find((template) => template.id === listViewTemplateId)
   $: selectedListExpectedWordCount = selectedListTemplate ? expectedWordCount(
-    selectedListTemplate.items, 1, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
+    selectedListTemplate.items, 1, metrics, listTemplates, templateListExpansions, [selectedListTemplate.id],
   ) : 0
   $: selectedListWordCount = Math.round(selectedListExpectedWordCount)
   $: if (view === 'listTemplates') {
-    scheduleListWordCounts(activeListTemplates, listTemplates, metrics, $plannerStore.templateListExpansions)
+    scheduleListWordCounts(activeListTemplates, listTemplates, metrics, templateListExpansions)
   }
   $: if (view === 'listTemplates') {
     listTemplateCards = activeListTemplates.map((template) => listTemplateCard(
@@ -809,21 +831,21 @@ return rows`
     ))
   }
   $: selectedListTotalWordCount = selectedListTemplate ? totalWordCount(
-    selectedListTemplate.items, metrics, listTemplates, $plannerStore.templateListExpansions, [selectedListTemplate.id],
+    selectedListTemplate.items, metrics, listTemplates, templateListExpansions, [selectedListTemplate.id],
   ) : 0
   $: selectedArchivedListItems = [...(selectedListTemplate?.archivedItems ?? [])]
     .sort((left, right) => right.archivedAt.localeCompare(left.archivedAt))
   // Only the list-template page shows these stats, so skip the work elsewhere.
   $: selectedListTiming =
     view === 'listTemplates' && selectedListTemplate ? summarizeListTiming(
-      lists, selectedListTemplate.id, selectedListTemplate.items, listTemplates, $plannerStore.templateListExpansions,
+      lists, selectedListTemplate.id, selectedListTemplate.items, listTemplates, templateListExpansions,
     ) : null
   $: showListTrimNudge =
     selectedListTemplate !== undefined &&
     selectedListTiming !== null &&
     shouldSuggestTrim(selectedListTiming, selectedListTemplate.idealMinutes)
   $: listViewInstance = lists.find(
-    (list) => list.listTemplateId === listViewTemplateId && list.date === $plannerStore.activePlanDate,
+    (list) => list.listTemplateId === listViewTemplateId && list.date === activePlanDate,
   )
 
   // ---- Metrics ----
@@ -1006,7 +1028,8 @@ return rows`
   // Behaviour follows the layout on screen, not the device: a phone driving a
   // desktop-sized window (Samsung DeX) is used with a keyboard and mouse.
   $: phoneLayout = isMobile && !wideWindow
-  $: mobileHeaderSelection = phoneLayout && isAndroid && selectedItemIds.length > 0
+  $: mobileSelectionMode = phoneLayout && selectedItemIds.length > 0
+  $: mobileHeaderSelection = mobileSelectionMode && isAndroid
   let windowFullscreen = false
   $: drawsWindowButtons = Boolean(captionVariant) && wideWindow
   // Reapplied on every full-screen change, since macOS rebuilds the title bar then.
@@ -1660,16 +1683,22 @@ return rows`
     if (!ready) return
 
     const currentListIds = new Set(lists.map((list) => list.id))
-    for (const trackedId of listCompletionById.keys()) {
-      if (!currentListIds.has(trackedId)) listCompletionById.delete(trackedId)
+    for (const trackedId of previousListItems.keys()) {
+      if (!currentListIds.has(trackedId)) previousListItems.delete(trackedId)
     }
 
     for (const list of lists) {
-      const complete = allPlanItemsDone(list.items)
-      const wasComplete = listCompletionById.get(list.id)
-      listCompletionById.set(list.id, complete)
+      // List edits replace the item tree. Only a changed visible list can
+      // start a celebration, and the celebrating list can finish offscreen.
+      const before = previousListItems.get(list.id)
+      if (before === list.items) continue
+      previousListItems.set(list.id, list.items)
+      if (!before) continue
 
       const visible = list.id === visibleListId || list.id === visibleOverlayListId
+      if (!visible && celebrationListId !== list.id) continue
+      const complete = allPlanItemsDone(list.items)
+      const wasComplete = allPlanItemsDone(before)
       if (wasComplete === false && complete && visible) {
         celebrateList(list.id)
       } else if (wasComplete === true && !complete && celebrationKind === 'list' && celebrationListId === list.id) {
@@ -2707,8 +2736,8 @@ return rows`
       planCompletionById = new Map(
         $plannerStore.plans.map((plan) => [plan.id, allPlanItemsDone(plan.items)]),
       )
-      listCompletionById = new Map(
-        $plannerStore.lists.map((list) => [list.id, allPlanItemsDone(list.items)]),
+      previousListItems = new Map(
+        $plannerStore.lists.map((list) => [list.id, list.items]),
       )
       completionTrackingReady = true
       await loadExportSettings()
@@ -4322,6 +4351,9 @@ return rows`
       }
     }
 
+    // An open Situate quiz answers plain keys itself, not the page behind it.
+    if ($quizRequest && !event.altKey && !primaryModifier && event.key !== 'Escape' && !isFormFieldActive() && !isRichTextActive()) return
+
     if (shortcutsHelpOpen) {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -5075,6 +5107,7 @@ return rows`
   function findPlanItemParent(items: PlanItem[], itemId: Id, parent: PlanItem | null = null): PlanItem | null | undefined {
     for (const item of items) {
       if (item.id === itemId) return parent
+      if (!item.children.length) continue
       const found = findPlanItemParent(item.children, itemId, item)
       if (found !== undefined) return found
     }
@@ -5091,9 +5124,7 @@ return rows`
     const collapsedIds = openProject ? $collapsedPlanItemIds : $todayCollapsedPlanItemIds
     const setCollapsed = openProject ? setPlanItemsCollapsed : plannerStore.setTodayTaskCollapses
     if (selectedItemIds.length > 1) {
-      const parents = selectedItemIds
-        .map((id) => findPlanItem(items, id))
-        .filter((item): item is PlanItem => Boolean(item?.children.length))
+      const parents = selectedPlanItems(items).filter((item) => item.children.length)
       const collapse = parents.some((parent) => !collapsedIds.has(parent.id))
       setCollapsed(parents.map(parent => [parent.id, collapse]))
       return
@@ -5118,21 +5149,12 @@ return rows`
     }
   }
 
-  function findPlanItem(items: PlanItem[], itemId: string): PlanItem | null {
-    for (const item of items) {
-      if (item.id === itemId) return item
-      const child = findPlanItem(item.children, itemId)
-      if (child) return child
-    }
-
-    return null
-  }
-
   function collectSelectedTimeItems<T extends { id: Id; children: T[] }>(items: T[], selectedIds: Set<Id>): T[] {
-    return items.flatMap((item) => [
-      ...(selectedIds.has(item.id) ? [item] : []),
-      ...collectSelectedTimeItems(item.children, selectedIds),
-    ])
+    const selected: T[] = []
+    visitItemTree(items, (item) => {
+      if (selectedIds.has(item.id)) selected.push(item)
+    })
+    return selected
   }
 
   function timeItemsForIds(itemIds: Id[]): Array<PlanItem | TemplateItem> {
@@ -5156,7 +5178,7 @@ return rows`
     for (const item of items) {
       const timedTarget = hasActiveTimeRange(item) ? item : nearestTimedAncestor
       if (selectedIds.has(item.id) && timedTarget) targets.add(timedTarget)
-      collectTimedTargetItems(item.children as T[], selectedIds, timedTarget, targets)
+      if (item.children.length) collectTimedTargetItems(item.children as T[], selectedIds, timedTarget, targets)
     }
     return targets
   }
@@ -5481,8 +5503,17 @@ return rows`
     return row.dataset.listTemplateItemId ?? null
   }
 
+  function visitItemTree<T extends { children: T[] }>(items: T[], visit: (item: T) => void) {
+    for (const item of items) {
+      visit(item)
+      if (item.children.length) visitItemTree(item.children, visit)
+    }
+  }
+
   function flattenItemIds(items: TreeNode[]): Id[] {
-    return items.flatMap((item) => [item.id, ...flattenItemIds(item.children)])
+    const ids: Id[] = []
+    visitItemTree(items, (item) => ids.push(item.id))
+    return ids
   }
 
   function activeFocusedItemId(): Id | null {
@@ -5555,8 +5586,7 @@ return rows`
     releaseTextEditingFocus()
   }
 
-  function selectItemRange(fromId: Id, toId: Id, additive: boolean) {
-    const itemIds = flattenItemIds(activeItemTree())
+  function selectItemRange(fromId: Id, toId: Id, additive: boolean, itemIds = flattenItemIds(activeItemTree())) {
     const fromIndex = itemIds.indexOf(fromId)
     const toIndex = itemIds.indexOf(toId)
     if (fromIndex === -1 || toIndex === -1) return
@@ -5723,7 +5753,7 @@ return rows`
     if (targetIndex === index) return
     selectionAnchorId = itemId
     const targetId = itemIds[targetIndex]
-    selectItemRange(itemId, targetId, false)
+    selectItemRange(itemId, targetId, false, itemIds)
     scrollItemTextInputIntoView(targetId)
   }
 
@@ -5740,7 +5770,7 @@ return rows`
       focusItemTextInput(anchorId)
       return
     }
-    selectItemRange(anchorId, targetId, false)
+    selectItemRange(anchorId, targetId, false, itemIds)
     scrollItemTextInputIntoView(targetId)
   }
 
@@ -5837,12 +5867,21 @@ return rows`
     return plannerStore.copyListTemplateItems(containerId, selectedItemIds).map((item) => item.id)
   }
 
-  function selectedPlanItems() {
-    if (!activeTasks) return []
-    const plan = activeTasks
+  function selectedPlanItems(items: PlanItem[]) {
+    if (!selectedItemIds.length) return []
+    if (selectedItemIds.length === 1) {
+      const item = findPlanItem(items, selectedItemIds[0])
+      return item ? [item] : []
+    }
+
+    // Look up each row once, then preserve selection order in the operation.
+    const byId = new Map<Id, PlanItem>()
+    visitItemTree(items, (item) => {
+      if (!byId.has(item.id)) byId.set(item.id, item)
+    })
     return selectedItemIds
-      .map((itemId) => findPlanItem(plan.items, itemId))
-      .filter((item): item is PlanItem => item !== null)
+      .map((itemId) => byId.get(itemId))
+      .filter((item): item is PlanItem => item !== undefined)
   }
 
   // Dragging one selected task carries the whole selection with it.
@@ -5861,7 +5900,7 @@ return rows`
 
   function toggleSelectedPlanItemsDone(planId: Id): boolean | null {
     if (activeItemSurface() !== 'plan' || activeTasks?.id !== planId) return null
-    const items = selectedPlanItems()
+    const items = selectedPlanItems(activeTasks.items)
     if (items.length === 0) return null
     const done = !items.every((item) => item.done)
     taskActions(planId).patchPlanItemsDone(planId, items.map((item) => item.id), done)
@@ -6263,7 +6302,7 @@ return rows`
     )
 
     const destinationDay = $plannerStore.plans.find((plan) => plan.id === destinationPlan.id)
-    if (destinationDay && countIdeas(planItemClipboard.items) >= PASTE_REVIEW_THRESHOLD && planItemClipboard.sourceDate !== destinationDay.date) {
+    if (destinationDay && planItemClipboard.sourceDate !== destinationDay.date && countIdeas(planItemClipboard.items) >= PASTE_REVIEW_THRESHOLD) {
       void sortPastedPlanItems(destinationDay, planItemClipboard.items, targetId, placement, planItemClipboard.cut)
       return
     }
@@ -6837,9 +6876,10 @@ return rows`
   }
 
   function writeItemClipboard(clipboard: ItemClipboard) {
-    const plainText = itemClipboardPlainText(clipboard)
+    const html = itemClipboardHTML(clipboard)
+    const plainText = itemClipboardPlainText(clipboard, html)
     if (!plainText) return
-    rememberCopiedCode(plainText, itemClipboardHTML(clipboard))
+    rememberCopiedCode(plainText, html)
 
     const structuredPayload = JSON.stringify(clipboard)
     if (isTauri()) {
@@ -6950,10 +6990,10 @@ return rows`
       : itemRowsHTML(clipboard.items, (item) => item)
   }
 
-  function itemClipboardPlainText(clipboard: ItemClipboard): string {
+  function itemClipboardPlainText(clipboard: ItemClipboard, html?: string): string {
     return 'sourceDate' in clipboard && clipboard.portable
       ? planItemsClipboardText(clipboard.items, true)
-      : htmlToClipboardText(itemClipboardHTML(clipboard))
+      : htmlToClipboardText(html ?? itemClipboardHTML(clipboard))
   }
 
   function isRichTextActive() {
@@ -7724,7 +7764,7 @@ return rows`
           </div>
         </header>
 
-        <RecentDayPlans plans={$plannerStore.plans} activePlanId={activePlan?.id ?? null} let:plan let:timeWarnings>
+        <RecentDayPlans {plans} activePlanId={activePlan?.id ?? null} let:plan let:timeWarnings>
           <div class="list-panel" data-plan-item-scope={plan.id}>
                 {#each plan.items as item (item.id)}
                   <PlanItemEditor
@@ -7732,23 +7772,23 @@ return rows`
                     allItems={plan.items}
                     {timeWarnings}
                     planId={plan.id}
-                    patchItem={plannerStore.patchPlanItem}
-                    patchItems={plannerStore.patchPlanItems}
-                    patchItemsDone={plannerStore.patchPlanItemsDone}
+                    patchItem={patchPlanItem}
+                    patchItems={patchPlanItems}
+                    patchItemsDone={patchPlanItemsDone}
                     toggleSelectedDone={toggleSelectedPlanItemsDone}
-                    splitItem={plannerStore.splitPlanItem}
-                    backspaceItemAtStart={plannerStore.backspacePlanItemAtStart}
-                    deleteItem={plannerStore.deletePlanItem}
-                    deleteItemPreservingChildren={plannerStore.deletePlanItemPreservingChildren}
+                    splitItem={splitPlanItem}
+                    backspaceItemAtStart={backspacePlanItemAtStart}
+                    deleteItem={deletePlanItem}
+                    deleteItemPreservingChildren={deletePlanItemPreservingChildren}
                     moveItem={movePlanItemFromDrag}
                     moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
-                    outdentItem={plannerStore.outdentPlanItem}
-                    historyRevision={$plannerStore.historyRevision}
+                    outdentItem={outdentPlanItem}
+                    {historyRevision}
                     selectedItemIds={selectedItemIdSet}
                     selectionDragging={selectingItems}
                     mobile={phoneLayout}
                     mobileIndent={isMobile}
-                    mobileSelectionMode={phoneLayout && selectedItemIds.length > 0}
+                    {mobileSelectionMode}
                     onSelectionPointerDown={beginItemSelection}
                     onSelectionPointerMove={handleSelectionPointerMove}
                     onSelectionPointerEnter={extendItemSelection}
@@ -7757,12 +7797,12 @@ return rows`
                     onCopyItem={copyPlanItemFromMenu}
                     onPasteItem={pastePlanItemFromMenu}
                     onCutItem={cutPlanItemFromMenu}
-                    onMoveToIdeas={plannerStore.movePlanItemToIdeas}
+                    onMoveToIdeas={movePlanItemToIdeas}
                     onTextShiftArrow={selectItemWithAdjacent}
                     planDate={plan.date}
                     {listTemplates}
                     {metrics}
-                    {notes}
+                    notes={linkableNotes}
                     onOpenLink={(link, itemId) => openLink(link, { container: 'plan', containerId: plan.id, itemId })}
                     collapsible
                   />
@@ -7870,7 +7910,7 @@ return rows`
                 splitOption={plannerStore.splitTemplateOption}
                 patchOption={plannerStore.patchTemplateOption}
                 deleteOption={plannerStore.deleteTemplateOption}
-                historyRevision={$plannerStore.historyRevision}
+                {historyRevision}
                 selectedItemIds={selectedItemIdSet}
                 selectionDragging={selectingItems}
                 onSelectionPointerDown={beginItemSelection}
@@ -7879,9 +7919,9 @@ return rows`
                 onTextShiftArrow={selectItemWithAdjacent}
                 {listTemplates}
                 {metrics}
-                {notes}
+                notes={linkableNotes}
                 onOpenLink={openTemplateLink}
-                listExpansions={$plannerStore.templateListExpansions}
+                listExpansions={templateListExpansions}
                 setListExpansion={plannerStore.setTemplateListExpansion}
                 templateQuestions={$plannerStore.templateQuestions}
                 setQuestion={plannerStore.setTemplateItemQuestion}
@@ -8071,7 +8111,7 @@ return rows`
                 deleteAlternative={plannerStore.deleteListTemplateItemAlternative}
                 templateQuestions={$plannerStore.templateQuestions}
                 setQuestion={plannerStore.setTemplateItemQuestion}
-                historyRevision={$plannerStore.historyRevision}
+                {historyRevision}
                 selectedItemIds={selectedItemIdSet}
                 selectionDragging={selectingItems}
                 onSelectionPointerDown={beginItemSelection}
@@ -8080,9 +8120,9 @@ return rows`
                 onTextShiftArrow={selectItemWithAdjacent}
                 {listTemplates}
                 {metrics}
-                {notes}
+                notes={linkableNotes}
                 onOpenLink={openTemplateLink}
-                listExpansions={$plannerStore.templateListExpansions}
+                listExpansions={templateListExpansions}
                 setListExpansion={plannerStore.setTemplateListExpansion}
               />
             {/each}
@@ -8236,7 +8276,7 @@ return rows`
           {instance}
           {listTemplates}
           {metrics}
-          {notes}
+          notes={linkableNotes}
           escapeClearsSelection
           onOpenLink={(link, itemId) => openLink(link, { container: 'list', containerId: instance.id, itemId })}
           onEditTemplate={(itemId) => editListItemInTemplate(instance, itemId)}
@@ -8290,7 +8330,7 @@ return rows`
           {selectedNoteId}
           {listTemplates}
           {metrics}
-          historyRevision={$plannerStore.historyRevision}
+          {historyRevision}
           viewStatesByNote={noteViewStatesById}
           onViewStateChange={rememberNoteViewState}
           onSelect={selectPrimaryNote}
@@ -8323,7 +8363,7 @@ return rows`
             selectedNoteId={noteSplit.noteId}
             {listTemplates}
             {metrics}
-            historyRevision={$plannerStore.historyRevision}
+            {historyRevision}
             viewStatesByNote={noteViewStatesById}
             onViewStateChange={rememberNoteViewState}
             onSelect={selectSplitNote}
@@ -8458,7 +8498,7 @@ return rows`
                   metricId={metric.id}
                   {question}
                   questionIds={metric.questions.map((candidate) => candidate.id)}
-                  historyRevision={$plannerStore.historyRevision}
+                  {historyRevision}
                   patchQuestion={plannerStore.patchMetricQuestion}
                   splitQuestion={plannerStore.splitMetricQuestion}
                   deleteQuestion={plannerStore.deleteMetricQuestion}
@@ -8515,7 +8555,7 @@ return rows`
         voiceClips={$plannerStore.voiceClips}
         {listTemplates}
         {metrics}
-        {notes}
+        notes={linkableNotes}
         mobile={phoneLayout}
         activeGroup={activeIdeaGroup}
         findOpen={documentFindOpen}
@@ -8949,7 +8989,7 @@ return rows`
           allowPageNavigation={view === 'projects'}
           {listTemplates}
           {metrics}
-          {notes}
+          notes={linkableNotes}
           onClose={closeProjectDetails}
           onOpenLink={openProjectDetailsLink}
         />
@@ -8979,7 +9019,7 @@ return rows`
           {instance}
           {listTemplates}
           {metrics}
-          {notes}
+          notes={linkableNotes}
           bind:selectedItemId={selectedListOverlayItemIdsByList[instance.id]}
           initialScrollTop={listOverlayScrollTopsByList[instance.id] ?? null}
           initialBottomCollapse={listOverlayBottomCollapsesByList[instance.id] ?? 0}

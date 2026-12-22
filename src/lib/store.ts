@@ -70,6 +70,7 @@ import {
   completePlanItemAncestors,
   completePlanItemAncestorsAfterRemoval,
   completePlanItemDescendants,
+  setSelectedPlanItemsDone,
   patchNoteChecklistItemsDone,
   reconcileNoteChecklistItems,
   copyPlanItems as copyPlanItemsFromTree,
@@ -160,10 +161,10 @@ import { isNoteTrashExpired } from './noteTrash'
 import { copyNoteItemsWithNewIds, noteVersionGroupId } from './noteVersions'
 import { scheduleResurfacing } from './noteResurfacing'
 import { findIdea, ideaGroupId, IDEA_GROUP_KINDS, isIdeaTrashExpired, parseIdeaCount, parseIdeaReviewDays, type AfterlifeSample, type ScheduledIdeaReviewKind } from './ideas'
-import { reconcileTaskNotifications } from './taskNotifications'
+import { reconcileTaskNotifications, taskItemIds } from './taskNotifications'
 import { reconcileVoiceClips } from './voiceClips'
 import { hasTextOrImage } from './imageMarkup'
-import { audioHTML, reconcileAudio, rememberAudio } from './audioMarkup'
+import { audioHTML, audioReferences, reconcileAudio, rememberAudio } from './audioMarkup'
 import { withListCompletionTime } from './listTiming'
 
 const STORAGE_KEY = 'balance.appState.v1'
@@ -189,21 +190,57 @@ function imageReferences(value: unknown): ReadonlySet<string> {
   if (!value || typeof value !== 'object') return EMPTY_IMAGE_REFERENCES
   const cached = imageReferenceCache.get(value)
   if (cached) return cached
-  const ids = new Set<string>()
+  // Nearly every record holds no image, so only one that does gets its own Set.
+  let ids: Set<string> | null = null
+  const add = (child: unknown) => {
+    for (const id of imageReferences(child)) (ids ??= new Set()).add(id)
+  }
   if (Array.isArray(value)) {
-    for (const child of value) for (const id of imageReferences(child)) ids.add(id)
+    for (const child of value) add(child)
   } else {
     // Walk fields directly instead of allocating entry pairs and two more
     // arrays for large objects such as the historical theme preferences.
     const record = value as Record<string, unknown>
     for (const key of Object.keys(record)) {
       if (key === 'images' || key === 'operations') continue
-      for (const id of imageReferences(record[key])) ids.add(id)
+      add(record[key])
     }
   }
-  imageReferenceCache.set(value, ids)
-  return ids
+  const references = ids ?? EMPTY_IMAGE_REFERENCES
+  imageReferenceCache.set(value, references)
+  return references
 }
+
+// An edit looks for the images, audio and reminders its result refers to. The
+// answers are cached per record, so without this the first edit after launch
+// would walk years of plans and notes at once. Short slices leave time for input.
+async function warmReferenceCaches(state: AppState): Promise<void> {
+  const images = state.images.length > 0
+  const audio = state.audio.length > 0
+  let sliceStarted = performance.now()
+  const pause = async () => {
+    if (performance.now() - sliceStarted < 4) return
+    await new Promise((resolve) => window.setTimeout(resolve, 16))
+    sliceStarted = performance.now()
+  }
+  if (images || audio) {
+    for (const [key, collection] of Object.entries(state)) {
+      if (!Array.isArray(collection) || ['images', 'audio', 'voiceClips', 'operations'].includes(key)) continue
+      for (const record of collection) {
+        if (images) imageReferences(record)
+        if (audio) audioReferences(record)
+        await pause()
+      }
+    }
+  }
+  if (state.taskNotifications.length > 0) {
+    for (const { items } of [...state.plans, ...state.lists]) {
+      taskItemIds(items)
+      await pause()
+    }
+  }
+}
+
 function withoutResurfacingOfMissingNotes(state: AppState): AppState {
   const noteResurfacing = state.noteResurfacing.filter(({ id }) => state.notes.some((note) => note.id === id))
   return noteResurfacing.length === state.noteResurfacing.length ? state : { ...state, noteResurfacing }
@@ -385,6 +422,7 @@ let redoStack: HistoryEntry[] = []
 // tell whether its own typing reached the history.
 let recordedHistoryChanges = 0
 const redoAvailableState = writable(false)
+const noteItemKinds = new Set<NoteItemKind>(['paragraph', 'heading', 'quote', 'bullet', 'numbered', 'checklist'])
 // Only the latest normalized snapshot's HTML is retained. Resume can reread
 // years of unchanged history; rebuilding DOM for each field blocks the WebView.
 let storedHTMLCache = new Map<string, string>()
@@ -666,11 +704,9 @@ function queueOperationPersistence(operation: Operation): void {
   scheduleOperationFlush()
 }
 
-function entityKeys(values: unknown[]): string[] {
-  return values.map((value, index) => {
-    const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
-    return String(record.id ?? `missing-id-${index}`)
-  })
+function entityKey(value: unknown, index: number): string {
+  const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return String(record.id ?? `missing-id-${index}`)
 }
 
 function entityChangesBetween(before: AppState, after: AppState): EntityChanges | null {
@@ -682,26 +718,30 @@ function entityChangesBetween(before: AppState, after: AppState): EntityChanges 
     const afterValues = after[collection] as unknown[]
     if (beforeValues === afterValues) continue
 
-    const beforeKeys = entityKeys(beforeValues)
-    const afterKeys = entityKeys(afterValues)
-    const beforeByKey = new Map(beforeKeys.map((key, index) => [key, { value: beforeValues[index], position: index }]))
-    const afterKeySet = new Set(afterKeys)
+    // A first edit can remove one marker among years of generated tasks.
+    // Index positions directly, without allocating a wrapper for each record.
+    const beforeKeys = beforeValues.map(entityKey)
+    const beforePositions = new Map<string, number>()
+    beforeKeys.forEach((key, index) => beforePositions.set(key, index))
+    const afterKeySet = new Set<string>()
+    // These records have no user-visible order.
+    const unordered = collection === 'uneditedPlanItems' || collection === 'todayTaskCollapses'
 
     afterValues.forEach((value, position) => {
-      const key = afterKeys[position]
-      const previous = beforeByKey.get(key)
-      // These records have no user-visible order.
-      const unordered = collection === 'uneditedPlanItems' || collection === 'todayTaskCollapses'
-      const moved = !unordered && previous?.position !== position
+      const key = entityKey(value, position)
+      afterKeySet.add(key)
+      const previousPosition = beforePositions.get(key)
+      const previous = previousPosition === undefined ? undefined : beforeValues[previousPosition]
+      const moved = !unordered && previousPosition !== position
       if (
-        !previous ||
+        previousPosition === undefined ||
         moved ||
-        (previous.value !== value && !jsonEqual(previous.value, value))
+        (previous !== value && !jsonEqual(previous, value))
       ) {
-        const storedPosition = unordered ? (previous ? null : 0) : (!previous || moved ? position : null)
+        const storedPosition = unordered ? (previousPosition === undefined ? 0 : null) : (moved ? position : null)
         // Merge the fields of a first-seen collapse record, too. A legacy import
         // only adds the ID, so it cannot override an explicit edit on a peer.
-        const beforeValue = previous?.value ?? (collection === 'todayTaskCollapses' ? {} : undefined)
+        const beforeValue = previous ?? (collection === 'todayTaskCollapses' ? {} : undefined)
         upserts.push({ collection, key, position: storedPosition, value, patches: [entityPatch(beforeValue, value)] })
       }
     })
@@ -873,11 +913,16 @@ function createPlannerStore() {
   async function waitForNativeHistory(): Promise<void> {
     while (nativeHistoryPromise) await nativeHistoryPromise
   }
+  let savedActivePlanDate: string | null = null
   store.subscribe((state) => {
-    localStorage.setItem(ACTIVE_PLAN_DATE_KEY, state.activePlanDate)
+    if (state.activePlanDate !== savedActivePlanDate) {
+      savedActivePlanDate = state.activePlanDate
+      localStorage.setItem(ACTIVE_PLAN_DATE_KEY, state.activePlanDate)
+    }
     if (persistenceReady && persistenceTarget === 'localStorage') persistLocalState(state)
   })
   const ready = hydratePersistence(store).then(importLocalTodayCollapses)
+  void ready.then(() => warmReferenceCaches(get(store)))
 
   async function importLocalTodayCollapses() {
     const migrationKey = 'balance.todayTaskCollapsesImported'
@@ -1492,11 +1537,7 @@ function createPlannerStore() {
       const completedDescendantIds: Id[] = []
 
       commit('patch_plan_items_done', { planId, itemIds, done, completedParentIds, completedDescendantIds }, (state) => updatePlan(state, planId, (plan) => {
-        let items = plan.items
-
-        for (const itemId of itemIds) {
-          items = updatePlanItem(items, itemId, (item) => applyPatch(item, { done }))
-        }
+        let items = setSelectedPlanItemsDone(plan.items, itemIds, done)
 
         if (done) {
           const completedDescendants = completePlanItemDescendants(items, itemIds)
@@ -5020,9 +5061,11 @@ function* normalizeStateSteps(state: AppState): Generator<void, AppState, void> 
   const normalizeHTML = (value: string): string => {
     // Cache by the complete untrusted input, never an item ID. A changed field
     // still passes through the sanitizer, including changes received via sync.
-    const html = nextHTMLCache.get(value) ?? storedHTMLCache.get(value) ?? sanitizeInlineHTML(value)
+    const cached = nextHTMLCache.get(value)
+    if (cached !== undefined) return cached
+    const html = storedHTMLCache.get(value) ?? sanitizeInlineHTML(value)
     const bytes = 2 * (value.length + html.length)
-    if (!nextHTMLCache.has(value) && nextHTMLCache.size < 16_384 && cachedBytes + bytes <= 8 * 1024 * 1024) {
+    if (nextHTMLCache.size < 16_384 && cachedBytes + bytes <= 8 * 1024 * 1024) {
       nextHTMLCache.set(value, html)
       cachedBytes += bytes
     }
@@ -5082,7 +5125,7 @@ function normalizeArchivedListTemplateItem(entry: ArchivedListTemplateItem, norm
 }
 
 function normalizeNoteItems(items: NoteItem[], normalizeHTML: (value: string) => string): NoteItem[] {
-  const kinds = new Set<NoteItemKind>(['paragraph', 'heading', 'quote', 'bullet', 'numbered', 'checklist'])
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => {
     const html = normalizeHTML(item.html ?? escapeHTML(item.text ?? ''))
 
@@ -5092,7 +5135,7 @@ function normalizeNoteItems(items: NoteItem[], normalizeHTML: (value: string) =>
       html,
       startMinutes: item.startMinutes ?? null,
       endMinutes: item.endMinutes ?? null,
-      kind: kinds.has(item.kind) ? item.kind : 'paragraph',
+      kind: noteItemKinds.has(item.kind) ? item.kind : 'paragraph',
       children: normalizeNoteItems(item.children ?? [], normalizeHTML),
     }
   })
@@ -5109,6 +5152,7 @@ function normalizeListTemplateItemAlternative(alternative: ListTemplateItemAlter
 }
 
 function normalizeListTemplateItems(items: ListTemplateItem[], normalizeHTML: (value: string) => string): ListTemplateItem[] {
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => {
     const html = normalizeHTML(item.html ?? escapeHTML(item.text ?? ''))
     return {
@@ -5123,6 +5167,7 @@ function normalizeListTemplateItems(items: ListTemplateItem[], normalizeHTML: (v
 }
 
 function normalizePlanItems(items: PlanItem[], normalizeHTML: (value: string) => string): PlanItem[] {
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => {
     const html = normalizeHTML(item.html ?? escapeHTML(item.text ?? ''))
 
@@ -5139,6 +5184,7 @@ function normalizePlanItems(items: PlanItem[], normalizeHTML: (value: string) =>
 }
 
 function normalizeTemplateItems(items: TemplateItem[], normalizeHTML: (value: string) => string): TemplateItem[] {
+  if (Array.isArray(items) && items.length === 0) return items
   return items.map((item) => ({
     ...item,
     startMinutes: item.startMinutes ?? null,
