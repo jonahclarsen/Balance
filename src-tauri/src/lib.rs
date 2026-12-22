@@ -4626,6 +4626,17 @@ fn restore_recovery_entry_in_database(
     }
 }
 
+/// A relay URL's path is the secret that grants access to the relay.
+fn redact_relay_path(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return "[redacted]".to_string();
+    };
+    match rest.split_once('/') {
+        Some((host, _)) => format!("{scheme}://{host}/[redacted]"),
+        None => url.to_string(),
+    }
+}
+
 /// Returns every metadata key/value, sorted, so the diagnostics view can surface
 /// device, session, sync, and maintenance state.
 fn list_metadata_from_database(connection: &Connection) -> Result<Value, String> {
@@ -4638,6 +4649,8 @@ fn list_metadata_from_database(connection: &Connection) -> Result<Value, String>
             let key = row.get::<_, String>(0)?;
             let value = if key == SYNC_PAIRING_CODE {
                 "[redacted]".to_string()
+            } else if key == SYNC_RELAY_URL {
+                redact_relay_path(&row.get::<_, String>(1)?)
             } else {
                 row.get::<_, String>(1)?
             };
@@ -16909,6 +16922,15 @@ mod tests {
         assert_eq!(listed["entries"][0]["key"], SYNC_PAIRING_CODE);
         assert_eq!(listed["entries"][0]["value"], "[redacted]");
         assert_eq!(listed["entries"][1]["value"], "https://relay.example.com");
+
+        connection
+            .execute(
+                "UPDATE metadata SET value = 'https://relay.example.com/synthetic-secret' WHERE key = 'sync_relay_url'",
+                [],
+            )
+            .unwrap();
+        let listed = list_metadata_from_database(&connection).unwrap();
+        assert_eq!(listed["entries"][1]["value"], "https://relay.example.com/[redacted]");
     }
 
     #[test]
