@@ -1,4 +1,6 @@
 export const tau = 2 * Math.PI
+export const cream = '#fff4db'
+export const ink = '#182237'
 
 export function ease(t: number, start: number, end: number) {
   const u = Math.min(1, Math.max(0, (t - start) / (end - start)))
@@ -49,3 +51,10 @@ export function brushes(ctx: CanvasRenderingContext2D) {
 }
 
 export type Brushes = ReturnType<typeof brushes>
+export type Palette = readonly [string, string, string]
+export type Scene = (art: Brushes, palette: Palette, t: number) => void
+
+export function sky({ star }: Brushes, t: number) {
+  for (let i = 0; i < 28; i++)
+    star(((i * 137) % 390) - 190, ((i * 53) % 339) - 170, 4 + 2 * Math.sin(i + t * 18), cream)
+}

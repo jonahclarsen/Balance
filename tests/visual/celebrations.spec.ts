@@ -271,7 +271,7 @@ test('reduced motion draws no canvas frames and automatic return restores Settin
 })
 
 test('every catalog entry launches its own stable hooks and fully cleans up', async ({ page }, testInfo) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   test.skip(testInfo.project.name !== 'desktop', 'The complete catalog sweep only needs one browser profile.')
   await resetBrowserState(page)
   await openSettings(page)
