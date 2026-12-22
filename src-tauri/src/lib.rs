@@ -11501,7 +11501,10 @@ mod tests {
         let database = TestDatabaseAt::new("backup-browser-read-only");
         let key = generate_recovery_key();
         let mut connection = open_database_at(&database.path, &key).unwrap();
-        replace_app_state(&mut connection, &test_state("Before accidental deletion")).unwrap();
+        let mut before = test_state("Before accidental deletion");
+        before["ideaBuckets"] = json!([{ "id": "bucket_backlog", "kind": "backlog", "items": [{ "id": "idea", "text": "Synthetic idea" }] }]);
+        before["projectHistoryNotes"] = json!([{ "id": "history", "items": [], "createdAt": "c", "updatedAt": "u" }]);
+        replace_app_state(&mut connection, &before).unwrap();
         set_metadata(
             &connection,
             "private_test_metadata",
@@ -11530,9 +11533,11 @@ mod tests {
         let content = backup_browser::read_at(&database.path, filename, &key).unwrap();
         assert_eq!(content["plans"], expected["plans"]);
         assert_eq!(content["templates"], expected["templates"]);
+        assert_eq!(content["ideaBuckets"], before["ideaBuckets"]);
+        assert_eq!(content["projectHistoryNotes"], before["projectHistoryNotes"]);
         assert_eq!(
             content.as_object().unwrap().keys().map(String::as_str).collect::<std::collections::BTreeSet<_>>(),
-            ["plans", "templates", "listTemplates", "lists", "metrics", "metricEntries", "notes", "projects", "projectCheckIns"]
+            ["plans", "templates", "listTemplates", "lists", "metrics", "metricEntries", "notes", "projects", "projectCheckIns", "ideaBuckets", "projectHistoryNotes"]
                 .into_iter().collect::<std::collections::BTreeSet<_>>()
         );
         assert!(!content.to_string().contains("synthetic-private-value"));

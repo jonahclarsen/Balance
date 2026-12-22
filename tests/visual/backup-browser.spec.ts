@@ -17,6 +17,12 @@ async function setup(page: Page, mode: 'normal' | 'locked' | 'empty' = 'normal')
         return {
           plans: [{ id: 'plan', date: '2026-09-03', title: 'Synthetic saved day', dailyReminder: 'Remember', items: [item(args?.filename === backups[0].filename ? 'Newest saved task' : 'Recovered kumquat task')] }],
           notes: [{ id: 'note', title: 'Synthetic note', items: [item('Hidden orchid note')] }],
+          projects: [
+            { id: 'project', name: 'Synthetic lighthouse', description: '', items: [{ ...item('Saved project task'), children: [item('Nested project task')] }], archived: true },
+            { id: 'old-project', name: 'Synthetic old project', description: 'Saved description text', archived: false },
+          ],
+          ideaBuckets: [{ id: 'bucket_backlog', kind: 'backlog', items: [item('Recovered periwinkle idea')] }],
+          projectHistoryNotes: [{ id: 'history', createdAt: '2026-08-02T10:00:00Z', updatedAt: '', items: [item('Saved history paragraph')] }],
           templates: [], lists: [], listTemplates: [], metrics: [], metricEntries: [],
         }
       }
@@ -67,6 +73,22 @@ test('browse, search and copy encrypted backup text without changing the workspa
   await page.screenshot({ path: testInfo.outputPath('backup-browser.png') })
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
+})
+
+test('ideas, projects and project history can be recovered from a backup', async ({ page }) => {
+  const dialog = await setup(page)
+  const browser = dialog.getByRole('region', { name: 'Encrypted backup browser' })
+  const search = browser.getByRole('searchbox', { name: 'Search this backup' })
+  const text = browser.getByLabel('Backup text')
+  await search.fill('periwinkle')
+  await expect(text).toHaveText('[ ] Recovered periwinkle idea')
+  await expect(browser.getByRole('button', { name: /Backlog/ })).toBeVisible()
+  await search.fill('lighthouse')
+  await expect(text).toHaveText('[ ] Saved project task\n  [ ] Nested project task')
+  await search.fill('description text')
+  await expect(text).toHaveText('Saved description text')
+  await search.fill('history paragraph')
+  await expect(text).toContainText('Saved history paragraph')
 })
 
 test('old-key retry clears the password and does not reuse it for another backup', async ({ page }) => {

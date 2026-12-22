@@ -1,8 +1,10 @@
+import { ideaGroupMeta } from './ideas'
 import { htmlToClipboardText } from './planner'
 import type { AppState, ListTemplateItem, PlanItem, TemplateItem } from './types'
 
 export type DatabaseBackup = { filename: string; createdAtMs: number; bytes: number }
-export type BackupContent = Pick<AppState, 'plans' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics' | 'metricEntries'>
+export type BackupContent = Pick<AppState, 'plans' | 'templates' | 'listTemplates' | 'lists' | 'notes' | 'metrics' | 'metricEntries'
+  | 'projects' | 'ideaBuckets' | 'projectHistoryNotes'>
 export type BackupDocument = { id: string; kind: string; title: string; text: string }
 
 // Only code needs its markup read; converting every row of a backup is slow.
@@ -28,6 +30,14 @@ export function backupDocuments(content: BackupContent): BackupDocument[] {
   }
   for (const plan of content.plans ?? []) add('Plans', plan.id, `${plan.date} · ${plan.title}`, [plan.dailyReminder, ...itemLines(plan.items)])
   for (const note of content.notes ?? []) add('Notes', note.id, `${note.title}${note.deletedAt ? ' (deleted)' : ''}`, itemLines(note.items))
+  for (const group of content.ideaBuckets ?? []) add('Ideas', group.id, ideaGroupMeta(group.kind)?.label ?? 'Ideas', itemLines(group.items ?? []))
+  for (const project of content.projects ?? []) {
+    const state = project.completedAt ? ' (completed)' : project.archived ? ' (archived)' : ''
+    // Projects from before tasks, or edited since by an older app, keep text here.
+    const description = project.description?.trim() ? [project.description] : []
+    add('Projects', project.id, `${project.name}${state}`, [...itemLines(project.items ?? []), ...description])
+  }
+  for (const note of content.projectHistoryNotes ?? []) add('Project history', note.id, `${note.createdAt.slice(0, 10)} · Project history`, itemLines(note.items ?? []))
   for (const template of content.templates ?? []) add('Day templates', template.id, template.name, itemLines(template.items))
   for (const template of content.listTemplates ?? []) {
     add('List templates', template.id, template.name, itemLines(template.items))

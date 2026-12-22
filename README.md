@@ -71,7 +71,7 @@ In the installed app, open **Settings → Recovery & diagnostics → Open recove
 (or open recovery with **Cmd/Ctrl+Shift+P**). Choose a backup or step through **Older** / **Newer**, search its content,
 and use **Copy text** to recover a document by pasting it into your current workspace. Text is selectable for copying individual passages.
 
-The browser includes plans, notes, day and list templates, archived list items, generated lists, and metrics.
+The browser includes plans, notes, ideas, projects and their history, day and list templates, archived list items, generated lists, and metrics.
 It shows plain text, including nested items, without images or rich formatting. It does not restore an entire database.
 Balance retains the latest seven daily backups, created after the first change each day; any retained optimization backups also appear,
 as does the copy Balance makes before setting up or joining sync.

@@ -134,6 +134,9 @@ pub(super) fn read_at(
         let mut content = read_lists_metrics_data(&connection)?;
         content["plans"] = json!(read_plans(&connection)?);
         content["templates"] = json!(read_templates(&connection)?);
+        for collection in ["ideaBuckets", "projectHistoryNotes"] {
+            content[collection] = read_entity_collection(&connection, collection)?;
+        }
         Ok(content)
     })();
     content.map_err(|_| "This backup's content could not be read. It may be damaged or use an unsupported schema.".into())
