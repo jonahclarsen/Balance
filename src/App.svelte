@@ -125,7 +125,7 @@
   import { keepBelowPinnedParents, scrollMovedItemsIntoView, type ItemRowKind } from './lib/itemScroll'
   import { focusTaskBelow, focusTaskById, TASK_COMPLETION_FOCUS_EVENT, type TaskCaretOffsets, type TaskCompletionFocusDetail } from './lib/taskCompletionFocus'
   import { rememberFocusReturn, type FocusReturn } from './lib/focusReturn'
-  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listRowSourceItemId, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
+  import { buildItemTimeWarnings, createPlanItem, DEFAULT_DAILY_REMINDER, defaultPlanItemTimeRange, defaultTemplateItemTimeRange, escapeHTML, expectedWordCount, formatMinutes, formatPlanTitle, generatedPlanForDate, hasActiveTimeRange, htmlToClipboardText, isUnwrittenNote, itemLinkFromURL, linkifyItemText, listRowSourceItemId, listTemplateQuizSteps, MAX_TIMELINE_MINUTES, MIN_LIST_ITEM_PROBABILITY, processUncheckedTasksDate, renderItemDisplayHTML, sanitizeInlineHTML, templateQuizSteps, todayISO, totalWordCount, updatePlanItem, updateTemplateItem, type ItemLink, type TemplateQuizStep, type TemplateReviewKind } from './lib/planner'
   import { hexToPickerColor, pickerColorToHex, type PickerColor } from './lib/colors'
   import { automaticSyncStatus, requestSync, startAutomaticSync } from './lib/syncScheduler'
   import { DEFAULT_DATABASE_LOADING_MESSAGES, replicatedDayTheme } from './lib/preferences'
@@ -179,6 +179,7 @@
   const MACOS_ALT_SHORTCUT_EVENT = 'balance-macos-alt-shortcut'
   const TIME_KEYBOARD_STEP_MINUTES = 15
   const TIME_KEYBOARD_MERGE_WINDOW_MS = 1500
+  const PROBABILITY_KEYBOARD_MERGE_WINDOW_MS = 1500
   const COLOR_SCHEME_OPTIONS: ReadonlyArray<{
     id: ColorSchemePreference
     name: string
@@ -5179,9 +5180,9 @@ return rows`
     return focusedItemId ? [focusedItemId] : []
   }
 
-  function patchSelectedTimeItem(
-    itemId: Id,
-    patch: Pick<Partial<PlanItem>, 'startMinutes' | 'endMinutes' | 'timeHidden'>,
+  // One undo entry for the whole selection.
+  function patchSelectedTimeItems(
+    patches: { itemId: Id; patch: Pick<Partial<PlanItem>, 'startMinutes' | 'endMinutes' | 'timeHidden'> }[],
     mergeKey?: string,
   ) {
     const surface = activeItemSurface()
@@ -5192,8 +5193,8 @@ return rows`
       ? { mergeKey, mergeWindowMs: TIME_KEYBOARD_MERGE_WINDOW_MS }
       : undefined
 
-    if (surface === 'plan') taskActions(containerId).patchPlanItem(containerId, itemId, patch, options)
-    else if (surface === 'day-template') plannerStore.patchTemplateItem(containerId, itemId, patch, options)
+    if (surface === 'plan') taskActions(containerId).patchPlanItems(containerId, patches, options)
+    else if (surface === 'day-template') plannerStore.patchTemplateItems(containerId, patches, options)
   }
 
   function toggleItemTimes(itemIds: Id[]) {
@@ -5201,18 +5202,23 @@ return rows`
     const items = timeItemsForIds(itemIds)
     if ((surface !== 'plan' && surface !== 'day-template') || items.length === 0) return
 
-    const removeTimes = items.every(hasActiveTimeRange)
-
-    for (const item of items) {
-      if (removeTimes) {
-        patchSelectedTimeItem(item.id, { startMinutes: null, endMinutes: null, timeHidden: null })
-      } else if (!hasActiveTimeRange(item)) {
-        const range = surface === 'plan'
-          ? defaultPlanItemTimeRange(activeTasks?.items ?? [], item.id, activeTasks?.date)
-          : defaultTemplateItemTimeRange(selectedTemplate?.items ?? [], item.id)
-        patchSelectedTimeItem(item.id, { ...range, timeHidden: null })
-      }
+    if (items.every(hasActiveTimeRange)) {
+      patchSelectedTimeItems(items.map((item) => ({ itemId: item.id, patch: { startMinutes: null, endMinutes: null, timeHidden: null } })))
+      return
     }
+
+    // Each item starts from the times just given to the ones above it.
+    let planItems = activeTasks?.items ?? []
+    let templateItems = selectedTemplate?.items ?? []
+    patchSelectedTimeItems(items.filter((item) => !hasActiveTimeRange(item)).map(({ id }) => {
+      const range = surface === 'plan'
+        ? defaultPlanItemTimeRange(planItems, id, activeTasks?.date)
+        : defaultTemplateItemTimeRange(templateItems, id)
+      const patch = { ...range, timeHidden: null }
+      if (surface === 'plan') planItems = updatePlanItem(planItems, id, (item) => ({ ...item, ...patch }))
+      else templateItems = updateTemplateItem(templateItems, id, (item) => ({ ...item, ...patch }))
+      return { itemId: id, patch }
+    }))
   }
 
   function focusedProbabilityItemId(): Id | null {
@@ -5229,21 +5235,24 @@ return rows`
       ? document.activeElement.dataset.templateOptionTextInputId
       : undefined
     if (activeItemSurface() === 'day-template' && selectedTemplate) {
-      for (const item of collectSelectedTimeItems(selectedTemplate.items, new Set(itemIds))) {
+      const changes = collectSelectedTimeItems(selectedTemplate.items, new Set(itemIds)).flatMap((item) => {
         const option = focusedOptionId ? item.options.find((option) => option.id === focusedOptionId) : item.options[0]
-        if (!option) continue
-        const probability = Math.max(0, Math.min(100, option.probability + delta))
-        if (probability !== option.probability) {
-          plannerStore.patchTemplateOption(selectedTemplate.id, item.id, option.id, { probability })
-        }
-      }
+        return option ? [{ itemId: item.id, optionId: option.id, probability: Math.max(0, Math.min(100, option.probability + delta)) }] : []
+      })
+      plannerStore.patchTemplateOptionProbabilities(selectedTemplate.id, changes, {
+        mergeKey: `day-template-probability-keyboard:${selectedTemplate.id}`,
+        mergeWindowMs: PROBABILITY_KEYBOARD_MERGE_WINDOW_MS,
+      })
     } else if (activeItemSurface() === 'list-template' && selectedListTemplate) {
       for (const itemId of itemIds) {
         const item = findListTemplateItem(selectedListTemplate.items, (item) => item.id === itemId)
         if (!item) continue
         const probability = Math.max(MIN_LIST_ITEM_PROBABILITY, Math.min(100, item.probability + delta))
         if (probability !== item.probability) {
-          plannerStore.patchListTemplateItem(selectedListTemplate.id, item.id, { probability })
+          plannerStore.patchListTemplateItem(selectedListTemplate.id, item.id, { probability }, {
+            mergeKey: `list-template-probability-keyboard:${selectedListTemplate.id}:${itemIds.join(',')}`,
+            mergeWindowMs: PROBABILITY_KEYBOARD_MERGE_WINDOW_MS,
+          })
         }
       }
     }
@@ -5266,7 +5275,8 @@ return rows`
         )
       : delta
 
-    for (const item of timedItems) {
+    // Unchanged items stay in, so every repeat of the shortcut patches the same set.
+    patchSelectedTimeItems(timedItems.map((item) => {
       const startMinutes = endpoint === 'both'
         ? item.startMinutes + adjustedDelta
         : endpoint === 'start'
@@ -5278,14 +5288,8 @@ return rows`
           ? Math.min(MAX_TIMELINE_MINUTES, Math.max(item.endMinutes + delta, item.startMinutes + TIME_KEYBOARD_STEP_MINUTES))
           : item.endMinutes
 
-      if (startMinutes === item.startMinutes && endMinutes === item.endMinutes) continue
-
-      patchSelectedTimeItem(
-        item.id,
-        { startMinutes, endMinutes },
-        `${surface}-item-time-keyboard:${activeItemContainerId()}:${item.id}:${endpoint}`,
-      )
-    }
+      return { itemId: item.id, patch: { startMinutes, endMinutes } }
+    }), `${surface}-item-time-keyboard:${activeItemContainerId()}:${endpoint}`)
   }
 
   function planContainingItem(itemId: Id): TaskContainer | undefined {
@@ -7729,6 +7733,7 @@ return rows`
                     {timeWarnings}
                     planId={plan.id}
                     patchItem={plannerStore.patchPlanItem}
+                    patchItems={plannerStore.patchPlanItems}
                     patchItemsDone={plannerStore.patchPlanItemsDone}
                     toggleSelectedDone={toggleSelectedPlanItemsDone}
                     splitItem={plannerStore.splitPlanItem}
@@ -7852,6 +7857,8 @@ return rows`
                 timeWarnings={selectedTemplateTimeWarnings}
                 templateId={selectedTemplate.id}
                 patchItem={plannerStore.patchTemplateItem}
+                patchItems={plannerStore.patchTemplateItems}
+                patchOptionProbabilities={plannerStore.patchTemplateOptionProbabilities}
                 splitItem={plannerStore.splitTemplateItem}
                 backspaceOptionAtStart={plannerStore.backspaceTemplateOptionAtStart}
                 deleteItem={plannerStore.deleteTemplateItem}

@@ -252,6 +252,17 @@ type TextChangeOptions = {
   mergeWindowMs?: number
 }
 
+// One edit to several rows of a tree. The caller's merge key names the gesture;
+// every step of it must patch the same rows and fields, since the last step
+// replaces the stored ones before it.
+type ItemPatch<T> = { itemId: Id; patch: Partial<T> }
+
+function multiItemMergeOptions(ids: Id[], options: TextChangeOptions): CommitOptions {
+  return options.mergeKey
+    ? { mergeKey: `${options.mergeKey}:${ids.join(',')}`, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
+    : {}
+}
+
 type HistoryEntry = {
   operationId: string
   operationType: string
@@ -1451,6 +1462,22 @@ function createPlannerStore() {
       }), mergeOptions)
     },
 
+    // Patches several tasks as one undo entry, for their times. The batch reuses
+    // the single-task primitive so older clients replay it unchanged.
+    patchPlanItems(planId: Id, patches: ItemPatch<Omit<PlanItem, 'id' | 'children' | 'done'>>[], options: TextChangeOptions = {}) {
+      if (patches.length === 1) {
+        plannerStore.patchPlanItem(planId, patches[0].itemId, patches[0].patch, options)
+        return
+      }
+      const plan = get(store).plans.find((candidate) => candidate.id === planId)
+      if (!plan || patches.length === 0) return
+      const operations = patches.map((patch) => ({ type: 'patch_plan_item', payload: { planId, planDate: plan.date, ...patch } }))
+      commit('batch', { action: 'patch_plan_items', operations }, (state) => updatePlan(state, planId, (current) => {
+        const items = patches.reduce((tree, { itemId, patch }) => updatePlanItem(tree, itemId, (item) => applyPatch(item, patch)), current.items)
+        return items === current.items ? current : { ...current, items }
+      }), multiItemMergeOptions(patches.map(({ itemId }) => itemId), options))
+    },
+
     patchPlanItemsDone(planId: Id, itemIds: Id[], done: boolean) {
       if (itemIds.length === 0) return
 
@@ -1875,12 +1902,28 @@ function createPlannerStore() {
           ? { mergeKey: options.mergeKey, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
           : {}
       commit('patch_template_item', { templateId, itemId, patch }, (state) =>
-        updateTemplate(state, templateId, (template) => ({
-          ...template,
-          updatedAt: nowISO(),
-          items: updateTemplateItem(template.items, itemId, (item) => ({ ...item, ...patch })),
-        })),
+        updateTemplate(state, templateId, (template) => {
+          const items = updateTemplateItem(template.items, itemId, (item) => applyPatch(item, patch))
+          return items === template.items ? template : { ...template, updatedAt: nowISO(), items }
+        }),
         mergeOptions,
+      )
+    },
+
+    // Patches several rows as one undo entry, like patchPlanItems.
+    patchTemplateItems(templateId: Id, patches: ItemPatch<TemplateItem>[], options: TextChangeOptions = {}) {
+      if (patches.length === 1) {
+        plannerStore.patchTemplateItem(templateId, patches[0].itemId, patches[0].patch, options)
+        return
+      }
+      if (patches.length === 0) return
+      const operations = patches.map((patch) => ({ type: 'patch_template_item', payload: { templateId, ...patch } }))
+      commit('batch', { action: 'patch_template_items', operations }, (state) =>
+        updateTemplate(state, templateId, (template) => {
+          const items = patches.reduce((tree, { itemId, patch }) => updateTemplateItem(tree, itemId, (item) => applyPatch(item, patch)), template.items)
+          return items === template.items ? template : { ...template, updatedAt: nowISO(), items }
+        }),
+        multiItemMergeOptions(patches.map(({ itemId }) => itemId), options),
       )
     },
 
@@ -2173,6 +2216,28 @@ function createPlannerStore() {
       )
     },
 
+    // Sets the odds of one or more options as one undo entry.
+    patchTemplateOptionProbabilities(
+      templateId: Id,
+      changes: { itemId: Id; optionId: Id; probability: number }[],
+      options: TextChangeOptions = {},
+    ) {
+      if (changes.length === 0) return
+      const operations = changes.map(({ itemId, optionId, probability }) => ({
+        type: 'patch_template_option', payload: { templateId, itemId, optionId, patch: { probability } },
+      }))
+      commit('batch', { action: 'patch_template_option_probabilities', operations }, (state) =>
+        updateTemplate(state, templateId, (template) => {
+          const items = changes.reduce((tree, { itemId, optionId, probability }) => updateTemplateItem(tree, itemId, (item) =>
+            item.options.some((option) => option.id === optionId && option.probability !== probability)
+              ? { ...item, options: item.options.map((option) => option.id === optionId ? { ...option, probability } : option) }
+              : item), template.items)
+          return items === template.items ? template : { ...template, updatedAt: nowISO(), items }
+        }),
+        multiItemMergeOptions(changes.map(({ optionId }) => optionId), options),
+      )
+    },
+
     deleteTemplateOption(templateId: Id, itemId: Id, optionId: Id) {
       commit('delete_template_option', { templateId, itemId, optionId }, (state) =>
         updateTemplate(state, templateId, (template) => ({
@@ -2292,6 +2357,13 @@ function createPlannerStore() {
             const touched = renamed === project ? project : { ...renamed, updatedAt: nowISO() }
             return patch.done === undefined ? touched : withProjectDone(touched, patch.done)
           }), mergeOptions)
+      },
+
+      patchPlanItems(projectId: Id, patches: ItemPatch<Omit<PlanItem, 'id' | 'children' | 'done'>>[], options: TextChangeOptions = {}) {
+        const ids = patches.map(({ itemId }) => itemId)
+        commitEntities('patch_project_tasks', { projectId, itemIds: ids }, (state) =>
+          updateProjectRecord(state, projectId, (project) => withEditedTasks(project, patches.reduce((tree, { itemId, patch }) =>
+            updatePlanItem(tree, itemId, (item) => applyPatch(item, patch)), projectTasks(project)))), multiItemMergeOptions(ids, options))
       },
 
       patchPlanItemsDone(projectId: Id, itemIds: Id[], done: boolean) {

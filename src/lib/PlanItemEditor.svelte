@@ -39,6 +39,12 @@
     patch: Partial<Omit<PlanItem, 'id' | 'children'>>,
     options?: TextChangeOptions,
   ) => void
+  // Patches several tasks as one undo entry.
+  export let patchItems: ((
+    planId: Id,
+    patches: { itemId: Id; patch: Partial<Omit<PlanItem, 'id' | 'children' | 'done'>> }[],
+    options?: TextChangeOptions,
+  ) => void) | null = null
   export let patchItemsDone: ((planId: Id, itemIds: Id[], done: boolean) => void) | null = null
   export let toggleSelectedDone: ((planId: Id) => boolean | null) | null = null
   export let splitItem: (
@@ -590,7 +596,7 @@
   }
 
   function selectedTimeShiftTargets(): TimeShiftTarget[] | null {
-    if (!selected || selectedItemIds.size < 2) return null
+    if (!patchItems || !selected || selectedItemIds.size < 2) return null
 
     const targets = collectSelectedTimedItems(allItems, selectedItemIds)
     return targets.some((target) => target.itemId === item.id) ? targets : null
@@ -617,12 +623,13 @@
   function shiftSelectedTimeRanges(targets: TimeShiftTarget[], delta: number) {
     const clampedDelta = clampTimeShiftDelta(targets, delta)
 
-    for (const target of targets) {
-      patchItem(planId, target.itemId, {
+    patchItems?.(planId, targets.map((target) => ({
+      itemId: target.itemId,
+      patch: {
         startMinutes: target.startMinutes + clampedDelta,
         endMinutes: target.endMinutes + clampedDelta,
-      })
-    }
+      },
+    })), { mergeKey: `plan-item-times:${planId}`, mergeWindowMs: TIME_DRAG_MERGE_WINDOW_MS })
   }
 
   function clampTimeShiftDelta(targets: TimeShiftTarget[], delta: number) {
@@ -898,6 +905,7 @@
     {planId}
     parentId={item.id}
     {patchItem}
+    {patchItems}
     {patchItemsDone}
     {toggleSelectedDone}
     {splitItem}

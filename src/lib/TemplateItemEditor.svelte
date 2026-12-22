@@ -17,6 +17,7 @@
   }
 
   const TIME_DRAG_MERGE_WINDOW_MS = 1500
+  const PROBABILITY_DRAG_MERGE_WINDOW_MS = 1500
 
   export let item: TemplateItem
   export let allItems: TemplateItem[]
@@ -28,6 +29,17 @@
     templateId: Id,
     itemId: Id,
     patch: Partial<TemplateItem>,
+    options?: TextChangeOptions,
+  ) => void
+  // The next two change several rows as one undo entry.
+  export let patchItems: (
+    templateId: Id,
+    patches: { itemId: Id; patch: Partial<TemplateItem> }[],
+    options?: TextChangeOptions,
+  ) => void
+  export let patchOptionProbabilities: (
+    templateId: Id,
+    changes: { itemId: Id; optionId: Id; probability: number }[],
     options?: TextChangeOptions,
   ) => void
   export let splitItem: (
@@ -147,22 +159,25 @@
     const latestEnd = Math.max(...targets.map((target) => target.endMinutes))
     const clampedDelta = Math.max(-earliestStart, Math.min(delta, MAX_TIMELINE_MINUTES - latestEnd))
 
-    for (const target of targets) {
-      patchItem(templateId, target.itemId, {
+    patchItems(templateId, targets.map((target) => ({
+      itemId: target.itemId,
+      patch: {
         startMinutes: target.startMinutes + clampedDelta,
         endMinutes: target.endMinutes + clampedDelta,
-      })
-    }
+      },
+    })), { mergeKey: `template-item-times:${templateId}`, mergeWindowMs: TIME_DRAG_MERGE_WINDOW_MS })
   }
 
   function handleProbabilityChange(optionIndex: number, probability: number) {
-    const targetIds = selected ? selectedItemIds : new Set([item.id])
-
-    for (const targetId of targetIds) {
-      const targetOption = findTemplateItem(allItems, targetId)?.options[optionIndex]
-      if (!targetOption) continue
-      patchOption(templateId, targetId, targetOption.id, { probability })
-    }
+    const targetIds = selected ? [...selectedItemIds] : [item.id]
+    const changes = targetIds.flatMap((itemId) => {
+      const option = findTemplateItem(allItems, itemId)?.options[optionIndex]
+      return option ? [{ itemId, optionId: option.id, probability }] : []
+    })
+    patchOptionProbabilities(templateId, changes, {
+      mergeKey: `template-option-probability:${templateId}`,
+      mergeWindowMs: PROBABILITY_DRAG_MERGE_WINDOW_MS,
+    })
   }
 
   function findTemplateItem(items: TemplateItem[], itemId: Id): TemplateItem | null {
@@ -537,6 +552,8 @@
             {templateId}
             parentId={item.id}
             {patchItem}
+            {patchItems}
+            {patchOptionProbabilities}
             {splitItem}
             {backspaceOptionAtStart}
             {deleteItem}
