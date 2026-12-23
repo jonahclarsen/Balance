@@ -1,21 +1,30 @@
 // Maven Central rate-limits shared GitHub runner IPs (HTTP 429), and release
-// tags start with an empty Gradle cache. Ask Google's mirror of Central first;
-// anything it lacks still falls through to the project's own repositories.
+// tags start with an empty Gradle cache. Send every Central request to Google's
+// mirror instead. Rewriting the URL, rather than adding a repository, holds
+// wherever a script declares mavenCentral(): Tauri's root allprojects block
+// declares it for subprojects before their beforeProject hook runs.
+// The mirror can lag Central by some hours for newly published versions.
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
-def addMirror = { repositories ->
-    repositories.maven {
-        name = 'CentralMirror'
-        url = mirror
+def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org']
+def useMirror = { repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url?.host in centralHosts) repository.url = mirror
     }
 }
 
 beforeSettings { settings ->
-    addMirror(settings.pluginManagement.repositories)
+    // The plugin portal redirects Central artifacts to Central, so ask the mirror first.
+    settings.pluginManagement.repositories.maven {
+        name = 'CentralMirror'
+        url = mirror
+    }
     // Declaring any plugin repository drops this default.
     settings.pluginManagement.repositories.gradlePluginPortal()
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
 }
 
 beforeProject { project ->
-    addMirror(project.buildscript.repositories)
-    addMirror(project.repositories)
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
 }
