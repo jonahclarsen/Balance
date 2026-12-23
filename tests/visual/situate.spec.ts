@@ -49,16 +49,18 @@ test('a mode can be turned off for a few minutes and turns back on by itself', a
   await expect(page.getByRole('button',{name:'Turn off Dolo',exact:true})).toBeVisible()
 })
 
-test('Enter answers yes and first characters choose the length', async ({page}) => {
+test('Y answers yes, Enter does not, and number keys choose the length', async ({page}) => {
   const quiz=page.getByRole('dialog',{name:'Dolo quiz',exact:true})
   const off=page.getByRole('button',{name:'Turn off Dolo',exact:true})
   const on=page.getByRole('button',{name:'Turn on Dolo',exact:true})
-  for (const [key,minutes] of [['5',5],['1',15],['6',60],['u',0]] as const) {
+  for (const [key,minutes] of [['1',5],['2',15],['3',60],['4',0]] as const) {
     await off.click()
     await expect(quiz.getByRole('heading',{level:2})).toBeVisible()
+    // Enter must not answer, nor press the button behind the quiz.
     await page.keyboard.press('Enter')
+    await expect(quiz.getByRole('button',{name:'Yes',exact:true})).toBeVisible()
+    await page.keyboard.press('y')
     await expect(quiz.getByRole('heading',{name:'How long?'})).toBeVisible()
-    // Another Enter must not press the button behind the quiz.
     await page.keyboard.press('Enter')
     await expect(quiz.getByRole('heading',{name:'How long?'})).toBeVisible()
     await page.keyboard.press(key)

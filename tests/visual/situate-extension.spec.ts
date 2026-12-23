@@ -6,7 +6,7 @@ test('extension hides blocked content and restores it after a pass without readi
   await page.evaluate(() => {
     const testWindow=window as unknown as { chrome:object; situateBlocked:boolean }
     testWindow.situateBlocked=true
-    testWindow.chrome={runtime:{sendMessage:async()=>({ready:true,blocked:testWindow.situateBlocked ? [{mode:'touch-grass',name:'Touch grass',target:''}] : []})}}
+    testWindow.chrome={runtime:{sendMessage:async()=>({ready:true,blocked:testWindow.situateBlocked ? [{mode:'touch-grass',name:'Touch grass',target:''},{mode:'dolo',name:'Dolo',target:''}] : []})}}
   })
   await page.addScriptTag({path:resolve('integrations/situate/chrome/content.js')})
   await expect(page.locator('#balance-situate-gate')).toBeVisible()
@@ -35,6 +35,17 @@ test('extension hides blocked content and restores it after a pass without readi
     return {allowed,received,gateAllowed}
   })
   expect(keyboard).toEqual({allowed:[true,true,true,true,true,true,false],received:['Enter'],gateAllowed:true})
+  // Enter opens the first quiz listed. The gate's shadow root is closed, so record the link it clicks.
+  await page.evaluate(() => {
+    const opened:string[]=[]
+    ;(window as unknown as {opened:string[]}).opened=opened
+    HTMLAnchorElement.prototype.click=function() { opened.push(this.href) }
+    document.documentElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+  })
+  await page.keyboard.press('Enter')
+  const opened=await page.evaluate(() => (window as unknown as {opened:string[]}).opened)
+  expect(opened).toHaveLength(1)
+  expect(new URL(opened[0]).searchParams.get('mode')).toBe('touch-grass')
   await page.evaluate(() => {
     const body=document.createElement('body')
     body.innerHTML='<h1>Synthetic private content</h1><button>Replacement control</button>'

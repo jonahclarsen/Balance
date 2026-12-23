@@ -161,10 +161,9 @@
     {
       title: 'Situate quiz',
       shortcuts: [
-        { keys: ['Y'], label: 'Yes', alt: ['enter'] },
-        { keys: ['N'], label: 'No' },
-        { keys: ['5 / 1 / 6'], label: 'Pass for 5 / 15 / 60 minutes' },
-        { keys: ['U / N'], label: 'Pass until the mode turns back on / with no limit' },
+        { keys: ['Y / N'], label: 'Yes / No' },
+        { keys: ['1 / 2 / 3'], label: 'Pass for 5 / 15 / 60 minutes' },
+        { keys: ['4'], label: 'Pass until the mode turns back on / with no limit' },
       ],
     },
     {
