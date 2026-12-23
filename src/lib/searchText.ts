@@ -13,5 +13,7 @@ export function foldCharacters(value: string): string {
 }
 
 export function foldSearchText(value: string): string {
+  // Lowercase ASCII, digits and punctuation already have the searched form.
+  if (!/[A-Z]|[^\x00-\x7f]/.test(value)) return value
   return foldCharacters(value).replace(/\s+/g, ' ')
 }
