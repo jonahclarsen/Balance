@@ -5,7 +5,6 @@
   import VoiceIdeaModal from './VoiceIdeaModal.svelte'
   import IdeaReviewCadence from './IdeaReviewCadence.svelte'
   import { RowSelection } from './rowSelection'
-  import TaskListRing from './TaskListRing.svelte'
   import WindowedItems from './WindowedItems.svelte'
   import { provideItemWindowing } from './itemWindowing'
   import VoiceRecordControls from './VoiceRecordControls.svelte'
@@ -849,7 +848,6 @@
 
     <section class="idea-group-pane" data-idea-pane={activeGroup} data-balance-link={`balance://idea-group/${activeGroup}`} aria-label={activeMeta.label}>
       <div class="list-panel idea-group-list" data-plan-item-scope={groupsByKind[activeGroup].id}>
-        <TaskListRing />
         <button class="add-row add-row-top" type="button" on:click={() => { void addItem(groupsByKind[activeGroup].id) }}>+ Add item</button>
         <div class="idea-group-scroll">
           {#key activeGroup}

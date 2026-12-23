@@ -7784,7 +7784,7 @@ return rows`
         </header>
 
         <RecentDayPlans {plans} activePlanId={activePlan?.id ?? null} let:plan let:planId let:planDate let:timeWarnings>
-          <div class="list-panel" data-plan-item-scope={planId}>
+          <div class="list-panel ringed" data-plan-item-scope={planId}>
             <TaskListRing />
                 {#snippet todayTask(item: PlanItem)}
                   <PlanItemEditor

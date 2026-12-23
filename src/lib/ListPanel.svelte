@@ -496,7 +496,7 @@
 </script>
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-<div class="list-panel checklist-panel" data-balance-link={`balance://list/${instance.id}`} role="list" bind:this={panel} on:keydown={handleKeydown} on:pointerdown={(event) => (pressY = event.clientY)}>
+<div class="list-panel ringed checklist-panel" data-balance-link={`balance://list/${instance.id}`} role="list" bind:this={panel} on:keydown={handleKeydown} on:pointerdown={(event) => (pressY = event.clientY)}>
    <TaskListRing />
   {#if instance.items.length === 0}
     <p class="empty">This list generated no items.</p>
