@@ -141,6 +141,7 @@
         timeWarnings={buildItemTimeWarnings(root.children)}
         planId={project.id}
         patchItem={tasks.patchPlanItem}
+        patchItems={tasks.patchPlanItems}
         patchItemsDone={tasks.patchPlanItemsDone}
         toggleSelectedDone={selection.toggleDone}
         splitItem={tasks.splitPlanItem}

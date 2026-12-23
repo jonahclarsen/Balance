@@ -31,6 +31,7 @@ import {
   createTemplateOption,
   findTemplateItem,
   DEFAULT_DAILY_REMINDER,
+  childrenMovedBeforeMerge,
   backspacePlanItemAtStart as backspacePlanItemAtStartInTree,
   backspaceTemplateOptionAtStart as backspaceTemplateOptionAtStartInTree,
   calendarDateISO,
@@ -287,6 +288,23 @@ type TextChangeOptions = {
   mergeHistory?: boolean
   mergeKey?: string
   mergeWindowMs?: number
+}
+
+// One edit to several rows of a tree. The caller's merge key names the gesture;
+// every step of it must patch the same rows and fields, since the last step
+// replaces the stored ones before it.
+type ItemPatch<T> = { itemId: Id; patch: Partial<T> }
+
+function multiItemMergeOptions(ids: Id[], options: TextChangeOptions): CommitOptions {
+  return options.mergeKey
+    ? { mergeKey: `${options.mergeKey}:${ids.join(',')}`, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
+    : {}
+}
+
+// A merge whose children move first is a batch of existing primitives, so older
+// clients replay it unchanged.
+function backspaceOperation(type: string, payload: object, moves: { type: string; payload: object }[]): [string, object] {
+  return moves.length === 0 ? [type, payload] : ['batch', { action: type, operations: [...moves, { type, payload }] }]
 }
 
 type HistoryEntry = {
@@ -1496,6 +1514,22 @@ function createPlannerStore() {
       }), mergeOptions)
     },
 
+    // Patches several tasks as one undo entry, for their times. The batch reuses
+    // the single-task primitive so older clients replay it unchanged.
+    patchPlanItems(planId: Id, patches: ItemPatch<Omit<PlanItem, 'id' | 'children' | 'done'>>[], options: TextChangeOptions = {}) {
+      if (patches.length === 1) {
+        plannerStore.patchPlanItem(planId, patches[0].itemId, patches[0].patch, options)
+        return
+      }
+      const plan = get(store).plans.find((candidate) => candidate.id === planId)
+      if (!plan || patches.length === 0) return
+      const operations = patches.map((patch) => ({ type: 'patch_plan_item', payload: { planId, planDate: plan.date, ...patch } }))
+      commit('batch', { action: 'patch_plan_items', operations }, (state) => updatePlan(state, planId, (current) => {
+        const items = patches.reduce((tree, { itemId, patch }) => updatePlanItem(tree, itemId, (item) => applyPatch(item, patch)), current.items)
+        return items === current.items ? current : { ...current, items }
+      }), multiItemMergeOptions(patches.map(({ itemId }) => itemId), options))
+    },
+
     patchPlanItemsDone(planId: Id, itemIds: Id[], done: boolean) {
       if (itemIds.length === 0) return
 
@@ -1583,9 +1617,12 @@ function createPlannerStore() {
       const removedItemId = result.operation.action === 'delete_previous' ? result.operation.previousId : itemId
       const items = completeParentsAfterPlanItemRemoval(plan.items, result.items, [removedItemId], completedParentIds)
 
+      const payload = { planId, planDate: plan.date, itemId, ...result.operation, completedParentIds }
+      const movedIds = result.operation.action === 'merge' ? childrenMovedBeforeMerge(plan.items, result.operation.previousId, itemId) : []
       commit(
-        'backspace_plan_item_at_start',
-        { planId, itemId, ...result.operation, completedParentIds },
+        ...backspaceOperation('backspace_plan_item_at_start', payload, movedIds.map((sourceId) => ({
+          type: 'move_plan_item', payload: { planId, planDate: plan.date, sourceId, targetId: itemId, placement: 'before' },
+        }))),
         (state) =>
           updatePlan(state, planId, (candidate) =>
             candidate.id === plan.id ? { ...candidate, items } : candidate,
@@ -1916,12 +1953,28 @@ function createPlannerStore() {
           ? { mergeKey: options.mergeKey, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
           : {}
       commit('patch_template_item', { templateId, itemId, patch }, (state) =>
-        updateTemplate(state, templateId, (template) => ({
-          ...template,
-          updatedAt: nowISO(),
-          items: updateTemplateItem(template.items, itemId, (item) => ({ ...item, ...patch })),
-        })),
+        updateTemplate(state, templateId, (template) => {
+          const items = updateTemplateItem(template.items, itemId, (item) => applyPatch(item, patch))
+          return items === template.items ? template : { ...template, updatedAt: nowISO(), items }
+        }),
         mergeOptions,
+      )
+    },
+
+    // Patches several rows as one undo entry, like patchPlanItems.
+    patchTemplateItems(templateId: Id, patches: ItemPatch<TemplateItem>[], options: TextChangeOptions = {}) {
+      if (patches.length === 1) {
+        plannerStore.patchTemplateItem(templateId, patches[0].itemId, patches[0].patch, options)
+        return
+      }
+      if (patches.length === 0) return
+      const operations = patches.map((patch) => ({ type: 'patch_template_item', payload: { templateId, ...patch } }))
+      commit('batch', { action: 'patch_template_items', operations }, (state) =>
+        updateTemplate(state, templateId, (template) => {
+          const items = patches.reduce((tree, { itemId, patch }) => updateTemplateItem(tree, itemId, (item) => applyPatch(item, patch)), template.items)
+          return items === template.items ? template : { ...template, updatedAt: nowISO(), items }
+        }),
+        multiItemMergeOptions(patches.map(({ itemId }) => itemId), options),
       )
     },
 
@@ -1966,9 +2019,11 @@ function createPlannerStore() {
       const result = backspaceTemplateOptionAtStartInTree(template.items, itemId, optionId)
       if (!result) return null
 
+      const movedIds = result.operation.action === 'merge' ? childrenMovedBeforeMerge(template.items, result.operation.previousItemId, itemId) : []
       commit(
-        'backspace_template_option_at_start',
-        { templateId, itemId, optionId, ...result.operation },
+        ...backspaceOperation('backspace_template_option_at_start', { templateId, itemId, optionId, ...result.operation }, movedIds.map((sourceId) => ({
+          type: 'move_template_item', payload: { templateId, sourceId, targetId: itemId, placement: 'before' },
+        }))),
         (state) =>
           updateTemplate(state, templateId, (candidate) =>
             candidate.id === template.id
@@ -2214,6 +2269,28 @@ function createPlannerStore() {
       )
     },
 
+    // Sets the odds of one or more options as one undo entry.
+    patchTemplateOptionProbabilities(
+      templateId: Id,
+      changes: { itemId: Id; optionId: Id; probability: number }[],
+      options: TextChangeOptions = {},
+    ) {
+      if (changes.length === 0) return
+      const operations = changes.map(({ itemId, optionId, probability }) => ({
+        type: 'patch_template_option', payload: { templateId, itemId, optionId, patch: { probability } },
+      }))
+      commit('batch', { action: 'patch_template_option_probabilities', operations }, (state) =>
+        updateTemplate(state, templateId, (template) => {
+          const items = changes.reduce((tree, { itemId, optionId, probability }) => updateTemplateItem(tree, itemId, (item) =>
+            item.options.some((option) => option.id === optionId && option.probability !== probability)
+              ? { ...item, options: item.options.map((option) => option.id === optionId ? { ...option, probability } : option) }
+              : item), template.items)
+          return items === template.items ? template : { ...template, updatedAt: nowISO(), items }
+        }),
+        multiItemMergeOptions(changes.map(({ optionId }) => optionId), options),
+      )
+    },
+
     deleteTemplateOption(templateId: Id, itemId: Id, optionId: Id) {
       commit('delete_template_option', { templateId, itemId, optionId }, (state) =>
         updateTemplate(state, templateId, (template) => ({
@@ -2333,6 +2410,13 @@ function createPlannerStore() {
             const touched = renamed === project ? project : { ...renamed, updatedAt: nowISO() }
             return patch.done === undefined ? touched : withProjectDone(touched, patch.done)
           }), mergeOptions)
+      },
+
+      patchPlanItems(projectId: Id, patches: ItemPatch<Omit<PlanItem, 'id' | 'children' | 'done'>>[], options: TextChangeOptions = {}) {
+        const ids = patches.map(({ itemId }) => itemId)
+        commitEntities('patch_project_tasks', { projectId, itemIds: ids }, (state) =>
+          updateProjectRecord(state, projectId, (project) => withEditedTasks(project, patches.reduce((tree, { itemId, patch }) =>
+            updatePlanItem(tree, itemId, (item) => applyPatch(item, patch)), projectTasks(project)))), multiItemMergeOptions(ids, options))
       },
 
       patchPlanItemsDone(projectId: Id, itemIds: Id[], done: boolean) {
