@@ -26,8 +26,7 @@ ran long in the 400 ms after the key press.
 | Sorter: done | late frames | 80 ms | 58 ms |
 | Sorter: undo | late frames | 49 ms | 39 ms |
 
-Plain copy and paste did not change: a copy takes 1 ms of work and a paste is
-on screen in about 30 ms. Typing, checking, startup, and opening Notes and
+Plain copy and paste did not change in this pass (the second one below did). Typing, checking, startup, and opening Notes and
 Quizzes are also flat. Opening Ideas went from 64 to 73 ms, because Today now
 stays mounted behind it.
 
@@ -78,3 +77,65 @@ pixels in the corners of Iridescent's task-list ring (at most 10/255).
 - Creating row components is nearly all of Today's first mount.
 - A search with about 1,700 results takes about 200 ms to open, mostly rows.
 - The Notes list builds every card while its menu is closed.
+
+# Second pass: copy, cut and paste
+
+Measured in a real WKWebView on the same shared M1 (1728x1000@2x, Iridescent,
+160 tasks and 96 subtasks, native clipboard, synthetic data), main and the
+branch alternating. "On screen" is from the key press to the presented frame.
+About 9 ms of each figure is waiting for the 60 Hz display: a change that costs
+nothing also takes that long.
+
+| Step | Before | After |
+| --- | --- | --- |
+| Paste at the caret | 42 ms | 31 ms |
+| Paste three selected rows | 37 ms | 30 ms |
+| Cut | 47 ms | 28 ms |
+| Paste after a cut | 37 ms | 29 ms |
+| New task | 38 ms | 25 ms |
+| Select a row with Shift+Arrow | 29 ms | 20 ms |
+
+Those times are noisy. Processor work per action is steadier (web process plus
+GPU process, idle animation subtracted, median of 9):
+
+| Step | Before | After |
+| --- | --- | --- |
+| Paste and delete | 56 ms | 34 ms |
+| New task and undo | 78 ms | 42 ms |
+| Select down and up | 43 ms | 27 ms |
+| Arrow down and up | 49 ms | 20 ms |
+
+## What changed
+
+- **Rows wake alone.** A legacy Svelte `{#each}` treats every item as changed
+  when the list changes. `WindowedItems` and `EachItem` use runes, so a row wakes
+  only when its own object is replaced. `RowSelection` tells only the rows whose
+  selection changed, and `RetainedDay` holds a day's IDs and warnings as state.
+  A paste makes 60,000 calls, down from 161,000.
+- **Task-list ring.** A conic gradient on a box as tall as the list is slow to
+  draw. `TaskListRing` draws four edges with linear gradients whose stops hit the
+  same colors. It comes before the rows: after them, WebKit gives each edge a
+  layer as tall as the list, because the focused row has its own layer.
+- **Row layers.** `opacity` on the drag dots gave every row a layer. The alpha is
+  now in the color. The clock and chevron icons no longer clip.
+- **Search.** Lowercase ASCII skips Unicode folding, a repeated line is scored
+  once, and results stack without nested grids. Opening 1,660 results went from
+  134 to 95 ms, and a date search from 126 to 62 ms.
+- **Notes.** Cards use normal flow and stop building a preview at 90 characters:
+  opening Notes went from 100 to 80 ms. Copying 650 numbered lines went from 24 to
+  15 ms.
+- **Projects.** The excerpt layout uses a class instead of four `:has()` rules:
+  filtering went from 43 to 25 ms.
+- **Reference warm-up** after launch uses a third less processor time.
+
+## Tried and dropped
+
+- `content-visibility: auto` on rows saves 6-8 ms, but scroll positions can jump.
+- One size container per row costs about a fifth of a paste. Rows need it to
+  adapt to their own width.
+- Removing blur, the panel shadow, clip paths, transitions or sticky parents: no
+  repeatable gain for paste.
+- Masking only the ring's corners: the gradient is the cost, not the mask.
+- Leaving hidden toolbars out of Project History: typing got slower.
+- Hiding or delaying the Notes list: Notes opens faster, its menu opens slower.
+- Skipping scroll restoration between pages: the layout only moves later.
