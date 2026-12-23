@@ -1,0 +1,21 @@
+// Maven Central rate-limits shared GitHub runner IPs (HTTP 429), and release
+// tags start with an empty Gradle cache. Ask Google's mirror of Central first;
+// anything it lacks still falls through to the project's own repositories.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def addMirror = { repositories ->
+    repositories.maven {
+        name = 'CentralMirror'
+        url = mirror
+    }
+}
+
+beforeSettings { settings ->
+    addMirror(settings.pluginManagement.repositories)
+    // Declaring any plugin repository drops this default.
+    settings.pluginManagement.repositories.gradlePluginPortal()
+}
+
+beforeProject { project ->
+    addMirror(project.buildscript.repositories)
+    addMirror(project.repositories)
+}

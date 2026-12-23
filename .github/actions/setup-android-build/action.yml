@@ -39,6 +39,15 @@ runs:
         # Tag caches are useful for reruns of a failed or benchmarked release.
         cache-read-only: false
 
+    - name: Download Maven dependencies from a Central mirror, with longer retries
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.gradle/init.d"
+        cp .github/scripts/ci-maven-mirror.init.gradle "$HOME/.gradle/init.d/"
+        # Gradle's default 3 attempts give up on a rate limit (429) after about
+        # 3 seconds. Its backoff doubles from 1 s, so 8 attempts span about 2 minutes.
+        echo 'systemProp.org.gradle.internal.repository.max.tentatives=8' >> "$HOME/.gradle/gradle.properties"
+
     - name: Select the installed Android SDK and NDK
       shell: bash
       run: |
