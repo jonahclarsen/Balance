@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Disposable CI emulator only. Reinstall its own debug APK through the exact
-# PackageInstaller path used by the Update button; no GitHub download or real data.
+# PackageInstaller path used by the Update button, rebuilt from a patch against
+# the installed copy; no GitHub download or real data.
 set -euo pipefail
 PKG=app.balance.local.debug
 
@@ -25,6 +26,8 @@ adb_retry install -r balance-debug.apk
 adb_retry shell am force-stop --user 0 "$PKG"
 adb_retry shell run-as "$PKG" mkdir -p files
 BEFORE_PATH="$(adb_retry shell pm path --user 0 "$PKG" | tr -d '\r')"
+adb_retry push balance-debug.patch /data/local/tmp/updater-ci.patch
+adb_retry shell run-as "$PKG" cp /data/local/tmp/updater-ci.patch files/updater-ci.patch
 adb_retry shell run-as "$PKG" touch files/updater-ci-selftest
 adb_retry shell appops set --user 0 "$PKG" REQUEST_INSTALL_PACKAGES allow
 adb_retry logcat -c

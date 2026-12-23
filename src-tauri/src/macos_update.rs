@@ -38,11 +38,8 @@ pub fn staging_dir(bundle: &Path) -> Result<PathBuf, String> {
     Ok(staging)
 }
 
-/// Copies Balance.app out of `dmg`, checks it, and swaps it in for `bundle`.
-/// The running process keeps working from the replaced files until it restarts.
-/// The caller deletes `staging`, which ends up holding the old app.
+/// Copies Balance.app out of `dmg` and installs it: see `install_staged`.
 pub fn install_dmg(bundle: &Path, dmg: &Path, staging: &Path, version: &str) -> Result<(), String> {
-    let requirement = designated_requirement(bundle)?;
     let mount = staging.join("mount");
     fs::create_dir(&mount).map_err(|error| error.to_string())?;
     run(
@@ -58,7 +55,7 @@ pub fn install_dmg(bundle: &Path, dmg: &Path, staging: &Path, version: &str) -> 
         ],
     )
     .map_err(|error| format!("Could not open the downloaded update: {error}"))?;
-    let staged = staging.join("Balance.app");
+    let staged = staged_app(staging);
     // The disk image's Finder layout adds metadata `codesign --strict` rejects;
     // the signature covers file contents, not extended attributes.
     let copied = run(
@@ -76,8 +73,20 @@ pub fn install_dmg(bundle: &Path, dmg: &Path, staging: &Path, version: &str) -> 
         &[OsStr::new("detach"), mount.as_os_str(), OsStr::new("-force")],
     );
     copied.map_err(|error| format!("Could not unpack the downloaded update: {error}"))?;
+    install_staged(bundle, staging, version)
+}
 
-    verify(&staged, &requirement, version)?;
+/// Where the new app goes before `install_staged`.
+pub fn staged_app(staging: &Path) -> PathBuf {
+    staging.join("Balance.app")
+}
+
+/// Checks the staged app and swaps it in for `bundle`. The running process
+/// keeps working from the replaced files until it restarts. The caller deletes
+/// `staging`, which ends up holding the old app.
+pub fn install_staged(bundle: &Path, staging: &Path, version: &str) -> Result<(), String> {
+    let staged = staged_app(staging);
+    verify(&staged, &designated_requirement(bundle)?, version)?;
 
     let old = staging.join("Balance-old.app");
     fs::rename(bundle, &old)
@@ -207,5 +216,21 @@ mod tests {
             &[OsStr::new("--verify"), OsStr::new("--deep"), OsStr::new("--strict"), bundle.as_os_str()],
         )
         .unwrap();
+    }
+
+    /// The script puts an earlier release at `bundle` and the app that
+    /// `update-patch` rebuilt from it at `BALANCE_UPDATE_TEST_PATCHED`.
+    #[test]
+    #[ignore = "needs a signed Balance rebuilt from a patch"]
+    fn installs_a_release_rebuilt_from_a_patch() {
+        let bundle = env("BALANCE_UPDATE_TEST_APP");
+        let version = std::env::var("BALANCE_UPDATE_TEST_VERSION").unwrap();
+        let before = executable_inode(&bundle);
+
+        let staging = staging_dir(&bundle).unwrap();
+        fs::rename(env("BALANCE_UPDATE_TEST_PATCHED"), staged_app(&staging)).unwrap();
+        install_staged(&bundle, &staging, &version).unwrap();
+        fs::remove_dir_all(&staging).unwrap();
+        assert_ne!(executable_inode(&bundle), before, "the app was not replaced");
     }
 }

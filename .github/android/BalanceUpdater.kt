@@ -12,11 +12,15 @@ import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import java.io.File
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Downloads a GitHub release APK straight into Android's package installer. */
+/**
+ * Installs a GitHub release through Android's package installer. A small patch
+ * against the installed APK is tried first, then the full APK.
+ */
 object BalanceUpdater {
     private const val LOG_TAG = "BalanceUpdater"
     private const val RELEASE_DOWNLOAD = "https://github.com/jonahclarsen/Balance/releases/download/"
@@ -26,6 +30,8 @@ object BalanceUpdater {
     init { System.loadLibrary("balance_lib") }
     @JvmStatic external fun nativeRegister()
     @JvmStatic external fun nativeStatus(state: String, message: String)
+    /** Rebuilds a release APK in [output]. Returns an empty string on success. */
+    @JvmStatic external fun nativeApplyPatch(installed: String, patch: String, output: String): String
     private val busy = AtomicBoolean(false)
 
     @Volatile private var context: Context? = null
@@ -69,35 +75,24 @@ object BalanceUpdater {
             busy.set(false)
             return "Android would not start the update."
         }
+        val patched = File(app.cacheDir, "update.apk")
         try {
             installer.openSession(sessionId).use { session ->
-                if (tag == null) {
-                    val apk = File(app.applicationInfo.sourceDir)
-                    apk.inputStream().use { input ->
-                        session.openWrite(APK_NAME, 0, apk.length()).use { output ->
-                            input.copyTo(output)
-                            session.fsync(output)
-                        }
-                    }
-                } else {
-                    val connection = URL(RELEASE_DOWNLOAD + tag + "/" + APK_NAME).openConnection() as HttpURLConnection
-                    connection.connectTimeout = 15_000
-                    connection.readTimeout = 30_000
-                    try {
-                        check(connection.responseCode == HttpURLConnection.HTTP_OK) {
-                            "GitHub returned ${connection.responseCode} for the update download."
-                        }
-                        val length = connection.contentLengthLong
-                        connection.inputStream.use { input ->
-                            session.openWrite(APK_NAME, 0, length).use { output ->
-                                input.copyTo(output, 64 * 1024)
-                                session.fsync(output)
-                            }
-                        }
-                    } finally {
-                        connection.disconnect()
+                val write = { input: InputStream, length: Long ->
+                    session.openWrite(APK_NAME, 0, length).use { output ->
+                        input.copyTo(output, 64 * 1024)
+                        session.fsync(output)
                     }
                 }
+                if (buildFromPatch(app, tag, patched)) {
+                    patched.inputStream().use { write(it, patched.length()) }
+                } else {
+                    // The self-test exists to prove the patch path, so it has no fallback.
+                    checkNotNull(tag) { "The self-test patch did not apply." }
+                    download(tag, APK_NAME, write)
+                }
+                // A successful install can end this process before `finally` runs.
+                patched.delete()
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val status = PendingIntent.getBroadcast(
@@ -115,8 +110,46 @@ object BalanceUpdater {
             Log.w(LOG_TAG, "Could not download the update", error)
             try { installer.abandonSession(sessionId) } catch (_: Throwable) {}
             return "Could not download the update. Check your connection and try again."
+        } finally {
+            patched.delete()
         }
     }
+
+    /** False when the full APK is needed: no patch from this version, or it failed. */
+    private fun buildFromPatch(app: Context, tag: String?, output: File): Boolean {
+        val patch = if (tag == null) File(app.filesDir, "updater-ci.patch") else File(app.cacheDir, "update.patch")
+        return try {
+            if (tag != null) {
+                val installed = app.packageManager.getPackageInfo(app.packageName, 0).versionName
+                download(tag, "$APK_NAME.from-$installed.patch") { input, _ ->
+                    patch.outputStream().use { input.copyTo(it) }
+                }
+            }
+            val error = nativeApplyPatch(app.applicationInfo.sourceDir, patch.path, output.path)
+            check(error.isEmpty()) { error }
+            true
+        } catch (error: Throwable) {
+            Log.i(LOG_TAG, "No usable update patch; downloading the full APK", error)
+            false
+        } finally {
+            patch.delete()
+        }
+    }
+
+    private fun download(tag: String, asset: String, write: (InputStream, Long) -> Unit) {
+        val connection = URL("$RELEASE_DOWNLOAD$tag/$asset").openConnection() as HttpURLConnection
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 30_000
+        try {
+            check(connection.responseCode == HttpURLConnection.HTTP_OK) {
+                "GitHub returned ${connection.responseCode} for $asset."
+            }
+            connection.inputStream.use { write(it, connection.contentLengthLong) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun finished(message: String = "") {
         busy.set(false)
         nativeStatus("idle", message)
