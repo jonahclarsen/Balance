@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isDialogOpen } from './openDialogs'
   import { getProjectSortLayouts } from './legacyProjectSort'
   import { onMount, tick } from 'svelte'
   import { invoke, isTauri } from '@tauri-apps/api/core'
@@ -223,7 +224,7 @@
       !library &&
       !!target?.closest('.workspace') &&
       !target.closest('[role="dialog"], [role="menu"]') &&
-      !document.querySelector('[role="dialog"]')
+      !isDialogOpen()
     )
   }
   // Bare table: not a control, and not the page's own header rows.

@@ -6,6 +6,7 @@
   import type { ItemLink } from './planner'
   import type { Note, NoteResurfacing } from './types'
 
+  export let active = true
   export let note: Note
   export let record: NoteResurfacing
   // Either way it comes back at the same interval; changing that takes
@@ -21,7 +22,7 @@
   let noteBlocks: HTMLElement
 
   function handleKeydown(event: KeyboardEvent) {
-    if (suspended || event.metaKey || event.ctrlKey || event.repeat) return
+    if (!active || suspended || event.metaKey || event.ctrlKey || event.repeat) return
     if (event.altKey) {
       if (!event.shiftKey && event.code === 'KeyG' && openRenderedLinkFromShortcut(noteBlocks.innerHTML, onOpenLink)) {
         event.preventDefault()
@@ -43,7 +44,7 @@
 
 <svelte:window on:keydown={handleKeydown} />
 
-<OverlayModal title={note.title.trim() || 'Untitled note'} linkURL={navigationURL('note', note.id)} z={70} {onClose} fill>
+<OverlayModal title={note.title.trim() || 'Untitled note'} linkURL={navigationURL('note', note.id)} z={70} {active} {onClose} fill>
   <div class="resurfaced-note">
     <div class="resurfaced-note-body">
       {#if record.reason?.trim()}

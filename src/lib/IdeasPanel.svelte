@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isDialogOpen } from './openDialogs'
   import { onDestroy, tick } from 'svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
   import type { ExternalDrop } from './TreeItemRow.svelte'
@@ -619,7 +620,7 @@
     }
     // Cmd/Ctrl+A outside text selects every idea, like on Today.
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a' &&
-        !event.defaultPrevented && !editingText() && !mobile && !document.querySelector('[role="dialog"]')) {
+        !event.defaultPrevented && !editingText() && !mobile && !isDialogOpen()) {
       event.preventDefault()
       selectAll()
       return

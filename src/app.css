@@ -6457,6 +6457,11 @@ textarea.note-title {
     z-index: 66;
   }
 
+  .mobile-app-header.above-dialog {
+    /* The same for dialogs that wait while the rest of the app is used. */
+    z-index: 71;
+  }
+
   /* Keep safe-area spacing outside the shared vertical alignment row. */
   .mobile-app-header-row {
     display: grid;

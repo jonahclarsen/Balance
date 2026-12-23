@@ -9,6 +9,7 @@
 
   // Asked before a day is planned. A pasted idea or event joins Proposition
   // Party and is sorted straight away; typed ones are sorted after Done.
+  export let active = true
   export let canAddToDay: boolean
   export let draft = ''
   // Sorts ideas now, then shows the check again. Pasted ones skip the Yes.
@@ -24,7 +25,7 @@
   }
 
   function handlePaste(event: ClipboardEvent) {
-    if (suspended) return
+    if (!active || suspended) return
     const target = event.target as HTMLElement | null
     if (target?.closest('[contenteditable="true"], input')) return
     const data = event.clipboardData
@@ -50,7 +51,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (suspended || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing) return
+    if (!active || suspended || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing) return
     const target = event.target as HTMLElement | null
     if (target?.closest('textarea')) {
       if (event.key !== 'Enter' || event.shiftKey) return
@@ -73,7 +74,7 @@
 
 <svelte:window on:keydown={handleKeydown} on:paste={handlePaste} />
 
-<OverlayModal title="Emptied your whole calendar?" z={70} maxWidth={480} {onClose}>
+<OverlayModal title="Emptied your whole calendar?" z={70} maxWidth={480} {active} {onClose}>
   <div class="calendar-check">
     <textarea
       rows="2"

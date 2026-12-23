@@ -72,6 +72,7 @@
   import { NOTE_DRAG_TYPE, dropNoteIntoSplit, noteSplitSideAt, type NoteSplit, type NoteSplitSide } from './lib/noteSplit'
   import ImaxButton from './lib/ImaxButton.svelte'
   import OverlayModal from './lib/OverlayModal.svelte'
+  import { isDialogOpen } from './lib/openDialogs'
   import SyncPanel from './lib/SyncPanel.svelte'
   import SyncStatusIndicator from './lib/SyncStatusIndicator.svelte'
   import MetricQuiz from './lib/MetricQuiz.svelte'
@@ -253,7 +254,7 @@
       !searchOpen && !documentFindOpen && !shortcutsHelpOpen && !mobileDrawerOpen &&
       !listOverlayVisible && !ideaSortVisible && !metricOverlay && !recoveryPanelOpen && !templateReview && !celebrationPreview &&
       !$databaseLoadPending && !$databaseLoadError && !document.hidden &&
-      !document.querySelector('.overlay-backdrop, dialog[open]')
+      !isDialogOpen()
   }
 
   function stopKeyboardScroll() {
@@ -446,14 +447,13 @@
   let celebrationPreviewToken = 0
   let celebrationPreviewAnnouncement = ''
   let celebrationPreviewAnnouncementTimer: number | null = null
-  $: projectPickVisible = projectPick?.view === view
   type ProjectPickOutcome = 'picked' | 'add-to-day' | 'cancelled'
   let projectPick: { date: string; view: View; canAddToDay: boolean; resolve: (outcome: ProjectPickOutcome) => void } | null = null
   // Asked first while generating a day; resolves whether to add the calendar task, or null when closed.
   let calendarCheck: { date: string; resolve: (addToDay: boolean | null) => void } | null = null
   // Kept here so typed text survives the sort that a paste opens over the check.
   let calendarCheckDraft = ''
-  let dayQuiz: { title: string; steps: TemplateQuizStep[]; resolve: (answers: TemplateQuizAnswers | null) => void } | null = null
+  let dayQuiz: { title: string; steps: TemplateQuizStep[]; forGeneration: boolean; resolve: (answers: TemplateQuizAnswers | null) => void } | null = null
   let resurfacing: { noteId: Id; date: string; resolve: (read: boolean) => void } | null = null
   $: resurfacingNote = resurfacing && $plannerStore.notes.find(({ id }) => id === resurfacing?.noteId)
   $: resurfacingRecord = resurfacing && $plannerStore.noteResurfacing.find(({ id }) => id === resurfacing?.noteId)
@@ -461,9 +461,8 @@
   // One-card-at-a-time idea sorting; resolves true once every queued idea has a group.
   // A sort belongs to the page it was opened on: it hides while another page is
   // open and picks up where it left off on return.
-  // Sorts run during day generation can also pick ideas for the new day.
-  // They belong to that day too: Option+Q/W leaves it, and coming back within
-  // five minutes resumes the sort; later, the generation is paused.
+  // Sorts run during day generation have its date, can also pick ideas for the
+  // new day, and wait on that day like its other dialogs.
   type IdeaSortOptions = {
     addToDay?: (itemId: Id) => void
     date?: string
@@ -480,13 +479,6 @@
   // Proposition Party ideas already there when the sort opened or handed to it since.
   let ideaSortKnownIds = new Set<Id>()
   $: appendNewIdeasToSort($plannerStore.ideaBuckets, ideaSortModal)
-  const IDEA_SORT_DAY_RETURN_MS = 5 * 60 * 1000
-  let ideaSortDayLeftAt: number | null = null
-  // Kept apart from ideaSortVisible: a sort opened during a reactive pass
-  // (resuming a generation) must still show before this catches up.
-  $: ideaSortAway = Boolean(ideaSort?.date && $plannerStore.activePlanDate !== ideaSort.date)
-  $: ideaSortVisible = Boolean(ideaSort && view === ideaSort.view && !ideaSortAway)
-  $: followDateWithIdeaSort($plannerStore.activePlanDate)
   let ideaImportOpen = false
   let activeIdeaGroup = readActiveIdeaGroup()
   let selectedTemplateId = ''
@@ -1073,6 +1065,30 @@ return rows`
   // The list overlay toast belongs to the page it was opened over: leaving that
   // page hides it, returning shows it again (its state + selection persist).
   $: listOverlayVisible = Boolean(listOverlay && listOverlayInstance && view === listOverlayView)
+  // Kept below the block that closes a finished list: reading listOverlayVisible
+  // any earlier makes Svelte compute it too soon, leaving that list open.
+  // Every dialog that holds up generating a day waits on that day: it hides
+  // while another page or day is open, or while a list, quiz or sort opened
+  // since is on top. Coming back to the day within five minutes picks up where
+  // it left off; later, the generation is paused.
+  const GENERATION_DAY_RETURN_MS = 5 * 60 * 1000
+  let generationDayLeftAt: number | null = null
+  // True only when away, so a dialog opened during a reactive pass (resuming a
+  // generation) still shows before this catches up.
+  $: generationAway = Boolean(dayGenerationRunning && (
+    view !== 'today' || $plannerStore.activePlanDate !== dayGenerationRunning.date ||
+    listOverlayVisible || metricOverlay || (dayQuiz && !dayQuiz.forGeneration) ||
+    (projectPick && !projectPick.canAddToDay && projectPick.view === view) ||
+    (ideaSort && !ideaSort.date && ideaSort.view === view)
+  ))
+  $: generationDialogVisible = Boolean(dayGenerationRunning) && !generationAway
+  $: projectPickVisible = Boolean(projectPick && (projectPick.canAddToDay ? !generationAway : projectPick.view === view))
+  // A sort of ideas pasted into the check covers it until they're sorted.
+  $: calendarCheckVisible = Boolean(calendarCheck && !generationAway && !ideaSort?.date)
+  $: ideaSortVisible = Boolean(ideaSort && (ideaSort.date ? !generationAway : view === ideaSort.view))
+  $: followDateWithGeneration($plannerStore.activePlanDate)
+  // On phones these dialogs leave the header, with the menu button, usable.
+  $: phoneHeaderAboveDialog = (generationDialogVisible || ideaSortVisible || projectPickVisible) && !searchOpen && !shortcutsHelpOpen
   $: if (!listOverlayVisible && listOverlayInstance && overlayListPanel) overlayListPanel.rememberBeforeLeaving()
   $: if (workspaceViewStateReady && !celebrationPreview) {
     persistWorkspaceViewState(
@@ -3400,11 +3416,8 @@ return rows`
   function askIdeaSort(queue: import('./lib/types').IdeaItem[], title: string, options: IdeaSortOptions = {}): Promise<boolean> {
     ideaSort?.resolve(false)
     return new Promise((resolve) => {
-      // Only a sort opened over its own day can be left by switching days.
-      const date = view === 'today' && options.date === $plannerStore.activePlanDate ? options.date : undefined
-      ideaSortDayLeftAt = null
       ideaSortKnownIds = new Set($plannerStore.ideaBuckets.find((group) => group.kind === 'proposition')?.items.map(({ id }) => id) ?? [])
-      ideaSort = { ...options, date, queue: [...queue].reverse(), title, view, resolve }
+      ideaSort = { ...options, queue: [...queue].reverse(), title, view, resolve }
     })
   }
 
@@ -3419,15 +3432,27 @@ return rows`
     }
   }
 
-  function followDateWithIdeaSort(activeDate: string) {
-    if (!ideaSort?.date) return
-    if (activeDate !== ideaSort.date) {
-      ideaSortDayLeftAt ??= Date.now()
+  function followDateWithGeneration(activeDate: string) {
+    if (!dayGenerationRunning) return
+    if (activeDate !== dayGenerationRunning.date) {
+      generationDayLeftAt ??= Date.now()
       return
     }
-    const leftAt = ideaSortDayLeftAt
-    ideaSortDayLeftAt = null
-    if (leftAt !== null && Date.now() - leftAt >= IDEA_SORT_DAY_RETURN_MS) finishIdeaSort(false)
+    const leftAt = generationDayLeftAt
+    generationDayLeftAt = null
+    if (leftAt !== null && Date.now() - leftAt >= GENERATION_DAY_RETURN_MS) closeGenerationDialogs()
+  }
+
+  // Pauses the generation they belong to. Ideas typed into the calendar check
+  // stay in its box for next time.
+  function closeGenerationDialogs() {
+    if (ideaSort?.date) finishIdeaSort(false)
+    const typed = calendarCheckDraft
+    finishCalendarCheck(null)
+    calendarCheckDraft = typed
+    finishResurfacedNote(undefined)
+    if (projectPick?.canAddToDay) finishProjectPick('cancelled')
+    if (dayQuiz?.forGeneration) finishDayQuiz(null)
   }
 
   function finishIdeaSort(completed: boolean) {
@@ -3874,6 +3899,14 @@ return rows`
 
     const run = ++dayGenerationRuns
     dayGenerationRunning = { run, date }
+    generationDayLeftAt = null
+    // One generation at a time: one still waiting on another day is paused.
+    closeGenerationDialogs()
+    // The dialogs show over the day itself, clear of any list or quiz on it.
+    plannerStore.setActivePlanDate(date)
+    view = 'today'
+    if (listOverlayView === 'today') listOverlay = null
+    metricOverlay = null
     plannerStore.startDayGeneration(date, template.id)
     let generated = false
     try {
@@ -3942,7 +3975,7 @@ return rows`
       $plannerStore.listTemplates,
       $plannerStore.templateListExpansions,
     )
-    const quizAnswers = steps.length > 0 ? await askDayQuiz(`Plan your day · ${template.name}`, steps) : {}
+    const quizAnswers = steps.length > 0 ? await askDayQuiz(`Plan your day · ${template.name}`, steps, true) : {}
     if (!quizAnswers) return false
 
     // Another device may have generated the day while these dialogs were open.
@@ -3977,7 +4010,6 @@ return rows`
     calendarCheck?.resolve(null)
     // Generating from the phone drawer would leave it covering the check.
     if (mobileDrawerOpen) closeMobileDrawer()
-    calendarCheckDraft = ''
     return new Promise((resolve) => {
       calendarCheck = { date, resolve }
     })
@@ -3995,6 +4027,7 @@ return rows`
     if (fresh.length === 0) return
     await askIdeaSort(fresh, 'Sort new ideas', {
       answeredYes: pasted,
+      date,
       addToDay: (itemId) => plannerStore.assignIdeaToDay(itemId, date),
       onNewIdea: () => {},
     })
@@ -4003,6 +4036,7 @@ return rows`
   function finishCalendarCheck(addToDay: boolean | null, typed: PlanItem[] = []) {
     const check = calendarCheck
     calendarCheck = null
+    calendarCheckDraft = ''
     if (check && addToDay !== null) plannerStore.importIdeas(typed)
     check?.resolve(addToDay)
   }
@@ -4049,7 +4083,7 @@ return rows`
   function askProjectPick(date: string, canAddToDay = false): Promise<ProjectPickOutcome> {
     projectPick?.resolve('cancelled')
     return new Promise((resolve) => {
-      projectPick = { date, view, canAddToDay, resolve }
+      projectPick = { date, view: canAddToDay ? 'today' : view, canAddToDay, resolve }
     })
   }
 
@@ -4068,10 +4102,10 @@ return rows`
     plannerStore.pastePlanItems(plan.id, [task], plan.items[0]?.id ?? null, 'before')
   }
 
-  function askDayQuiz(title: string, steps: TemplateQuizStep[]): Promise<TemplateQuizAnswers | null> {
+  function askDayQuiz(title: string, steps: TemplateQuizStep[], forGeneration = false): Promise<TemplateQuizAnswers | null> {
     dayQuiz?.resolve(null)
     return new Promise((resolve) => {
-      dayQuiz = { title, steps, resolve }
+      dayQuiz = { title, steps, forGeneration, resolve }
     })
   }
 
@@ -4098,7 +4132,13 @@ return rows`
   }
 
   async function openGenerationPicker(opener = document.activeElement) {
-    if (!canGenerateDisplayedDay || dayGenerationRunning || generationPickerDate !== null) return
+    if (!canGenerateDisplayedDay || generationPickerDate !== null) return
+    // Already generating this day, so go back to its waiting dialog.
+    if (dayGenerationRunning?.date === (displayedPlanDate || todayISO())) {
+      if (mobileDrawerOpen) closeMobileDrawer()
+      view = 'today'
+      return
+    }
     generationPickerOpener = mobileDrawerOpen
       ? document.querySelector<HTMLButtonElement>('.mobile-menu-button')
       : opener instanceof HTMLElement ? opener : null
@@ -4386,10 +4426,17 @@ return rows`
     // Quick add owns the keyboard while open; its editor handles Enter and Escape.
     if (quickAddOpen) return
 
+    // Option+Q/W leave the day a generation's dialogs wait on.
+    if (generationDialogVisible && !searchOpen && event.altKey && !primaryModifier && !event.shiftKey &&
+      (event.code === 'KeyQ' || event.code === 'KeyW')) {
+      event.preventDefault()
+      shiftActivePlanDate(event.code === 'KeyQ' ? -1 : 1)
+      return
+    }
+
     // The sort modal owns the keyboard while open (its own window listener),
     // apart from Add idea above, Search, which opens over it, the sidebar's
-    // view shortcuts, which leave it like the buttons do, and Option+Q/W
-    // leaving the day a generation sort belongs to.
+    // view shortcuts, which leave it like the buttons do.
     if (ideaSortVisible) {
       const searchShortcut = (primaryModifier && !event.altKey && !event.shiftKey && key === 'k') ||
         (event.altKey && !primaryModifier && !event.shiftKey && event.code === 'KeyC')
@@ -4404,10 +4451,7 @@ return rows`
           searchOpen = false
         }
       } else if (event.altKey && !primaryModifier && !event.shiftKey) {
-        if (ideaSort?.date && (event.code === 'KeyQ' || event.code === 'KeyW')) {
-          event.preventDefault()
-          shiftActivePlanDate(event.code === 'KeyQ' ? -1 : 1)
-        } else handleSidebarShortcut(event)
+        handleSidebarShortcut(event)
       }
       return
     }
@@ -4477,7 +4521,7 @@ return rows`
       return
     }
 
-    if (view === 'projectSort' && !documentFindOpen && !mobileDrawerOpen && !document.querySelector('[role="dialog"]') && sortPage?.handleKey(event)) return
+    if (view === 'projectSort' && !documentFindOpen && !mobileDrawerOpen && !isDialogOpen() && sortPage?.handleKey(event)) return
 
     if (
       view === 'notes' &&
@@ -4513,7 +4557,7 @@ return rows`
     }
 
     // Cmd/Ctrl-Shift and a template's letter generate an empty day with it.
-    if (view === 'today' && !activePlan && !dayQuiz && !projectPickVisible && primaryModifier && event.shiftKey && !event.altKey && event.code.startsWith('Key')) {
+    if (view === 'today' && !activePlan && !generationDialogVisible && !(dayQuiz && !dayQuiz.forGeneration) && !projectPickVisible && primaryModifier && event.shiftKey && !event.altKey && event.code.startsWith('Key')) {
       const index = dayTemplateShortcuts.indexOf(event.code.slice(3))
       if (activeDayTemplates[index]) {
         event.preventDefault()
@@ -4535,7 +4579,7 @@ return rows`
         event.code === 'KeyF' && !event.isComposing &&
         view === 'today' && activePlan &&
         !listOverlayVisible && !metricOverlay && !mobileDrawerOpen && !documentFindOpen &&
-        !document.querySelector('[role="dialog"], dialog[open]')
+        !isDialogOpen()
       ) {
         const itemId = selectionFocusId && selectedItemIds.includes(selectionFocusId)
           ? selectionFocusId
@@ -4556,7 +4600,7 @@ return rows`
       (event.code === 'KeyG' || (event.code === 'KeyF' && openProject)) &&
       !event.isComposing &&
       !metricOverlay &&
-      !resurfacing
+      !(resurfacing && generationDialogVisible)
     ) {
       const openedLink = !openProject && listOverlayVisible && overlayListPanel
         ? overlayListPanel.openSelectedLink()
@@ -6129,7 +6173,7 @@ return rows`
   }
 
   function canPasteIdeas() {
-    return view === 'ideas' && !document.querySelector('[role="dialog"], dialog[open]') &&
+    return view === 'ideas' && !isDialogOpen() &&
       !isFormFieldActive() && !hasActiveRichTextSelection()
   }
 
@@ -7286,7 +7330,7 @@ return rows`
 <svelte:window
   on:keydown|capture={handleGlobalKeydown}
   on:paste|capture={handleNativeEditorPaste}
-  on:paste={(event) => { if (!calendarCheck || ideaSort) pasteCopiedCodeIntoField(event) }}
+  on:paste={(event) => { if (!calendarCheckVisible) pasteCopiedCodeIntoField(event) }}
   on:copy={copySelectedCode}
   on:cut={copySelectedCode}
   on:keyup|capture={handleGlobalKeyup}
@@ -7470,6 +7514,7 @@ return rows`
   <header
     class="mobile-app-header"
     class:project-details-open={view === 'projects' && Boolean(openProject)}
+    class:above-dialog={phoneHeaderAboveDialog}
     aria-label="Mobile app header"
     data-tauri-drag-region={isMac && !isMobile ? '' : undefined}
   >
@@ -7713,7 +7758,7 @@ return rows`
     bind:this={mobileDrawerBackdropEl}
   ></button>
 
-  <div class="content-shell">
+  <div class="content-shell" style:--overlay-phone-top-inset={phoneHeaderAboveDialog ? 'var(--mobile-header-height)' : undefined}>
     {#if navigationMessage}<p class="navigation-link-status" role="status">{navigationMessage}</p>{/if}
     <section
       class="workspace"
@@ -9063,21 +9108,20 @@ return rows`
       <ResurfacedNoteModal
         note={resurfacingNote}
         record={resurfacingRecord}
+        active={!generationAway}
         onDone={() => finishResurfacedNote('done')}
         onOpen={() => finishResurfacedNote('open')}
         onCopy={() => finishResurfacedNote('copy')}
         onClose={() => finishResurfacedNote(undefined)}
-        onOpenLink={(link) => {
-          finishResurfacedNote(undefined)
-          openLink(link, null)
-        }}
+        onOpenLink={(link) => openLink(link, null)}
         suspended={quickAddOpen || searchOpen || shortcutsHelpOpen}
       />
     {/if}
 
-    {#if calendarCheck && !ideaSort}
+    {#if calendarCheck}
       {#key calendarCheck}
         <CalendarCheckModal
+          active={calendarCheckVisible}
           canAddToDay={!calendarTaskAddedYesterday($plannerStore.plans, calendarCheck.date)}
           bind:draft={calendarCheckDraft}
           onImport={(items, pasted) => { void sortCalendarCheckIdeas(items, pasted) }}
@@ -9108,8 +9152,9 @@ return rows`
     {/if}
 
     {#if dayQuiz}
-      <OverlayModal title={dayQuiz.title} z={70} onClose={() => finishDayQuiz(null)}>
-        <TemplateDayQuiz steps={dayQuiz.steps} onComplete={finishDayQuiz} />
+      {@const active = !dayQuiz.forGeneration || !generationAway}
+      <OverlayModal title={dayQuiz.title} z={70} {active} onClose={() => finishDayQuiz(null)}>
+        <TemplateDayQuiz steps={dayQuiz.steps} {active} suspended={quickAddOpen || searchOpen || shortcutsHelpOpen} onComplete={finishDayQuiz} />
       </OverlayModal>
     {/if}
 
