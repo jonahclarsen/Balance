@@ -231,6 +231,8 @@ async function warmReferenceCaches(state: AppState): Promise<void> {
         if (audio) audioReferences(record)
         await pause()
       }
+      if (images) imageReferences(collection)
+      if (audio) audioReferences(collection)
     }
   }
   if (state.taskNotifications.length > 0) {

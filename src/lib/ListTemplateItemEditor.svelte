@@ -7,6 +7,7 @@
   import ProbabilitySlider from './ProbabilitySlider.svelte'
   import RichTextEditor from './RichTextEditor.svelte'
   import { NO_ROW_SELECTION, type RowSelection } from './rowSelection'
+  import EachItem from './EachItem.svelte'
   import TreeItemRow from './TreeItemRow.svelte'
   import type { Id, ListTemplate, ListTemplateItem, ListTemplateItemAlternative, Metric, MoveDirection, MovePlacement, Note, TemplateListExpansion, TemplateQuestion } from './types'
 
@@ -623,45 +624,47 @@
   <svelte:fragment slot="children">
     {#if item.children.length > 0}
       <div class="children">
-        {#each item.children as child (child.id)}
-          <svelte:self
-            item={child}
-            {currentExpected}
-            depth={depth + 1}
-            ancestorProbability={childAncestorProbability}
-            {templateId}
-            parentId={item.id}
-            {maxExpectedWords}
-            {patchItem}
-            {splitItem}
-            {backspaceItemAtStart}
-            {deleteItem}
-            {deleteItemPreservingChildren}
-            {moveItem}
-            {moveItemWithinLevel}
-            {outdentItem}
-            {addAlternative}
-            {splitAlternative}
-            {patchAlternative}
-            {deleteAlternative}
-            {templateQuestions}
-            {setQuestion}
-            {historyRevision}
-            {selectedItemIds}
-            {selectionDragging}
-            {onSelectionPointerDown}
-            {onSelectionPointerMove}
-            {onSelectionPointerEnter}
-            {onTextShiftArrow}
-            {listTemplates}
-            {metrics}
-            {notes}
-            {onOpenLink}
-            {listExpansions}
-            {setListExpansion}
-            {typicalItemMs}
-          />
-        {/each}
+        <EachItem items={item.children}>
+          {#snippet row(child: ListTemplateItem)}
+            <svelte:self
+              item={child}
+              {currentExpected}
+              depth={depth + 1}
+              ancestorProbability={childAncestorProbability}
+              {templateId}
+              parentId={item.id}
+              {maxExpectedWords}
+              {patchItem}
+              {splitItem}
+              {backspaceItemAtStart}
+              {deleteItem}
+              {deleteItemPreservingChildren}
+              {moveItem}
+              {moveItemWithinLevel}
+              {outdentItem}
+              {addAlternative}
+              {splitAlternative}
+              {patchAlternative}
+              {deleteAlternative}
+              {templateQuestions}
+              {setQuestion}
+              {historyRevision}
+              {selectedItemIds}
+              {selectionDragging}
+              {onSelectionPointerDown}
+              {onSelectionPointerMove}
+              {onSelectionPointerEnter}
+              {onTextShiftArrow}
+              {listTemplates}
+              {metrics}
+              {notes}
+              {onOpenLink}
+              {listExpansions}
+              {setListExpansion}
+              {typicalItemMs}
+            />
+          {/snippet}
+        </EachItem>
       </div>
     {/if}
   </svelte:fragment>

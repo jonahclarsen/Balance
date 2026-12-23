@@ -8,6 +8,7 @@
   import RichTextEditor from './RichTextEditor.svelte'
   import TimeRange, { type TimeShiftTarget } from './TimeRange.svelte'
   import { NO_ROW_SELECTION, type RowSelection } from './rowSelection'
+  import EachItem from './EachItem.svelte'
   import TreeItemRow from './TreeItemRow.svelte'
   import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, TemplateItem, TemplateItemCondition, TemplateOption, TemplateListExpansion, TemplateQuestion } from './types'
 
@@ -547,47 +548,49 @@
   <svelte:fragment slot="children">
     {#if item.children.length > 0}
       <div class="children">
-        {#each item.children as child (child.id)}
-          <svelte:self
-            item={child}
-            {allItems}
-            {timeWarnings}
-            depth={depth + 1}
-            {templateId}
-            parentId={item.id}
-            {patchItem}
-            {patchItems}
-            {patchOptionProbabilities}
-            {splitItem}
-            {backspaceOptionAtStart}
-            {deleteItem}
-            {deleteItemPreservingChildren}
-            {moveItem}
-            {moveItemWithinLevel}
-            {outdentItem}
-            {addOption}
-            {splitOption}
-            {patchOption}
-            {deleteOption}
-            {historyRevision}
-            {selectedItemIds}
-            {selectionDragging}
-            {onSelectionPointerDown}
-            {onSelectionPointerMove}
-            {onSelectionPointerEnter}
-            {onTextShiftArrow}
-            {listTemplates}
-            {metrics}
-            {notes}
-            {onOpenLink}
-            {templateQuestions}
-            {listExpansions}
-            {setListExpansion}
-            {setQuestion}
-            {templateItemConditions}
-            {setNoActiveProject}
-          />
-        {/each}
+        <EachItem items={item.children}>
+          {#snippet row(child: TemplateItem)}
+            <svelte:self
+              item={child}
+              {allItems}
+              {timeWarnings}
+              depth={depth + 1}
+              {templateId}
+              parentId={item.id}
+              {patchItem}
+              {patchItems}
+              {patchOptionProbabilities}
+              {splitItem}
+              {backspaceOptionAtStart}
+              {deleteItem}
+              {deleteItemPreservingChildren}
+              {moveItem}
+              {moveItemWithinLevel}
+              {outdentItem}
+              {addOption}
+              {splitOption}
+              {patchOption}
+              {deleteOption}
+              {historyRevision}
+              {selectedItemIds}
+              {selectionDragging}
+              {onSelectionPointerDown}
+              {onSelectionPointerMove}
+              {onSelectionPointerEnter}
+              {onTextShiftArrow}
+              {listTemplates}
+              {metrics}
+              {notes}
+              {onOpenLink}
+              {templateQuestions}
+              {listExpansions}
+              {setListExpansion}
+              {setQuestion}
+              {templateItemConditions}
+              {setNoActiveProject}
+            />
+          {/snippet}
+        </EachItem>
       </div>
     {/if}
   </svelte:fragment>

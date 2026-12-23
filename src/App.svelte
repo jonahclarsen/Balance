@@ -45,6 +45,7 @@
   import TemplateCards from './lib/TemplateCards.svelte'
   import { dayTemplateCard, listTemplateCard, type TemplateCard } from './lib/templateCards'
   import ListTemplateItemEditor from './lib/ListTemplateItemEditor.svelte'
+  import EachItem from './lib/EachItem.svelte'
   import ListPanel from './lib/ListPanel.svelte'
   import ListTimeClock from './lib/ListTimeClock.svelte'
   import {
@@ -7911,45 +7912,47 @@ return rows`
           />
 
           <div class="template-list">
-            {#each selectedTemplate.items as item (item.id)}
-              <TemplateItemEditor
-                {item}
-                allItems={selectedTemplate.items}
-                timeWarnings={selectedTemplateTimeWarnings}
-                templateId={selectedTemplate.id}
-                patchItem={plannerStore.patchTemplateItem}
-                patchItems={plannerStore.patchTemplateItems}
-                patchOptionProbabilities={plannerStore.patchTemplateOptionProbabilities}
-                splitItem={plannerStore.splitTemplateItem}
-                backspaceOptionAtStart={plannerStore.backspaceTemplateOptionAtStart}
-                deleteItem={plannerStore.deleteTemplateItem}
-                deleteItemPreservingChildren={plannerStore.deleteTemplateItemPreservingChildren}
-                moveItem={plannerStore.moveTemplateItem}
-                moveItemWithinLevel={plannerStore.moveTemplateItemWithinLevel}
-                outdentItem={plannerStore.outdentTemplateItem}
-                addOption={plannerStore.addTemplateOption}
-                splitOption={plannerStore.splitTemplateOption}
-                patchOption={plannerStore.patchTemplateOption}
-                deleteOption={plannerStore.deleteTemplateOption}
-                {historyRevision}
-                selectedItemIds={rowSelection}
-                selectionDragging={selectingItems}
-                onSelectionPointerDown={beginItemSelection}
-                onSelectionPointerMove={handleSelectionPointerMove}
-                onSelectionPointerEnter={extendItemSelection}
-                onTextShiftArrow={selectItemWithAdjacent}
-                {listTemplates}
-                {metrics}
-                notes={linkableNotes}
-                onOpenLink={openTemplateLink}
-                listExpansions={templateListExpansions}
-                setListExpansion={plannerStore.setTemplateListExpansion}
-                templateQuestions={$plannerStore.templateQuestions}
-                setQuestion={plannerStore.setTemplateItemQuestion}
-                templateItemConditions={$plannerStore.templateItemConditions}
-                setNoActiveProject={plannerStore.setTemplateItemNoActiveProject}
-              />
-            {/each}
+            <EachItem items={selectedTemplate.items}>
+              {#snippet row(item: TemplateItem)}
+                <TemplateItemEditor
+                  {item}
+                  allItems={selectedTemplate.items}
+                  timeWarnings={selectedTemplateTimeWarnings}
+                  templateId={selectedTemplate.id}
+                  patchItem={plannerStore.patchTemplateItem}
+                  patchItems={plannerStore.patchTemplateItems}
+                  patchOptionProbabilities={plannerStore.patchTemplateOptionProbabilities}
+                  splitItem={plannerStore.splitTemplateItem}
+                  backspaceOptionAtStart={plannerStore.backspaceTemplateOptionAtStart}
+                  deleteItem={plannerStore.deleteTemplateItem}
+                  deleteItemPreservingChildren={plannerStore.deleteTemplateItemPreservingChildren}
+                  moveItem={plannerStore.moveTemplateItem}
+                  moveItemWithinLevel={plannerStore.moveTemplateItemWithinLevel}
+                  outdentItem={plannerStore.outdentTemplateItem}
+                  addOption={plannerStore.addTemplateOption}
+                  splitOption={plannerStore.splitTemplateOption}
+                  patchOption={plannerStore.patchTemplateOption}
+                  deleteOption={plannerStore.deleteTemplateOption}
+                  {historyRevision}
+                  selectedItemIds={rowSelection}
+                  selectionDragging={selectingItems}
+                  onSelectionPointerDown={beginItemSelection}
+                  onSelectionPointerMove={handleSelectionPointerMove}
+                  onSelectionPointerEnter={extendItemSelection}
+                  onTextShiftArrow={selectItemWithAdjacent}
+                  {listTemplates}
+                  {metrics}
+                  notes={linkableNotes}
+                  onOpenLink={openTemplateLink}
+                  listExpansions={templateListExpansions}
+                  setListExpansion={plannerStore.setTemplateListExpansion}
+                  templateQuestions={$plannerStore.templateQuestions}
+                  setQuestion={plannerStore.setTemplateItemQuestion}
+                  templateItemConditions={$plannerStore.templateItemConditions}
+                  setNoActiveProject={plannerStore.setTemplateItemNoActiveProject}
+                />
+              {/snippet}
+            </EachItem>
           </div>
 
           <div class="template-panel-actions">
@@ -8111,42 +8114,44 @@ return rows`
           />
 
           <div class="template-list">
-            {#each selectedListTemplate.items as item (item.id)}
-              <ListTemplateItemEditor
-                {item}
-                currentExpected={selectedListExpectedWordCount}
-                templateId={selectedListTemplate.id}
-                maxExpectedWords={selectedListTemplate.maxExpectedWords}
-                typicalItemMs={selectedListTiming?.typicalItemMs ?? noTypicalItemMs}
-                patchItem={plannerStore.patchListTemplateItem}
-                splitItem={plannerStore.splitListTemplateItem}
-                backspaceItemAtStart={plannerStore.backspaceListTemplateItemAtStart}
-                deleteItem={plannerStore.deleteListTemplateItem}
-                deleteItemPreservingChildren={plannerStore.deleteListTemplateItemPreservingChildren}
-                moveItem={plannerStore.moveListTemplateItem}
-                moveItemWithinLevel={plannerStore.moveListTemplateItemWithinLevel}
-                outdentItem={plannerStore.outdentListTemplateItem}
-                addAlternative={plannerStore.addListTemplateItemAlternative}
-                splitAlternative={plannerStore.splitListTemplateItemAlternative}
-                patchAlternative={plannerStore.patchListTemplateItemAlternative}
-                deleteAlternative={plannerStore.deleteListTemplateItemAlternative}
-                templateQuestions={$plannerStore.templateQuestions}
-                setQuestion={plannerStore.setTemplateItemQuestion}
-                {historyRevision}
-                selectedItemIds={rowSelection}
-                selectionDragging={selectingItems}
-                onSelectionPointerDown={beginItemSelection}
-                onSelectionPointerMove={handleSelectionPointerMove}
-                onSelectionPointerEnter={extendItemSelection}
-                onTextShiftArrow={selectItemWithAdjacent}
-                {listTemplates}
-                {metrics}
-                notes={linkableNotes}
-                onOpenLink={openTemplateLink}
-                listExpansions={templateListExpansions}
-                setListExpansion={plannerStore.setTemplateListExpansion}
-              />
-            {/each}
+            <EachItem items={selectedListTemplate.items}>
+              {#snippet row(item: ListTemplateItem)}
+                <ListTemplateItemEditor
+                  {item}
+                  currentExpected={selectedListExpectedWordCount}
+                  templateId={selectedListTemplate.id}
+                  maxExpectedWords={selectedListTemplate.maxExpectedWords}
+                  typicalItemMs={selectedListTiming?.typicalItemMs ?? noTypicalItemMs}
+                  patchItem={plannerStore.patchListTemplateItem}
+                  splitItem={plannerStore.splitListTemplateItem}
+                  backspaceItemAtStart={plannerStore.backspaceListTemplateItemAtStart}
+                  deleteItem={plannerStore.deleteListTemplateItem}
+                  deleteItemPreservingChildren={plannerStore.deleteListTemplateItemPreservingChildren}
+                  moveItem={plannerStore.moveListTemplateItem}
+                  moveItemWithinLevel={plannerStore.moveListTemplateItemWithinLevel}
+                  outdentItem={plannerStore.outdentListTemplateItem}
+                  addAlternative={plannerStore.addListTemplateItemAlternative}
+                  splitAlternative={plannerStore.splitListTemplateItemAlternative}
+                  patchAlternative={plannerStore.patchListTemplateItemAlternative}
+                  deleteAlternative={plannerStore.deleteListTemplateItemAlternative}
+                  templateQuestions={$plannerStore.templateQuestions}
+                  setQuestion={plannerStore.setTemplateItemQuestion}
+                  {historyRevision}
+                  selectedItemIds={rowSelection}
+                  selectionDragging={selectingItems}
+                  onSelectionPointerDown={beginItemSelection}
+                  onSelectionPointerMove={handleSelectionPointerMove}
+                  onSelectionPointerEnter={extendItemSelection}
+                  onTextShiftArrow={selectItemWithAdjacent}
+                  {listTemplates}
+                  {metrics}
+                  notes={linkableNotes}
+                  onOpenLink={openTemplateLink}
+                  listExpansions={templateListExpansions}
+                  setListExpansion={plannerStore.setTemplateListExpansion}
+                />
+              {/snippet}
+            </EachItem>
           </div>
 
           <div class="template-panel-actions">

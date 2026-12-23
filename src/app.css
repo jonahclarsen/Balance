@@ -1990,10 +1990,10 @@ nav button.active {
   display: block;
   width: 16px;
   height: 20px;
-  background-image: radial-gradient(circle, var(--muted) 1.6px, transparent 1.8px);
+  /* The alpha is in the color: `opacity` would give every row its own layer. */
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--muted) 95%, transparent) 1.6px, transparent 1.8px);
   background-position: 0 0;
   background-size: 8px 7px;
-  opacity: 0.95;
   pointer-events: none;
 }
 
@@ -2446,6 +2446,8 @@ body.mobile-checkbox-dragging {
   flex: 0 0 auto;
   width: 13px;
   height: 13px;
+  /* The drawing fits its box, so skip the clip each row would otherwise need. */
+  overflow: visible;
   transition: transform 120ms ease;
 }
 

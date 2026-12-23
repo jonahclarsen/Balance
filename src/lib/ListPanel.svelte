@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
+  import EachItem from './EachItem.svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
   import { RowSelection } from './rowSelection'
   import TaskListRing from './TaskListRing.svelte'
@@ -501,30 +502,32 @@
   {#if instance.items.length === 0}
     <p class="empty">This list generated no items.</p>
   {/if}
-  {#each instance.items as item (item.id)}
-    <PlanItemEditor
-      {item}
-      allItems={instance.items}
-      {timeWarnings}
-      planId={instance.id}
-      patchItem={patchListItem}
-      splitItem={splitListItem}
-      backspaceItemAtStart={backspaceListItemAtStart}
-      deleteItem={deleteListItem}
-      deleteItemPreservingChildren={deleteListItemPreservingChildren}
-      moveItem={moveListItem}
-      moveItemWithinLevel={moveListItemWithinLevel}
-      outdentItem={outdentListItem}
-      {historyRevision}
-      {listTemplates}
-      {metrics}
-      {notes}
-      selectedItemIds={rowSelection}
-      onLockedSelect={selectTappedItem}
-      onOpenLink={(link, itemId) => onOpenLink(link, itemId)}
-      onEditTemplate={onEditTemplate}
-      {showEditShortcutHint}
-      locked
-    />
-  {/each}
+  <EachItem items={instance.items}>
+    {#snippet row(item: PlanItem)}
+      <PlanItemEditor
+        {item}
+        allItems={instance.items}
+        {timeWarnings}
+        planId={instance.id}
+        patchItem={patchListItem}
+        splitItem={splitListItem}
+        backspaceItemAtStart={backspaceListItemAtStart}
+        deleteItem={deleteListItem}
+        deleteItemPreservingChildren={deleteListItemPreservingChildren}
+        moveItem={moveListItem}
+        moveItemWithinLevel={moveListItemWithinLevel}
+        outdentItem={outdentListItem}
+        {historyRevision}
+        {listTemplates}
+        {metrics}
+        {notes}
+        selectedItemIds={rowSelection}
+        onLockedSelect={selectTappedItem}
+        onOpenLink={(link, itemId) => onOpenLink(link, itemId)}
+        onEditTemplate={onEditTemplate}
+        {showEditShortcutHint}
+        locked
+      />
+    {/snippet}
+  </EachItem>
 </div>
