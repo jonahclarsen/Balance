@@ -50,7 +50,7 @@
     const key = event.key.toLowerCase()
     if (key === 'enter') {
       // A focused button in the quiz keeps its own Enter; one behind it must not be pressed.
-      if (event.target instanceof Element && event.target !== document.body && root?.closest('[role="dialog"]')?.contains(event.target)) return
+      if (event.target instanceof HTMLButtonElement && root?.closest('[role="dialog"]')?.contains(event.target)) return
       event.preventDefault()
     }
     // A held key answers one question, not every question after it.
