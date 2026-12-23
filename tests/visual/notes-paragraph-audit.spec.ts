@@ -362,6 +362,29 @@ async function clipboardEvent(page: Page, type: 'copy' | 'cut' | 'paste', text =
   }, { type, text, html })
 }
 
+test('copying from the middle of a numbered list preserves nested and restarted numbering', async ({ page }) => {
+  await openFreshNote(page)
+  const rows = page.locator('.note-text')
+  const selectedItems = '<li>Second<ol><li>Child</li><li>Sibling</li></ol></li><li>Third</li>'
+  const restartedList = '<p>Break</p><ol><li>Restart</li></ol>'
+  await paste(rows.first(), '', `<ol><li>First</li>${selectedItems}</ol>${restartedList}`)
+  await expect(rows).toHaveText(['First', 'Second', 'Child', 'Sibling', 'Third', 'Break', 'Restart'])
+  await rows.evaluateAll((elements) => {
+    elements[1].closest<HTMLElement>('[data-rich-text-input]')!.focus()
+    const range = document.createRange()
+    range.setStart(elements[1], 0)
+    range.setEndAfter(elements.at(-1)!.lastChild!)
+    const selection = document.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  expect(await clipboardEvent(page, 'copy')).toEqual({
+    handled: true,
+    text: '2. Second\n  1. Child\n  2. Sibling\n3. Third\nBreak\n1. Restart',
+    html: `<ol>${selectedItems}</ol>${restartedList}`,
+  })
+})
+
 for (const reverse of [false, true]) {
   test(`a ${reverse ? 'reverse' : 'forward'} drag stays highlighted and Backspace deletes the complete range after a pause`, async ({ page }, testInfo) => {
     await createParagraphs(page)
