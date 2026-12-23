@@ -417,7 +417,7 @@ export function enableMode(doc: Document, mode: string, now = Date.now()): Docum
   return { ...doc, revision: doc.revision + 1, manual: { ...doc.manual, [mode]: now }, grants: doc.grants.filter(g => g.mode !== mode) }
 }
 // Work tools on a blocked site's subdomains stay open unless a target names them.
-const WORK_SUBDOMAINS: Record<string, string[]> = { 'facebook.com': ['business', 'adsmanager', 'developers'] }
+const WORK_SUBDOMAINS: Record<string, string[]> = { 'facebook.com': ['business', 'adsmanager', 'developers'], 'youtube.com': ['studio'] }
 export function matches(target: Target, kind: Target['kind'], value: string): boolean {
   if (kind !== target.kind) return false
   if (kind !== 'domain') return target.value === value
