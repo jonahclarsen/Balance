@@ -6313,7 +6313,6 @@ textarea.note-title {
   }
 
   .notes-workspace {
-    grid-template-columns: 1fr;
     height: auto;
     min-height: 0;
     overflow: visible;
@@ -6338,13 +6337,18 @@ textarea.note-title {
   .notes-workspace {
     --notes-bar-height: 46px;
     --notes-bar-top: calc(var(--mobile-header-height) * var(--notes-page-zoom-inverse));
+    --notes-screen-height: calc(100dvh * var(--notes-page-zoom-inverse));
     grid-template-rows: auto minmax(0, 1fr);
     width: auto;
-    min-height: calc((100dvh - var(--mobile-header-height) - env(safe-area-inset-bottom)) * var(--notes-page-zoom-inverse));
+    min-height: calc(var(--notes-screen-height) - var(--notes-bar-top) - env(safe-area-inset-bottom));
     margin: -12px -12px 0;
     border: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+
+  :root[data-balance-css-zoom] .notes-workspace {
+    --notes-screen-height: calc(100dvh * var(--notes-page-zoom-inverse) / var(--app-default-zoom));
   }
 
   :root[data-theme] .notes-workspace::after {
@@ -6454,7 +6458,7 @@ textarea.note-title {
   }
 
   .notes-sidebar {
-    width: min(320px, calc(82vw * var(--notes-page-zoom-inverse)));
+    width: min(320px, 86%);
     height: auto;
     padding: 10px 10px calc(env(safe-area-inset-bottom) + 8px);
     border-radius: 0;
