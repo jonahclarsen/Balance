@@ -593,7 +593,10 @@ test('the Proposition Party Sort button opens the sorter on demand', async ({ pa
   await page.keyboard.press('t')
   await expectIdea(page, 2, 2)
   // A click outside the card closes the sorter, like every other modal.
-  await page.locator('.overlay-backdrop:has(.idea-sort)').click({ position: { x: 4, y: 4 } })
+  // On phones the header covers the backdrop's top edge.
+  const backdrop = page.locator('.overlay-backdrop:has(.idea-sort)')
+  const { height } = (await backdrop.boundingBox())!
+  await backdrop.click({ position: { x: 4, y: height - 4 } })
   await expect(sorter(page)).toBeHidden()
   expect(await groups(page)).toMatchObject({ proposition: ['Synthetic sort two'], trash: ['Synthetic sort one'] })
 })
