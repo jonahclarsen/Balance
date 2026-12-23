@@ -46,6 +46,25 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
   const terms = normalizedTerms(query)
   if (terms.length === 0) return []
 
+  // Generated days and list runs often repeat the same task text. Score each
+  // distinct line once for this query, keeping the item ID from this result.
+  const termCounts = new Map<string, number>()
+  function bestLine(lines: SearchLine[]): SearchLine | null {
+    let partial: SearchLine | null = null
+    for (const line of lines) {
+      let count = termCounts.get(line.text)
+      if (count === undefined) {
+        const text = foldSearchText(line.text)
+        count = 0
+        for (const term of terms) if (text.includes(term)) count += 1
+        termCounts.set(line.text, count)
+      }
+      if (count === terms.length) return line
+      if (count > 0 && !partial) partial = line
+    }
+    return partial
+  }
+
   // Keep this cache within one search so locale and timezone changes take
   // effect on the next search, without constructing a formatter for every day.
   let dateFormatter: Intl.DateTimeFormat | undefined
@@ -77,7 +96,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       const fields = [plan.date, formattedDate, plan.title, plan.dailyReminder, ...lines.map((line) => line.text)]
       if (!matchesTerms(fields.join(' '), terms)) return []
 
-      const match = bestLine(lines, terms)
+      const match = bestLine(lines)
       return [{
         kind: 'day' as const,
         id: plan.id,
@@ -98,7 +117,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       const fields = [list.date, formattedDate, title, ...lines.map((line) => line.text)]
       if (!matchesTerms(fields.join(' '), terms)) return []
 
-      const match = bestLine(lines, terms)
+      const match = bestLine(lines)
       return [{
         kind: 'list' as const,
         id: list.id,
@@ -114,7 +133,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
     const lines = flattenDayTemplateItems(template.items, questions)
     if (!matchesTerms([template.name, ...lines.map((line) => line.text)].join(' '), terms)) return []
 
-    const match = bestLine(lines, terms)
+    const match = bestLine(lines)
     return [{
       kind: 'day-template' as const,
       id: template.id,
@@ -130,7 +149,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
     const results: SearchResult[] = []
     const lines = flattenListTemplateItems(template.items, questions)
     if (matchesTerms([template.name, ...lines.map((line) => line.text)].join(' '), terms)) {
-      const match = bestLine(lines, terms)
+      const match = bestLine(lines)
       results.push({
         kind: 'list-template',
         id: template.id,
@@ -181,7 +200,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
     .flatMap((note) => {
       const lines = flattenPlanItems(note.items)
       if (!matchesTerms([note.title, ...lines.map((line) => line.text)].join(' '), terms)) return []
-      const match = bestLine(lines, terms)
+      const match = bestLine(lines)
       return [{
         kind: 'note' as const,
         id: note.id,
@@ -199,7 +218,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       const lines = flattenPlanItems([idea])
       const transcript = transcripts.get(idea.id) ?? ''
       if (!matchesTerms([...lines.map((line) => line.text), transcript].join(' '), terms)) return []
-      const match = bestLine(lines, terms)
+      const match = bestLine(lines)
       const own = previewText(match?.text ?? transcript, terms)
       return [{
         kind: 'idea' as const,
@@ -233,7 +252,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       const heading = day ? historyDayHeading(day) : 'backstory'
       const lines = flattenPlanItems(note.items)
       if (!matchesTerms([heading, ...lines.map((line) => line.text)].join(' '), terms)) return []
-      const match = bestLine(lines, terms)
+      const match = bestLine(lines)
       return [{
         kind: 'project' as const,
         id: note.id,
@@ -248,7 +267,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
   const quizResults: SearchResult[] = state.metrics.flatMap((metric) => {
     const lines = metric.questions.map((question) => ({ itemId: question.id, text: question.prompt }))
     if (!matchesTerms([metric.name, ...lines.map((line) => line.text)].join(' '), terms)) return []
-    const match = bestLine(lines, terms)
+    const match = bestLine(lines)
     return [{
       kind: 'quiz' as const,
       id: metric.id,
@@ -273,7 +292,7 @@ export function searchBalanceState(state: AppState, query: string): SearchResult
       if (answers.length === 0) return []
       const formattedDate = formatDate(entry.date)
       if (!matchesTerms([metric.name, entry.date, formattedDate, ...answers.map((line) => line.text)].join(' '), terms)) return []
-      const match = bestLine(answers, terms) ?? answers[0]
+      const match = bestLine(answers) ?? answers[0]
       return [{
         kind: 'quiz' as const,
         id: entry.id,
@@ -336,12 +355,6 @@ function normalizedTerms(query: string): string[] {
 function matchesTerms(value: string, terms: string[]): boolean {
   const haystack = foldSearchText(value)
   return terms.every((term) => haystack.includes(term))
-}
-
-function bestLine(lines: SearchLine[], terms: string[]): SearchLine | null {
-  return lines.find((line) => matchesTerms(line.text, terms))
-    ?? lines.find((line) => terms.some((term) => foldSearchText(line.text).includes(term)))
-    ?? null
 }
 
 function flattenPlanItems(items: PlanItem[], lines: SearchLine[] = []): SearchLine[] {

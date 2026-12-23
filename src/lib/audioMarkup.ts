@@ -22,12 +22,14 @@ export function audioReferences(value: unknown): ReadonlySet<string> {
     if (!value.includes('data-balance-audio="')) return EMPTY
     return new Set(Array.from(value.matchAll(/data-balance-audio="([A-Za-z0-9_-]{1,128})"/g), (match) => match[1]!))
   }
-  if (!value || typeof value !== 'object') return EMPTY
+  if (!value || typeof value !== 'object' || (Array.isArray(value) && value.length === 0)) return EMPTY
   const cached = cache.get(value)
   if (cached) return cached
   let ids: Set<string> | null = null
   const add = (child: unknown) => {
-    for (const id of audioReferences(child)) (ids ??= new Set()).add(id)
+    const references = audioReferences(child)
+    if (references.size === 0) return
+    for (const id of references) (ids ??= new Set()).add(id)
   }
   if (Array.isArray(value)) {
     for (const child of value) add(child)

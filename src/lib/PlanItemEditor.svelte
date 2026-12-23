@@ -14,6 +14,7 @@
   import { focusTaskBelow } from './taskCompletionFocus'
   import RichTextEditor from './RichTextEditor.svelte'
   import TimeRange, { type TimeShiftTarget } from './TimeRange.svelte'
+  import { NO_ROW_SELECTION, type RowSelection } from './rowSelection'
   import TreeItemRow, { type ExternalDrop } from './TreeItemRow.svelte'
   import TaskCheckbox from './TaskCheckbox.svelte'
   import WindowedItems from './WindowedItems.svelte'
@@ -70,7 +71,7 @@
   export let outdentItem: (planId: Id, itemId: Id) => void
   export let historyRevision: number
   export let planDate = ''
-  export let selectedItemIds: Set<Id> = new Set()
+  export let selectedItemIds: RowSelection = NO_ROW_SELECTION
   export let selectionDragging = false
   export let mobile = false
   export let mobileIndent = false
@@ -111,6 +112,9 @@
   export let placeholder = 'Plan item'
   // A project's name: one line, and it can't be moved or removed.
   export let projectName = false
+
+  // Rows are keyed by item, so the ID never changes.
+  const selected = selectedItemIds.row(item.id)
 
   $: hasChildren = item.children.length > 0
   $: setCollapsed = planDate ? setTodayTaskCollapsed : setPlanItemCollapsed
@@ -611,11 +615,11 @@
   function selectedTimeShiftTargets(): TimeShiftTarget[] | null {
     if (!patchItems || selectedItemIds.size < 2 || !selectedItemIds.has(item.id)) return null
 
-    const targets = collectSelectedTimedItems(allItems, selectedItemIds)
+    const targets = collectSelectedTimedItems(allItems, selectedItemIds.ids)
     return targets.some((target) => target.itemId === item.id) ? targets : null
   }
 
-  function collectSelectedTimedItems(items: PlanItem[], selectedIds: Set<Id>, targets: TimeShiftTarget[] = []): TimeShiftTarget[] {
+  function collectSelectedTimedItems(items: PlanItem[], selectedIds: ReadonlySet<Id>, targets: TimeShiftTarget[] = []): TimeShiftTarget[] {
     for (const planItem of items) {
       if (selectedIds.has(planItem.id) && hasActiveTimeRange(planItem)) {
         targets.push({
@@ -962,7 +966,7 @@
   {depth}
   stickyParent={hasChildren && !childrenCollapsed}
   ariaLabel={`Plan item: ${item.text || 'Untitled'}`}
-  selected={selectedItemIds.has(item.id)}
+  selected={$selected}
   done={item.done}
   {selectionDragging}
   wholeRowSelection={mobileSelectionMode}
@@ -1096,15 +1100,14 @@
   {#if mobile && !locked}
     <div class="mobile-task-actions" bind:this={mobileTaskActions}>
       {#if mobileSelectionMode}
-        {@const selected = selectedItemIds.has(item.id)}
         <button
           class="mobile-selection-toggle"
-          class:selected
+          class:selected={$selected}
           type="button"
-          aria-label={selected ? `Deselect ${item.text || 'task'}` : `Select ${item.text || 'task'}`}
-          aria-pressed={selected}
+          aria-label={$selected ? `Deselect ${item.text || 'task'}` : `Select ${item.text || 'task'}`}
+          aria-pressed={$selected}
           on:click|stopPropagation={() => onMobileSelectionToggle(item.id)}
-        >{selected ? '✓' : ''}</button>
+        >{$selected ? '✓' : ''}</button>
       {:else}
         <button
           class="mobile-task-menu-button"
