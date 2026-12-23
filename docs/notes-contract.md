@@ -53,9 +53,10 @@ Tab/Shift+Tab indent and outdent nested blocks; with several rows selected they
 move together and keep their relative depths. A top-level list can become a
 paragraph. Alt+G opens the link at the caret, or else the one under the pointer. Alt+Arrow or Cmd+Ctrl+Arrow moves blocks within their level. Arrow and Shift+Arrow navigation use the
 single native selection across paragraphs, including wrapped lines and images.
-While a touch selection is extended, the note scrolls when the dragged end
-nears or passes the visible edge (the keyboard, the docked toolbar or the
-screen), since Android does not scroll for selection handles.
+While a touch selection is extended, the note scrolls once the dragged end
+passes the visible edge (the keyboard, the docked toolbar or the screen), since
+Android does not scroll for selection handles. It starts slowly and speeds up
+with distance; long presses and Select all never scroll.
 Title Enter focuses the end of the body, Tab its beginning, and Shift+Tab at the
 first body block returns to the title.
 
@@ -76,6 +77,16 @@ caret to the parent. Collapsed IDs live in `balance.collapsedNoteItems` in
 localStorage, outside planner records, sync, clipboard, and undo. Explicit caret
 navigation to a child reveals its ancestors. Fold controls belong to the custom
 content node's DOM, outside its editable slot, just like checkboxes.
+
+## Phones
+
+At 760px and under, one sticky bar holds the note list button and the note's
+actions, and the list opens over the page with the Bin at its foot. The bar
+stops sticking while the note is being written. Touch screens show the
+formatting toolbar only while the note has focus, docked on the keyboard or the
+bottom edge, with indent and outdent buttons. Opening a note restores its scroll
+position but not its caret, so the keyboard stays down. A tap under the text
+puts the caret at the end.
 
 ## Clipboard and images
 

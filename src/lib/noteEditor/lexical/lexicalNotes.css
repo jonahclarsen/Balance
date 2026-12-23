@@ -481,3 +481,25 @@
 .lexical-note-editor .note-collapse[hidden] {
   display: none;
 }
+
+/* Fingers need more than the visible chevron and box. */
+@media (pointer: coarse) {
+  .lexical-note-editor .note-collapse::before,
+  .lexical-note-editor .note-check::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+
+  .lexical-note-editor .note-collapse::before {
+    inset: -7px -4px -7px -8px;
+  }
+
+  .lexical-slash-menu small {
+    display: none;
+  }
+
+  .lexical-slash-menu button[role='option'] {
+    min-height: 40px;
+  }
+}
