@@ -1,30 +1,26 @@
+<svelte:options immutable />
+
 <script lang="ts">
-  import { onMount, untrack, type Snippet } from 'svelte'
+  import { onMount, type Snippet } from 'svelte'
   import { readable } from 'svelte/store'
   import { itemWindowing } from './itemWindowing'
   import type { Id, PlanItem } from './types'
 
-  // This component uses runes for speed: legacy components treat every item as
-  // changed when the list changes, which wakes each row on each edit. Here a row
-  // wakes only when its own item is replaced.
-  let { items, nested = false, renderItem }: {
-    items: PlanItem[]
-    nested?: boolean
-    renderItem: Snippet<[PlanItem]>
-  } = $props()
+  export let items: PlanItem[]
+  export let nested = false
+  export let renderItem: Snippet<[PlanItem]>
 
   // Only Ideas windows its rows; elsewhere this is a plain list.
   const windowing = itemWindowing()
   const renderAll = windowing?.renderAll ?? readable(true)
   const keptIds = windowing?.keptIds ?? readable<ReadonlySet<Id>>(new Set())
-  const NONE: ReadonlySet<Id> = new Set()
 
-  let list = $state<HTMLDivElement>()
-  let start = $state(0)
-  let end = $state(untrack(() => windowing?.initialEnd(items) ?? 0))
+  let list: HTMLDivElement
+  let start = 0
+  let end = windowing?.initialEnd(items) ?? 0
 
-  const windowed = $derived(!$renderAll && Boolean(windowing?.isLong(items)))
-  const retainedIds = $derived(windowed ? retainWithNeighbours(items, $keptIds) : NONE)
+  $: windowed = !$renderAll && Boolean(windowing?.isLong(items))
+  $: retainedIds = windowed ? retainWithNeighbours(items, $keptIds) : new Set<Id>()
 
   function retainWithNeighbours(items: PlanItem[], ids: ReadonlySet<Id>) {
     const retained = new Set<Id>()
@@ -38,7 +34,7 @@
   }
 
   onMount(() => windowing?.register({
-    element: list!,
+    element: list,
     nested,
     items: () => items,
     range: () => [start, end],

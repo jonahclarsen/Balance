@@ -1,9 +1,12 @@
+<svelte:options immutable />
+
 <script lang="ts" generics="T extends { id: string }">
   import type { Snippet } from 'svelte'
 
-  // Runes for speed, as in WindowedItems: a row wakes only when its own item is
-  // replaced. An {#each} in a legacy component wakes every row on each edit.
-  let { items, row }: { items: T[]; row: Snippet<[T]> } = $props()
+  // `immutable` makes a row wake only when its own item is replaced. In other
+  // components an {#each} wakes every row on each edit.
+  export let items: T[]
+  export let row: Snippet<[T]>
 </script>
 
 {#each items as item (item.id)}
