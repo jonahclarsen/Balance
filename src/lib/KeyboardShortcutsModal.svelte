@@ -177,8 +177,8 @@
     {
       title: 'Resurfaced note',
       shortcuts: [
-        { keys: ['V'], label: 'View the note', alt: ['enter'] },
         { keys: ['enter'], label: 'Done' },
+        { keys: ['alt', 'G'], label: 'Open the first link in the note (web links take priority)' },
         { keys: ['O'], label: 'Open the note' },
         { keys: ['C'], label: 'Copy the note to a new note' },
       ],

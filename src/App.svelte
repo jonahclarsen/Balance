@@ -4555,7 +4555,8 @@ return rows`
       !event.shiftKey &&
       (event.code === 'KeyG' || (event.code === 'KeyF' && openProject)) &&
       !event.isComposing &&
-      !metricOverlay
+      !metricOverlay &&
+      !resurfacing
     ) {
       const openedLink = !openProject && listOverlayVisible && overlayListPanel
         ? overlayListPanel.openSelectedLink()
