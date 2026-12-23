@@ -179,8 +179,19 @@ jobs:
             spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
           fi
 
+      - name: Make update patches from recent releases
+        if: env.BALANCE_NOTARIZE == '1'
+        # Without them, Macs download the full disk image.
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/make-update-patches.sh Balance-macos-arm64.dmg "$APP_PATH" .
+
       - name: Test in-app update install
         if: env.BALANCE_NOTARIZE == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: .github/scripts/macos-update-test.sh "$APP_PATH" Balance-macos-arm64.dmg "$APP_VERSION"
 
       - name: Upload app artifact
@@ -189,6 +200,7 @@ jobs:
           name: Balance-macos-arm64
           path: |
             Balance-macos-arm64.dmg
+            Balance-macos-arm64.dmg.from-*.patch
             executable-architecture.txt
             widget-architecture.txt
           if-no-files-found: error

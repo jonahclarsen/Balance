@@ -46,8 +46,9 @@ Before the first store upload, confirm the Tauri `identifier` in
 
 ## In-app updates
 
-On Android, the update banner and Settings → About download the signed arm64 APK
-straight into `PackageInstaller`. Android 12+ can install eligible self-updates
+On Android, the update banner and Settings → About rebuild the signed arm64 APK
+from a small [patch](incremental-updates.md), or download it whole, and hand it to
+`PackageInstaller`. Android 12+ can install eligible self-updates
 without another confirmation. Android may still require permission to install
 from Balance or its own confirmation; those system prompts cannot be bypassed.
 Android closes the old app during replacement; the next launch opens the new
@@ -61,7 +62,7 @@ channel. Keep the button busy until Android reports a result, rather than using
 a timer to guess when installation has finished.
 
 The Android workflow runs `.github/scripts/android-updater-test.sh` on its
-disposable emulator. A debug-only, one-use marker installs that emulator's own
-APK through the production installer path and verifies replacement without another
+disposable emulator. A debug-only, one-use marker rebuilds that emulator's own
+APK from a patch and installs it through the production installer path and verifies replacement without another
 confirmation on Android 14 and 16. It never downloads or installs a release APK on
 the developer's device, and never uses personal data.

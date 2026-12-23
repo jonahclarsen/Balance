@@ -1,4 +1,6 @@
-//! One-tap Android updates: Kotlin streams the release APK into PackageInstaller.
+//! One-tap Android updates: Kotlin downloads a patch or the whole release APK
+//! and hands the APK to PackageInstaller.
+use std::fs::File;
 use std::sync::{Mutex, OnceLock};
 use tauri::ipc::Channel;
 
@@ -28,6 +30,36 @@ pub extern "system" fn Java_app_balance_local_BalanceUpdater_nativeStatus(
     if state == "idle" {
         *channel = None;
     }
+}
+
+/// Rebuilds the release APK from the installed one. Returns an error message, or
+/// an empty string on success.
+#[no_mangle]
+pub extern "system" fn Java_app_balance_local_BalanceUpdater_nativeApplyPatch<'a>(
+    mut env: JNIEnv<'a>,
+    _class: JClass<'a>,
+    installed: JString<'a>,
+    patch: JString<'a>,
+    output: JString<'a>,
+) -> JString<'a> {
+    let result = [&installed, &patch, &output]
+        .map(|path| env.get_string(path).map(String::from))
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
+        .and_then(|paths| {
+            apply_patch(&paths[0], &paths[1], &paths[2]).map_err(|error| error.to_string())
+        });
+    env.new_string(result.err().unwrap_or_default())
+        .unwrap_or_default()
+}
+
+fn apply_patch(installed: &str, patch: &str, output: &str) -> std::io::Result<()> {
+    update_patch::apply(
+        &mut File::open(installed)?,
+        File::open(patch)?,
+        &mut File::create(output)?,
+    )
 }
 
 static UPDATER_CLASS: OnceLock<GlobalRef> = OnceLock::new();

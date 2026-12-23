@@ -1,0 +1,20 @@
+[package]
+name = "update-patch"
+version = "0.1.0"
+description = "Small patches that turn one Balance release into the next"
+edition = "2021"
+publish = false
+
+[features]
+# Making patches is for CI; the app only applies them.
+create = ["dep:bsdiff"]
+
+[dependencies]
+bsdiff = { version = "0.2.1", optional = true }
+sha2 = "0.10"
+zstd = "0.13"
+
+[[bin]]
+name = "update-patch"
+path = "src/main.rs"
+required-features = ["create"]

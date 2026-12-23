@@ -2110,7 +2110,8 @@ async fn install_update(
     }
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
-        tauri::async_runtime::spawn_blocking(move || install_macos_update(&version, &on_status))
+        let installed_version = app.package_info().version.clone();
+        tauri::async_runtime::spawn_blocking(move || install_macos_update(&installed_version, &version, &on_status))
             .await
             .map_err(|error| error.to_string())??;
         app.request_restart();
@@ -2125,6 +2126,7 @@ async fn install_update(
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_macos_update(
+    installed_version: &semver::Version,
     version: &semver::Version,
     on_status: &tauri::ipc::Channel<Value>,
 ) -> Result<(), String> {
@@ -2135,12 +2137,30 @@ fn install_macos_update(
         return Err("An update is already running.".into());
     }
     let result = macos_update::running_bundle().and_then(|bundle| {
-        let staging = macos_update::staging_dir(&bundle)?;
-        let dmg = staging.join(MACOS_RELEASE_DMG);
-        let result = download_release_asset(version, MACOS_RELEASE_DMG, &dmg).and_then(|()| {
+        let mut staging = macos_update::staging_dir(&bundle)?;
+        let installing = || {
             let _ = on_status.send(json!({ "state": "installing", "message": "" }));
-            macos_update::install_dmg(&bundle, &dmg, &staging, &version.to_string())
+        };
+        let patch_name = update_patch::asset_name(MACOS_RELEASE_DMG, &installed_version.to_string());
+        let patch = staging.join(&patch_name);
+        let mut result = download_release_asset(version, &patch_name, &patch).and_then(|()| {
+            installing();
+            fs::File::open(&patch)
+                .and_then(|patch| update_patch::bundle::apply(&bundle, patch, &macos_update::staged_app(&staging)))
+                .map_err(|error| error.to_string())?;
+            macos_update::install_staged(&bundle, &staging, &version.to_string())
         });
+        if let Err(error) = result {
+            // No patch from this version, or it didn't work out.
+            log::info!("No usable update patch ({error}); downloading the full update");
+            let _ = on_status.send(json!({ "state": "downloading", "message": "" }));
+            staging = macos_update::staging_dir(&bundle)?;
+            let dmg = staging.join(MACOS_RELEASE_DMG);
+            result = download_release_asset(version, MACOS_RELEASE_DMG, &dmg).and_then(|()| {
+                installing();
+                macos_update::install_dmg(&bundle, &dmg, &staging, &version.to_string())
+            });
+        }
         let _ = fs::remove_dir_all(&staging);
         result
     });
