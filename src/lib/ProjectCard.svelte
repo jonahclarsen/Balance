@@ -51,6 +51,7 @@
   class="project-card"
   class:active
   class:highlighted
+  class:with-excerpt={tasksPreview && tasksExcerpt !== undefined}
   id={'project-' + project.id}
   style:--project-color={project.color}
   role="button"
@@ -92,10 +93,10 @@
   /* Keep the dot where it sits beside the one-line preview, centered on two empty
      lines of the same sizes. Line heights depend on the font, so nothing here can be a number. */
   .project-dot-slot { display: contents; }
-  div.project-card:has(.project-tasks-preview.found) .project-dot-slot { display: grid; flex: 0 0 10px; align-self: flex-start; align-items: center; }
-  div.project-card:has(.project-tasks-preview.found) .project-dot { grid-area: 1 / 1 / 3; }
-  div.project-card:has(.project-tasks-preview.found) .project-dot-slot::before { content: '\200b'; grid-area: 1 / 1; font-size: 15px; }
-  div.project-card:has(.project-tasks-preview.found) .project-dot-slot::after { content: '\200b'; grid-area: 2 / 1; font-size: 13px; }
+  div.project-card.with-excerpt .project-dot-slot { display: grid; flex: 0 0 10px; align-self: flex-start; align-items: center; }
+  div.project-card.with-excerpt .project-dot { grid-area: 1 / 1 / 3; }
+  div.project-card.with-excerpt .project-dot-slot::before { content: '\200b'; grid-area: 1 / 1; font-size: 15px; }
+  div.project-card.with-excerpt .project-dot-slot::after { content: '\200b'; grid-area: 2 / 1; font-size: 13px; }
   .project-name :global(a) { color: inherit; text-decoration: underline; text-decoration-color: var(--accent-strong); }
   .project-note { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   @media (prefers-reduced-motion: reduce) {
