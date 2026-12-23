@@ -221,10 +221,18 @@ function $readContent(block: NoteBlockNode): NoteContentNode | null {
   return $isNoteContentNode(first) ? first : null
 }
 
-function $numberOf(block: NoteBlockNode): number | null {
+function $numberOf(block: NoteBlockNode, numbers: Map<NodeKey, number>): number | null {
   if (block.getKind() !== 'numbered') return null
   let number = 1
-  for (let sibling = block.getPreviousSibling(); $isNoteBlockNode(sibling) && sibling.getKind() === 'numbered'; sibling = sibling.getPreviousSibling()) number += 1
+  for (let sibling = block.getPreviousSibling(); $isNoteBlockNode(sibling) && sibling.getKind() === 'numbered'; sibling = sibling.getPreviousSibling()) {
+    const previous = numbers.get(sibling.getKey())
+    if (previous !== undefined) {
+      number += previous
+      break
+    }
+    number += 1
+  }
+  numbers.set(block.getKey(), number)
   return number
 }
 
@@ -2103,12 +2111,14 @@ class LexicalNoteEditorView implements NoteEditorView {
     if (!edges) return true
     const rows = this.$rowSelection(selection, edges)
     const blocks: ClipboardBlock[] = []
+    // Copy visits blocks in order, even when the selection starts mid-list.
+    const numbers = new Map<NodeKey, number>()
     const describe = (block: NoteBlockNode, html: string) => ({
       kind: block.getKind(),
       depth: $depthOf(block),
       html,
       done: block.getKind() === 'checklist' && block.getDone(),
-      number: $numberOf(block),
+      number: $numberOf(block, numbers),
     })
     if (rows && rows.length >= 2) {
       for (const row of rows) blocks.push(describe(row, $serializeInline($contentOf(row))))
