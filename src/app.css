@@ -6300,7 +6300,8 @@ textarea.note-title {
 @media (max-width: 760px) {
   .workspace.notes-view-workspace {
     display: block;
-    overflow: visible;
+    /* The zoomed edge-to-edge note can round a pixel past the screen. */
+    overflow: clip visible;
     padding-bottom: 0;
   }
 
@@ -6319,7 +6320,7 @@ textarea.note-title {
   }
 
   /* The app header already names the page; the Bin is in the note list. */
-  .notes-page-header {
+  .notes-view-workspace > .notes-page-header {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -6400,6 +6401,12 @@ textarea.note-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  @media (max-width: 380px) {
+    .notes-drawer .note-word-count {
+      display: none;
+    }
   }
 
   .notes-drawer .notes-back-link {

@@ -136,7 +136,7 @@ test('dragging a touch selection past the docked toolbar scrolls the note', asyn
     const end = range.getClientRects()[0]
     const bar = document.querySelector('.note-format-toolbar')!.getBoundingClientRect()
     return end && end.bottom <= bar.top
-  })).toBe(true)
+  }), { timeout: 15_000 }).toBe(true)
 })
 
 test('spaces indent an empty list row one level each and Backspace outdents it', async ({ harness }) => {

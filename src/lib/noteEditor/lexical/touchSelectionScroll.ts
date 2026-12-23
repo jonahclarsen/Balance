@@ -121,7 +121,7 @@ export function touchSelectionScroll(root: HTMLElement): () => void {
       return
     }
     // Uncover the dragged line and a little of the next one to drag onto.
-    remaining = Math.sign(past) * Math.min(Math.abs(past) + rect.height, bottom - top)
+    remaining = past + Math.sign(past) * rect.height
     speed = Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.abs(past) * SPEED_PER_PX))
     if (frame === null) {
       pending = 0

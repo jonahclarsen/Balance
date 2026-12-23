@@ -43,6 +43,11 @@ async function pressNoteKey(block: Locator, key: string) {
   await block.page().keyboard.press(key)
 }
 
+// Phones show the formatting toolbar only while the note's text has focus.
+async function focusNoteText(page: Page) {
+  await page.locator('.note-text').first().click()
+}
+
 async function expectCaretIn(block: Locator) {
   await expect.poll(() => block.evaluate(element => {
     const selection = document.getSelection()
@@ -490,6 +495,7 @@ test('note titles wrap fully in the document and stop at two lines in the sideba
   await expect.poll(() => title.evaluate((element) => element.clientHeight)).toBeLessThan(wrappedHeight)
   await openNoteList(page)
   await page.locator('.notes-sidebar .note-new').click()
+  await openNoteList(page)
   await page.locator('.note-card').filter({ hasText: 'Short title' }).click()
   await expect(title).toHaveValue('Short title')
   await title.fill(longTitle)
@@ -693,6 +699,7 @@ test('arrow keys keep the visual caret column when moving between numbered note 
   await page.reload()
   await openView(page, 'Notes')
   await page.getByRole('button', { name: '+ New note' }).click()
+  await focusNoteText(page)
   await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: 'Numbered list' }).click()
 
   const first = page.locator('.note-text').first()
@@ -722,6 +729,7 @@ test('arrow keys enter the boundary line of a wrapped numbered note item', async
   await page.reload()
   await openView(page, 'Notes')
   await page.getByRole('button', { name: '+ New note' }).click()
+  await focusNoteText(page)
   await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: 'Numbered list' }).click()
   await page.locator('.note-blocks').evaluate((element) => (element.style.width = '520px'))
 
@@ -757,6 +765,7 @@ test('shift arrow keys select adjacent bullet items', async ({ page }) => {
   await page.reload()
   await openView(page, 'Notes')
   await page.getByRole('button', { name: '+ New note' }).click()
+  await focusNoteText(page)
   await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: 'Bulleted list' }).click()
 
   const first = page.locator('.note-text').first()
@@ -1025,6 +1034,7 @@ for (const kind of ['Bulleted list', 'Numbered list', 'Checklist']) {
     await openNotesView(page)
     await page.getByRole('button', { name: '+ New note' }).click()
 
+    await focusNoteText(page)
     await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: kind, exact: true }).click()
     const firstEditor = page.locator('.note-text').first()
     await firstEditor.fill('Keep this list item')
@@ -1133,6 +1143,7 @@ test('pasting copied checklist HTML or plain text recreates separate checklist i
   await page.getByRole('button', { name: '+ New note' }).click()
 
   const toolbar = page.getByRole('toolbar', { name: 'Note formatting' })
+  await focusNoteText(page)
   await toolbar.getByRole('button', { name: 'Checklist' }).click()
   const first = page.locator('.note-text').first()
   await first.fill('First check')
@@ -1650,7 +1661,8 @@ test('note formatting toolbar stays visible in a wide centered workspace while s
 })
 
 for (const kind of ['Text', 'Heading']) {
-  test(`typing in ${kind.toLowerCase()} hidden behind the note toolbar reveals the caret`, async ({ page }) => {
+  test(`typing in ${kind.toLowerCase()} hidden behind the note toolbar reveals the caret`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'mobile', 'the phone toolbar docks below the text')
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())
     await page.reload()
