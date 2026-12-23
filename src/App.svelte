@@ -34,7 +34,10 @@
   import { createRecentPages } from './lib/recentPages'
   import ProgressBar from './lib/ProgressBar.svelte'
   import PlanItemEditor from './lib/PlanItemEditor.svelte'
+  import { RowSelection } from './lib/rowSelection'
   import RecentDayPlans from './lib/RecentDayPlans.svelte'
+  import TaskListRing from './lib/TaskListRing.svelte'
+  import WindowedItems from './lib/WindowedItems.svelte'
   import { findNextTask } from './lib/nextTask'
   import { collapsedPlanItemIds, setPlanItemCollapsed, setPlanItemsCollapsed } from './lib/collapsedPlanItems'
   import TaskCheckbox from './lib/TaskCheckbox.svelte'
@@ -657,6 +660,7 @@ return rows`
     stopBeforeChecked: boolean
   }
   let selectedItemIds: Id[] = []
+  const rowSelection = new RowSelection()
   let selectionAnchorId: Id | null = null
   let selectionFocusId: Id | null = null
   let selectedItemContext = ''
@@ -1068,7 +1072,7 @@ return rows`
           : ''
   $: if (activeItemContext !== itemStateContext) void switchItemContext(activeItemContext)
   // After the context switch, which can restore a remembered selection.
-  $: selectedItemIdSet = new Set(selectedItemIds)
+  $: rowSelection.update(selectedItemIds)
   $: if (itemStateContext.startsWith('plan:')) scheduleTodayItemPositionPersist(selectedItemIds)
   // The list overlay toast belongs to the page it was opened over: leaving that
   // page hides it, returning shows it again (its state + selection persist).
@@ -5900,7 +5904,7 @@ return rows`
 
   // Dragging one selected task carries the whole selection with it.
   function movePlanItemFromDrag(planId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) {
-    const selectedRoots = activeItemSurface() === 'plan' && activeTasks?.id === planId && selectedItemIdSet.has(sourceId)
+    const selectedRoots = activeItemSurface() === 'plan' && activeTasks?.id === planId && rowSelection.has(sourceId)
       ? taskActions(planId).copyPlanItems(planId, selectedItemIds)
       : []
     if (selectedRoots.length < 2) {
@@ -7779,14 +7783,15 @@ return rows`
           </div>
         </header>
 
-        <RecentDayPlans {plans} activePlanId={activePlan?.id ?? null} let:plan let:timeWarnings>
-          <div class="list-panel" data-plan-item-scope={plan.id}>
-                {#each plan.items as item (item.id)}
+        <RecentDayPlans {plans} activePlanId={activePlan?.id ?? null} let:plan let:planId let:planDate let:timeWarnings>
+          <div class="list-panel" data-plan-item-scope={planId}>
+            <TaskListRing />
+                {#snippet todayTask(item: PlanItem)}
                   <PlanItemEditor
                     {item}
                     allItems={plan.items}
                     {timeWarnings}
-                    planId={plan.id}
+                    {planId}
                     patchItem={patchPlanItem}
                     patchItems={patchPlanItems}
                     patchItemsDone={patchPlanItemsDone}
@@ -7799,7 +7804,7 @@ return rows`
                     moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
                     outdentItem={outdentPlanItem}
                     {historyRevision}
-                    selectedItemIds={selectedItemIdSet}
+                    selectedItemIds={rowSelection}
                     selectionDragging={selectingItems}
                     mobile={phoneLayout}
                     mobileIndent={isMobile}
@@ -7814,16 +7819,17 @@ return rows`
                     onCutItem={cutPlanItemFromMenu}
                     onMoveToIdeas={movePlanItemToIdeas}
                     onTextShiftArrow={selectItemWithAdjacent}
-                    planDate={plan.date}
+                    {planDate}
                     {listTemplates}
                     {metrics}
                     notes={linkableNotes}
-                    onOpenLink={(link, itemId) => openLink(link, { container: 'plan', containerId: plan.id, itemId })}
+                    onOpenLink={(link, itemId) => openLink(link, { container: 'plan', containerId: planId, itemId })}
                     collapsible
                   />
-                {/each}
+                {/snippet}
+                <WindowedItems items={plan.items} renderItem={todayTask} />
 
-                <button class="add-row" type="button" on:click={() => addRootPlanItemAndFocus(plan.id)}>
+                <button class="add-row" type="button" on:click={() => addRootPlanItemAndFocus(planId)}>
                   + Add item
                 </button>
               </div>
@@ -7926,7 +7932,7 @@ return rows`
                 patchOption={plannerStore.patchTemplateOption}
                 deleteOption={plannerStore.deleteTemplateOption}
                 {historyRevision}
-                selectedItemIds={selectedItemIdSet}
+                selectedItemIds={rowSelection}
                 selectionDragging={selectingItems}
                 onSelectionPointerDown={beginItemSelection}
                 onSelectionPointerMove={handleSelectionPointerMove}
@@ -8127,7 +8133,7 @@ return rows`
                 templateQuestions={$plannerStore.templateQuestions}
                 setQuestion={plannerStore.setTemplateItemQuestion}
                 {historyRevision}
-                selectedItemIds={selectedItemIdSet}
+                selectedItemIds={rowSelection}
                 selectionDragging={selectingItems}
                 onSelectionPointerDown={beginItemSelection}
                 onSelectionPointerMove={handleSelectionPointerMove}
@@ -8987,7 +8993,7 @@ return rows`
         <ProjectDetailsModal
           project={openProject}
           selection={{
-            ids: selectedItemIdSet,
+            ids: rowSelection,
             dragging: selectingItems,
             onPointerDown: beginItemSelection,
             onPointerMove: handleSelectionPointerMove,

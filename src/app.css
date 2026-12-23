@@ -869,7 +869,8 @@
 
 /* Scrolling a long list repaints its ring, and WebKit draws a conic gradient
    that tall slowly enough to drop frames. */
-:root[data-theme='iridescent'] .list-panel:has(> [data-item-window='long'])::after {
+:root[data-theme='iridescent'] .list-panel:has(> [data-item-window='long'])::after,
+:root[data-theme='iridescent'] .list-panel:has(> [data-item-window='long']) > .task-list-ring > i {
   background-image: linear-gradient(
     to bottom right,
     var(--iridescent-border-pink),
@@ -879,18 +880,48 @@
   );
 }
 
-/* Every edit repaints the task list, and WebKit composites the ring's mask over
-   all of it. It can fill just the border instead. */
+/* Every edit repaints the task list, and WebKit masks the ring over the whole
+   repainted area, even with border-area. Draw the same ring once per edge,
+   clipped to that edge, so each mask stays a few pixels wide. */
+.task-list-ring {
+  display: none;
+}
+
 @supports (background-clip: border-area) {
   /* Doubled to outrank the :is() list above. */
   :root[data-theme='iridescent'] .list-panel.list-panel::after {
-    padding: 0;
-    border: 1px solid transparent;
-    background-origin: border-box;
-    background-clip: border-area;
-    -webkit-mask: none;
-    mask: none;
+    content: none;
   }
+
+  :root[data-theme='iridescent'] .task-list-ring {
+    position: absolute;
+    inset: -1px;
+    display: block;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .task-list-ring > i {
+    position: absolute;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    background: conic-gradient(
+      from 120deg,
+      var(--iridescent-border-pink),
+      var(--iridescent-border-aqua) 34%,
+      var(--iridescent-border-gold) 67%,
+      var(--iridescent-border-pink)
+    ) border-box;
+    background-clip: border-area;
+  }
+
+  /* The top and bottom edges hold the rounded corners; the sides overlap them
+     by a pixel so no seam shows at fractional heights. */
+  .task-list-ring > :nth-child(1) { clip-path: inset(0 0 calc(100% - 9px) 0); }
+  .task-list-ring > :nth-child(2) { clip-path: inset(calc(100% - 9px) 0 0 0); }
+  .task-list-ring > :nth-child(3) { clip-path: inset(8px calc(100% - 1px) 8px 0); }
+  .task-list-ring > :nth-child(4) { clip-path: inset(8px 0 8px calc(100% - 1px)); }
 }
 
 /* Keep the ring inside surfaces that clip or scroll their children. */

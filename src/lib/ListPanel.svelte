@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
+  import { RowSelection } from './rowSelection'
+  import TaskListRing from './TaskListRing.svelte'
   import { limitScrollForNextTap } from './fingerScroll'
   import { pinnedParentsLine } from './itemScroll'
   import { buildItemTimeWarnings, findPlanItem, flattenPlanItems, isURL, itemLinkFromAnchor, itemMetricLink, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
@@ -97,7 +99,8 @@
 
   // Drop a stale selection when the item it pointed at disappears.
   $: if (selectedItemId && !findPlanItem(instance.items, selectedItemId)) selectedItemId = null
-  $: selectedItemIdSet = new Set(selectedItemId ? [selectedItemId] : [])
+  const rowSelection = new RowSelection()
+  $: rowSelection.update(selectedItemId ? [selectedItemId] : [])
   $: historyRevision = $plannerStore.historyRevision
   $: timeWarnings = buildItemTimeWarnings(instance.items)
 
@@ -494,6 +497,7 @@
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <div class="list-panel checklist-panel" data-balance-link={`balance://list/${instance.id}`} role="list" bind:this={panel} on:keydown={handleKeydown} on:pointerdown={(event) => (pressY = event.clientY)}>
+   <TaskListRing />
   {#if instance.items.length === 0}
     <p class="empty">This list generated no items.</p>
   {/if}
@@ -515,7 +519,7 @@
       {listTemplates}
       {metrics}
       {notes}
-      selectedItemIds={selectedItemIdSet}
+      selectedItemIds={rowSelection}
       onLockedSelect={selectTappedItem}
       onOpenLink={(link, itemId) => onOpenLink(link, itemId)}
       onEditTemplate={onEditTemplate}

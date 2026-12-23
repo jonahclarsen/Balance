@@ -6,6 +6,7 @@
   import ListExpansionField from './ListExpansionField.svelte'
   import ProbabilitySlider from './ProbabilitySlider.svelte'
   import RichTextEditor from './RichTextEditor.svelte'
+  import { NO_ROW_SELECTION, type RowSelection } from './rowSelection'
   import TreeItemRow from './TreeItemRow.svelte'
   import type { Id, ListTemplate, ListTemplateItem, ListTemplateItemAlternative, Metric, MoveDirection, MovePlacement, Note, TemplateListExpansion, TemplateQuestion } from './types'
 
@@ -65,7 +66,7 @@
   export let templateQuestions: TemplateQuestion[] = []
   export let setQuestion: (itemId: Id, question: string | null) => void = () => {}
   export let historyRevision: number
-  export let selectedItemIds: Set<Id> = new Set()
+  export let selectedItemIds: RowSelection = NO_ROW_SELECTION
   export let selectionDragging = false
   export let onSelectionPointerDown: (itemId: Id, event: PointerEvent) => void = () => {}
   export let onSelectionPointerMove: (event: PointerEvent) => void = () => {}
@@ -89,7 +90,8 @@
   // while replacement typing remains one ordinary edit.
   let pendingDeletion = false
   $: revision = historyRevision + revertNonce
-  $: selected = selectedItemIds.has(item.id)
+  // Rows are keyed by item, so the ID never changes.
+  const selected = selectedItemIds.row(item.id)
   $: alternatives = item.alternatives ?? []
   $: primaryShare = listItemPrimaryShare(item)
   $: segments = linkifyItemText(item.text, listTemplates, metrics, notes)
@@ -202,7 +204,7 @@
   }
 
   function handleProbabilityChange(probability: number) {
-    const targetIds = selected ? selectedItemIds : new Set([item.id])
+    const targetIds = $selected ? selectedItemIds.ids : new Set([item.id])
     const mergeKey = `list-template-item-probability:${templateId}:${Array.from(targetIds).sort().join(',')}`
 
     for (const targetId of targetIds) {
@@ -465,7 +467,7 @@
   {depth}
   stickyParent={item.children.length > 0}
   ariaLabel={`List item: ${item.text || 'Untitled'}`}
-  {selected}
+  selected={$selected}
   {selectionDragging}
   {moveItem}
   {onSelectionPointerDown}
