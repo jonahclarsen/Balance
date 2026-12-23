@@ -1,4 +1,4 @@
-import { VANCOUVER_SUNSETS } from './vancouverSunsets'
+import { vancouverSunsetUTCMinutes } from './vancouverSunsets'
 
 const vancouverClock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Vancouver', hour: 'numeric', minute: '2-digit', hourCycle: 'h23',
@@ -21,9 +21,7 @@ function dateMidnight(date: string): number | null {
 export function vancouverSunsetTimestamp(date: string): number | null {
   const midnight = dateMidnight(date)
   if (midnight === null) return null
-  const year = Number(date.slice(0, 4))
-  const day = (midnight - Date.UTC(year, 0, 1)) / 86400000
-  const utcMinutes = VANCOUVER_SUNSETS[year]?.[day]
+  const utcMinutes = vancouverSunsetUTCMinutes(midnight)
   if (utcMinutes === undefined) return null
   return midnight + utcMinutes * 60000
 }

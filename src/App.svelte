@@ -5722,6 +5722,18 @@ return rows`
     itemTextDragOrigin = input && itemId ? { itemId, input } : null
   }
 
+  function handleDateInput(event: Event & { currentTarget: HTMLInputElement }) {
+    plannerStore.setActivePlanDate(event.currentTarget.value)
+    // The Android date picker's Clear button. A date being typed is also empty
+    // until it is complete, but then the browser reports it as bad input.
+    if (isMobile && !event.currentTarget.validity.badInput) restoreEmptyDateInput(event)
+  }
+
+  // A cleared date changes nothing, so show the day that is still open.
+  function restoreEmptyDateInput(event: Event & { currentTarget: HTMLInputElement }) {
+    if (!event.currentTarget.value) event.currentTarget.value = $plannerStore.activePlanDate
+  }
+
   function handleGlobalFocusIn(event: FocusEvent) {
     stopKeyboardScroll()
     const target = event.target instanceof Element ? event.target : null
@@ -7683,7 +7695,7 @@ return rows`
         ><span>Generate day</span><kbd class="nav-shortcut" aria-hidden="true">{primaryShortcutLabel(shiftShortcutLabel('G'))}</kbd></button>
       {/if}
       <p class="tiny sidebar-stats">
-        <span>{$plannerStore.plans.length} saved days</span>
+        <span>{$plannerStore.plans.length} saved {$plannerStore.plans.length === 1 ? 'day' : 'days'}</span>
       </p>
     </div>
   </aside>
@@ -7761,7 +7773,8 @@ return rows`
               type="date"
               aria-label="Day date"
               value={displayedPlanDate}
-              on:input={(event) => plannerStore.setActivePlanDate(event.currentTarget.value)}
+              on:input={handleDateInput}
+              on:blur={restoreEmptyDateInput}
             />
           </div>
         </header>
@@ -8228,8 +8241,10 @@ return rows`
           <input
             class="date-input"
             type="date"
+            aria-label="List date"
             value={$plannerStore.activePlanDate}
-            on:input={(event) => plannerStore.setActivePlanDate(event.currentTarget.value)}
+            on:input={handleDateInput}
+            on:blur={restoreEmptyDateInput}
           />
         </div>
       </header>

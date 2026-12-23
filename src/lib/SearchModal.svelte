@@ -48,7 +48,11 @@
   $: void updateHistorySearch(debouncedQuery)
 
   onMount(() => {
-    void tick().then(() => searchInput?.focus())
+    // Selected, so typing starts a new search over one kept from a moment ago.
+    void tick().then(() => {
+      searchInput?.focus()
+      searchInput?.select()
+    })
   })
 
   onDestroy(() => {

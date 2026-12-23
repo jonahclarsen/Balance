@@ -1621,7 +1621,7 @@ test('theme selection changes the preview, persists, and follows system appearan
   await expect(pink).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('animated themes keep animation off the root and respect reduced motion on borders', async ({ page }) => {
+test('animated themes keep animation off the root and respect reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
@@ -1638,6 +1638,10 @@ test('animated themes keep animation off the root and respect reduced motion on 
   await expect.poll(borderAnimation).not.toBe('none')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect.poll(borderAnimation).toBe('none')
+  const running = () => page.evaluate(() => document.getAnimations()
+    .filter((animation) => animation instanceof CSSAnimation && animation.playState === 'running')
+    .map((animation) => (animation as CSSAnimation).animationName))
+  await expect.poll(running).toEqual([])
 })
 
 test('color theme settings show live Today task previews', async ({ page }, testInfo) => {

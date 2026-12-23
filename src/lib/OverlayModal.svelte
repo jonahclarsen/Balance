@@ -11,6 +11,7 @@
   import { onMount, onDestroy } from 'svelte'
   import { dismissOnBackdropClick } from './backdropDismiss'
   import { fitVisualViewport } from './fitVisualViewport'
+  import { createModalFocus } from './modalFocus'
   import { ignoreOpeningPress } from './openingPressGuard'
 
   export let active = true
@@ -48,6 +49,7 @@
   let className = ''
   export { className as class }
   let backdrop: HTMLDivElement
+  let card: HTMLDivElement
 
   $: label = ariaLabel || title || 'Dialog'
   $: dismiss = () => {
@@ -105,6 +107,16 @@
     }
   }
 
+  const modalFocus = createModalFocus()
+  $: if (active) void modalFocus.open(() => card, isTopmostOverlay)
+  else void modalFocus.close(card)
+  onDestroy(() => { void modalFocus.close(card) })
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    handleEscape(event)
+    if (event.key === 'Tab' && isTopmostOverlay()) modalFocus.keepTabInside(event, card)
+  }
+
   function handleEscape(event: KeyboardEvent) {
     if (closeOnEscape && event.key === 'Escape' && isTopmostOverlay()) {
       event.stopPropagation()
@@ -115,7 +127,7 @@
 </script>
 
 <svelte:window
-  on:keydown={handleEscape}
+  on:keydown={handleWindowKeydown}
 />
 
 <!-- By default an absolute layer inside .content-shell so it covers the main
@@ -133,13 +145,16 @@
   use:fitPhoneViewport
   on:keydown={handleEscape}
 >
+  <!-- Takes focus itself when no control inside asks for it. -->
   <div
+    bind:this={card}
     class="overlay-card {className}"
     data-balance-link={linkURL}
     class:headerless
     class:fixed-height={height !== null}
     class:phone-fill={phoneFill}
     {role}
+    tabindex="-1"
     aria-modal="true"
     aria-label={label}
   >
@@ -219,6 +234,7 @@
     border-radius: var(--radius-modal);
     box-shadow: var(--shadow);
     overflow: hidden;
+    outline: none;
   }
 
   .overlay-card.fixed-height {

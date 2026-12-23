@@ -77,6 +77,9 @@
   --line-strong: #c3bdb0;
   --accent: #2f6f68;
   --accent-strong: #245a54;
+  /* Text and icons on --accent and --accent-strong fills. */
+  --on-accent: white;
+  --on-accent-strong: white;
   --theme-hue: 173.4;
   --list-progress-stop-1: hsl(var(--theme-hue) 56% 52%);
   --list-progress-stop-2: hsl(var(--theme-hue) 58% 57%);
@@ -414,6 +417,9 @@
   --line-strong: #4a5a55;
   --accent: #79b9ae;
   --accent-strong: #a5d8cf;
+  /* Most dark accents are light enough to need dark text. */
+  --on-accent: #12181a;
+  --on-accent-strong: #12181a;
   --theme-checkbox: #79b9ae;
   --theme-done: #4fae6a;
   --danger: #f08a80;
@@ -622,6 +628,7 @@
   --line-strong: #515151;
   --accent: #6f6f6f;
   --accent-strong: #e3e3e3;
+  --on-accent: white;
   --theme-checkbox: #c1c1c1;
   --theme-done: #919191;
   --danger: #ef837d;
@@ -650,6 +657,7 @@
   --line-strong: #695676;
   --accent: #9b3f86;
   --accent-strong: #f5b8e3;
+  --on-accent: white;
   --theme-checkbox: #b79af2;
   --theme-done: #65cfaa;
   --danger: #f08396;
@@ -938,6 +946,12 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme='iridescent'] {
     --iridescent-border-animation: none;
+  }
+
+  :root[data-theme='iridescent'] body::before,
+  :root[data-theme='iridescent'] .sidebar,
+  .iridescent-sidebar-backdrop::before {
+    animation: none;
   }
 
   :root[data-theme='iridescent'] :is(
@@ -1534,12 +1548,13 @@ nav button.active {
 .primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 .primary:hover {
   border-color: var(--accent-strong);
   background: var(--accent-strong);
+  color: var(--on-accent-strong);
 }
 
 :root[data-theme='iridescent'] .sidebar-footer > .primary {
@@ -1583,8 +1598,7 @@ nav button.active {
   color: var(--accent-strong);
 }
 
-/* Dark palettes keep --accent deep enough for white-text fills; their light
-   --accent-strong is the one that reads as text on the dark page. Old OS themes
+/* On the dark page --accent-strong is the one that reads as text. Old OS themes
    paint their own button faces and text. */
 :root[data-color-scheme='dark']:not([data-theme='windows98'], [data-theme='system1'], [data-theme='windowsxp'], [data-theme='windowsvista']) :is(.primary.outlined, .page-action) {
   color: var(--accent-strong);
@@ -2562,7 +2576,7 @@ time[data-balance-time]:not(.note-time) {
 .mobile-selection-toggle.selected {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 .mobile-task-menu {
@@ -5330,6 +5344,7 @@ a[href^="balance://page/settings"] {
 .note-empty-new {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
 }
 
@@ -6160,7 +6175,6 @@ textarea.note-title {
 }
 
 .note-empty {
-  min-height: 420px;
   margin-top: clamp(18px, 4vw, 48px);
 }
 
@@ -6521,6 +6535,13 @@ textarea.note-title {
     border-color: transparent;
     background: transparent;
     color: var(--ink);
+  }
+
+  /* Five Today buttons leave a 360px phone too little room for the page title. */
+  @media (max-width: 380px) {
+    .mobile-header-actions button {
+      width: 40px;
+    }
   }
 
   .mobile-app-header svg {
@@ -7036,7 +7057,7 @@ textarea.note-title {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  color: white;
+  color: var(--on-accent);
   background: var(--accent);
   cursor: pointer;
 }

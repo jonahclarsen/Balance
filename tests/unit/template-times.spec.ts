@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createDailyTemplate, createListTemplate, createListTemplateItem, createTemplateItem, generateListFromTemplate, generatePlanFromTemplate } from '../../src/lib/planner'
 import { expandTemplateTimes, vancouverSunsetMinutes } from '../../src/lib/templateTimes'
-import { VANCOUVER_SUNSETS } from '../../src/lib/vancouverSunsets'
+import { vancouverSunsetUTCMinutes } from '../../src/lib/vancouverSunsets'
 import { createInitialState } from '../../src/lib/planner'
 import { reconcileTaskNotifications } from '../../src/lib/taskNotifications'
 import type { TaskNotification } from '../../src/lib/types'
@@ -67,24 +67,25 @@ test('clock-time notifications use Vancouver time and roll early-morning times t
 })
 
 test('lookup covers complete leap and common years with seasonally appropriate UTC sunsets', () => {
-  expect(Object.keys(VANCOUVER_SUNSETS)).toHaveLength(100)
-  for (let year = 2000; year <= 2099; year++) {
-    const days = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86400000
-    expect(VANCOUVER_SUNSETS[year]).toHaveLength(days)
-    expect(VANCOUVER_SUNSETS[year].every(minutes => Number.isInteger(minutes) && minutes >= 1440 && minutes <= 1710)).toBe(true)
+  const sunset = (date: string) => vancouverSunsetUTCMinutes(Date.parse(`${date}T00:00:00Z`))
+  for (let day = Date.UTC(2000, 0, 1); day < Date.UTC(2100, 0, 1); day += 86400000) {
+    const minutes = vancouverSunsetUTCMinutes(day)!
+    expect(Number.isInteger(minutes) && minutes >= 1440 && minutes <= 1710).toBe(true)
   }
+  expect(sunset('1999-12-31')).toBeUndefined()
+  expect(sunset('2100-01-01')).toBeUndefined()
   // Sea-level Vancouver winter and summer sunset: 00:25 and 04:22 UTC next day.
-  expect(VANCOUVER_SUNSETS[2026][0]).toBe(1465)
-  expect(VANCOUVER_SUNSETS[2026][171]).toBe(1702)
+  expect(sunset('2026-01-01')).toBe(1465)
+  expect(sunset('2026-06-21')).toBe(1702)
+  expect(sunset('2099-12-31')).toBe(1464)
   expect(vancouverSunsetMinutes('2024-02-29')).toBe(17 * 60 + 55)
 })
 
 test('Vancouver timezone conversion uses the target date, independent of host timezone', () => {
   for (const date of ['2026-03-07', '2026-03-08', '2026-11-01', '2026-12-31']) {
     const midnight = Date.parse(`${date}T00:00:00Z`)
-    const day = (midnight - Date.UTC(2026, 0, 1)) / 86400000
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hourCycle: 'h23', hour: 'numeric', minute: '2-digit' })
-      .formatToParts(midnight + VANCOUVER_SUNSETS[2026][day] * 60000)
+      .formatToParts(midnight + vancouverSunsetUTCMinutes(midnight)! * 60000)
     expect(vancouverSunsetMinutes(date)).toBe(Number(parts.find(p => p.type === 'hour')!.value) * 60 + Number(parts.find(p => p.type === 'minute')!.value))
   }
 })

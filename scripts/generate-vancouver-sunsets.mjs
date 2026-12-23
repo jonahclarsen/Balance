@@ -43,16 +43,36 @@ function sunsetMinutes(timestamp) {
   return Math.round(minutes)
 }
 
-const years = []
-for (let year = 2000; year <= 2099; year++) {
-  const values = []
-  for (let date = Date.UTC(year, 0, 1); date < Date.UTC(year + 1, 0, 1); date += 86400000) {
-    values.push(sunsetMinutes(date))
-  }
-  years.push(`  ${year}: [${values.join(',')}],`)
-}
+// Sunset moves at most three minutes a day, so the table stores day-to-day steps,
+// two days per printable character. As plain numbers it was a seventh of the
+// JavaScript loaded at startup.
+const values = []
+for (let date = Date.UTC(2000, 0, 1); date < Date.UTC(2100, 0, 1); date += 86400000) values.push(sunsetMinutes(date))
+const steps = values.map((value, index) => index === 0 ? 0 : value - values[index - 1])
+if (steps.length % 2) steps.push(0)
+if (steps.some(step => Math.abs(step) > 3)) throw new Error('A daily step no longer fits the encoding')
+let encoded = ''
+for (let i = 0; i < steps.length; i += 2) encoded += String.fromCharCode(40 + (steps[i] + 3) * 7 + steps[i + 1] + 3)
 writeFileSync(new URL('../src/lib/vancouverSunsets.ts', import.meta.url),
-  '// Generated offline by scripts/generate-vancouver-sunsets.mjs.\n'
-  + '// UTC minutes from midnight of each Vancouver calendar date, Jan 1 onward.\n'
-  + 'export const VANCOUVER_SUNSETS: Readonly<Record<number, readonly number[]>> = {\n'
-  + years.join('\n') + '\n}\n')
+  `// Generated offline by scripts/generate-vancouver-sunsets.mjs.
+const FIRST_DAY = Date.UTC(2000, 0, 1)
+const FIRST_SUNSET = ${values[0]}
+// Minutes gained or lost since the day before, two days per character.
+const DAILY_STEPS = '${encoded.replace(/[\\']/g, '\\$&')}'
+
+let sunsets: Uint16Array | null = null
+
+/** UTC minutes from midnight of a Vancouver calendar date to its sunset, 2000-2099. */
+export function vancouverSunsetUTCMinutes(midnight: number): number | undefined {
+  if (!sunsets) {
+    sunsets = new Uint16Array(${values.length})
+    let minutes = FIRST_SUNSET
+    for (let day = 0; day < sunsets.length; day++) {
+      const pair = DAILY_STEPS.charCodeAt(day >> 1) - 40
+      minutes += (day % 2 ? pair % 7 : Math.floor(pair / 7)) - 3
+      sunsets[day] = minutes
+    }
+  }
+  return sunsets[(midnight - FIRST_DAY) / 86400000]
+}
+`)
