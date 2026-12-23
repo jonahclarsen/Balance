@@ -39,7 +39,6 @@
     const next = quizProgress(quiz, answers)
     if (!next.next && !next.denied && !lengthChoice(answers)) await finish()
   }
-  const shortcut = (label: string) => label[0].toUpperCase()
   let root: HTMLElement
   // Window-wide so they work without focus, but never while typing or in another dialog.
   function onKeydown(event: KeyboardEvent) {
@@ -55,11 +54,11 @@
     }
     // A held key answers one question, not every question after it.
     if (event.repeat || busy) return
-    if (progress.next && (key === 'y' || key === 'n' || key === 'enter')) {
+    if (progress.next && (key === 'y' || key === 'n')) {
       event.preventDefault()
-      void answer(key !== 'n')
+      void answer(key === 'y')
     } else if (choosing) {
-      const length = lengths.find(({ label }) => shortcut(label).toLowerCase() === key)
+      const length = lengths.find((_, i) => String(i + 1) === key)
       if (!length) return
       event.preventDefault()
       void finish(length.minutes)
@@ -84,13 +83,13 @@
         <div in:fade={{ duration: 140 }}>
           <p class="muted" aria-hidden="true">&nbsp;</p>
           <h2>How long?</h2>
-          <div class="answers lengths">{#each lengths as { minutes, label }}<button disabled={busy} type="button" aria-keyshortcuts={shortcut(label)} on:click={() => finish(minutes)}>{label} <kbd aria-hidden="true">{shortcut(label)}</kbd></button>{/each}</div>
+          <div class="answers lengths">{#each lengths as { minutes, label }, i}<button disabled={busy} type="button" aria-keyshortcuts={String(i + 1)} on:click={() => finish(minutes)}>{label} <kbd aria-hidden="true">{i + 1}</kbd></button>{/each}</div>
         </div>
       {:else if shown}
         {#key shown.id}<div in:fade={{ duration: 140 }}>
           <p class="muted">Question {quiz.slice(0, quiz.indexOf(shown) + 1).filter(askable).length} of {total}</p>
           <h2>{shown.text}</h2>
-          <div class="answers"><button disabled={busy || !progress.next} type="button" aria-keyshortcuts="N" on:click={() => answer(false)}>No <kbd aria-hidden="true">N</kbd></button><button disabled={busy || !progress.next} type="button" aria-keyshortcuts="Y Enter" on:click={() => answer(true)}>Yes <kbd aria-hidden="true">Y</kbd> <kbd aria-hidden="true">↵</kbd></button></div>
+          <div class="answers"><button disabled={busy || !progress.next} type="button" aria-keyshortcuts="N" on:click={() => answer(false)}>No <kbd aria-hidden="true">N</kbd></button><button disabled={busy || !progress.next} type="button" aria-keyshortcuts="Y" on:click={() => answer(true)}>Yes <kbd aria-hidden="true">Y</kbd></button></div>
         </div>{/key}
       {/if}
     </div>
