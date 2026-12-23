@@ -174,6 +174,9 @@ test('domains use label boundaries, app identifiers use exact equality', () => {
   const fb=fixture().modes[0].targets.find(t=>t.value==='facebook.com')!
   expect(matches(fb,'domain','www.facebook.com')).toBe(true)
   for (const host of ['business.facebook.com','adsmanager.facebook.com','developers.facebook.com']) expect(matches(fb,'domain',host)).toBe(false)
+  const yt=fixture().modes[0].targets.find(t=>t.value==='youtube.com')!
+  expect(matches(yt,'domain','www.youtube.com')).toBe(true)
+  expect(matches(yt,'domain','studio.youtube.com')).toBe(false)
   expect(matches({...fb,value:'business.facebook.com'},'domain','business.facebook.com')).toBe(true)
 })
 test('polar sunset absence uses clock fallback', () => {

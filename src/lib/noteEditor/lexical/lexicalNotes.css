@@ -478,6 +478,18 @@
   display: none;
 }
 
+/* The same heavy bar Today puts under a task with hidden subtasks, starting
+   where the hidden blocks would. */
+.lexical-note-editor .note-collapsed::after {
+  content: '';
+  display: block;
+  height: 3px;
+  margin: 0 2px 4px calc(var(--note-child-indent) + 2px);
+  background: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .lexical-note-editor .note-collapse[hidden] {
   display: none;
 }

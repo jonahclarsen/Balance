@@ -7,6 +7,12 @@ test('domain matching prevents suffix bypasses without blocking unrelated domain
  const d=fixture();assert.deepEqual(blockedBy(d,'https://www.youtube.com/watch?v=private'),[{mode:'dolo',name:'Dolo',target:'yt'}])
  for(const url of ['https://notyoutube.com/','https://youtube.com.evil.test/','https://example.com/?url=youtube.com','file:///youtube.com']) assert.deepEqual(blockedBy(d,url),[])
 })
+test('YouTube Studio stays open while youtube.com is blocked',()=>{
+ const d=fixture()
+ for(const url of ['https://www.youtube.com/','https://music.youtube.com/']) assert.equal(blockedBy(d,url).length,1)
+ assert.deepEqual(blockedBy(d,'https://studio.youtube.com/channel/x'),[])
+ assert.deepEqual(blockedBy(d,'https://www.youtube.com/embed/x','','https://studio.youtube.com/'),[])
+})
 test('Facebook work tools stay open while facebook.com is blocked',()=>{
  const d=fixture();d.modes[0].targets=[{id:'fb',kind:'domain',value:'facebook.com',category:'social'}]
  assert.equal(blockedBy(d,'https://www.facebook.com/').length,1)

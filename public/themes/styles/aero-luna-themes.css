@@ -1001,6 +1001,7 @@
   width: 6px;
   height: 16px;
   background: var(--win-gripper) center repeat-y;
+  opacity: 0.95;
   image-rendering: pixelated;
 }
 :root:is([data-theme='windowsxp'], [data-theme='windowsvista']) .time-range {

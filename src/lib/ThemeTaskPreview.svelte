@@ -1,5 +1,6 @@
 <script lang="ts">
   import PlanItemEditor from './PlanItemEditor.svelte'
+  import TaskListRing from './TaskListRing.svelte'
   import type { PlanItem } from './types'
 
   export let mobile = false
@@ -30,7 +31,8 @@
 </script>
 
 <div class="theme-task-preview">
-  <div class="list-panel theme-task-preview-list" inert aria-hidden="true">
+  <div class="list-panel ringed theme-task-preview-list" inert aria-hidden="true">
+    <TaskListRing />
     {#each previewItems as item (item.id)}
       <PlanItemEditor
         {item}

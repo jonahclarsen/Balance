@@ -881,6 +881,10 @@
 
 /* Every edit repaints the task list, and WebKit composites the ring's mask over
    all of it. It can fill just the border instead. */
+.task-list-ring {
+  display: none;
+}
+
 @supports (background-clip: border-area) {
   /* Doubled to outrank the :is() list above. */
   :root[data-theme='iridescent'] .list-panel.list-panel::after {
@@ -891,6 +895,54 @@
     -webkit-mask: none;
     mask: none;
   }
+
+  /* TaskListRing draws the same ring edge by edge. */
+  :root[data-theme='iridescent'] .list-panel.ringed::after {
+    content: none;
+  }
+
+  :root[data-theme='iridescent'] .task-list-ring {
+    position: absolute;
+    inset: -1px;
+    display: block;
+    container-type: size;
+    pointer-events: none;
+  }
+
+  .task-list-ring > i {
+    position: absolute;
+    background: var(--edge) border-box;
+  }
+
+  .task-list-ring > :nth-child(odd) {
+    right: 0;
+    left: 0;
+    height: 8px;
+    border: 1px solid transparent;
+    background-clip: border-area;
+  }
+
+  .task-list-ring > :nth-child(even) {
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+  }
+
+  .task-list-ring > :nth-child(1) {
+    top: 0;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .task-list-ring > :nth-child(2) { right: 0; }
+
+  .task-list-ring > :nth-child(3) {
+    bottom: 0;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+  }
+
+  .task-list-ring > :nth-child(4) { left: 0; }
 }
 
 /* Keep the ring inside surfaces that clip or scroll their children. */
@@ -1938,10 +1990,10 @@ nav button.active {
   display: block;
   width: 16px;
   height: 20px;
-  background-image: radial-gradient(circle, var(--muted) 1.6px, transparent 1.8px);
+  /* The alpha is in the color: `opacity` would give every row its own layer. */
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--muted) 95%, transparent) 1.6px, transparent 1.8px);
   background-position: 0 0;
   background-size: 8px 7px;
-  opacity: 0.95;
   pointer-events: none;
 }
 
@@ -2394,6 +2446,8 @@ body.mobile-checkbox-dragging {
   flex: 0 0 auto;
   width: 13px;
   height: 13px;
+  /* The drawing fits its box, so skip the clip each row would otherwise need. */
+  overflow: visible;
   transition: transform 120ms ease;
 }
 
@@ -5458,6 +5512,7 @@ a[href^="balance://page/settings"] {
 
 .notes-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 5px;
   min-height: 0;
@@ -5470,13 +5525,18 @@ a[href^="balance://page/settings"] {
 
 .note-card {
   position: relative;
-  display: grid;
-  gap: 4px;
+  display: block;
   width: 100%;
   padding: 10px 54px 10px 11px;
   border-color: transparent;
   background: transparent;
   text-align: left;
+}
+
+.note-card > span,
+.note-card > .note-card-versions {
+  display: block;
+  margin-top: 4px;
 }
 
 .note-card:hover,
@@ -6694,6 +6754,11 @@ textarea.note-title {
   .mobile-app-header.project-details-open {
     /* Keep the navigation button reachable above the project details backdrop. */
     z-index: 66;
+  }
+
+  .mobile-app-header.above-dialog {
+    /* The same for dialogs that wait while the rest of the app is used. */
+    z-index: 71;
   }
 
   /* Keep safe-area spacing outside the shared vertical alignment row. */

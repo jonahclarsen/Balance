@@ -60,8 +60,6 @@ test('a resurfacing note blocks day generation until it is read', async ({ page 
   await generateDay(page)
   const dialog = page.getByRole('dialog', { name: 'Remember why' })
   await expect(dialog).toContainText('You keep rushing again.')
-  await expect(dialog).not.toContainText('Slow down.')
-  await page.keyboard.press('Enter')
   await expect(dialog).toContainText('Slow down.')
   await expect(dialog.getByRole('button', { name: /≈|Never/ })).toHaveCount(0)
   const done = dialog.getByRole('button', { name: 'Done' })
@@ -78,6 +76,9 @@ test('a resurfacing note blocks day generation until it is read', async ({ page 
     window.open = ((url: string) => { (window as unknown as { openedURL: string }).openedURL = url; return null }) as typeof window.open
   })
   await dialog.getByRole('link', { name: 'Why' }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { openedURL?: string }).openedURL)).toBe('https://example.com/why')
+  await page.evaluate(() => { (window as unknown as { openedURL?: string }).openedURL = undefined })
+  await page.keyboard.press('Alt+g')
   await expect.poll(() => page.evaluate(() => (window as unknown as { openedURL?: string }).openedURL)).toBe('https://example.com/why')
   await expect(dialog).toBeVisible()
   await page.keyboard.press('o')

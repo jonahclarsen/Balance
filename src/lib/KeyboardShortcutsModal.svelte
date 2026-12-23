@@ -153,7 +153,7 @@
         { keys: ['Space'], label: 'Voice idea: play or pause, outside the text' },
         { keys: ['X'], label: 'Sorting: after Yes, cut the idea to the clipboard' },
         { keys: ['D'], label: 'Sorting: after Yes, add the idea to the day being generated' },
-        { keys: ['alt', 'Q'], label: 'Sorting for a new day: leave for the previous day (back within 5 min resumes)', alt: ['alt', 'W'] },
+        { keys: ['alt', 'Q'], label: 'Generating a day: leave for the previous day (back within 5 min resumes)', alt: ['alt', 'W'] },
         { keys: ['N'], label: 'Sorting: after Yes, add the idea to a new note' },
         { keys: ['Y / N'], label: 'Sorting: after Add to new note on a voice idea, include the recording or not' },
       ],
@@ -177,8 +177,8 @@
     {
       title: 'Resurfaced note',
       shortcuts: [
-        { keys: ['V'], label: 'View the note', alt: ['enter'] },
         { keys: ['enter'], label: 'Done' },
+        { keys: ['alt', 'G'], label: 'Open the first link in the note (web links take priority)' },
         { keys: ['O'], label: 'Open the note' },
         { keys: ['C'], label: 'Copy the note to a new note' },
       ],

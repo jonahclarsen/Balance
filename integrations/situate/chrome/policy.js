@@ -10,7 +10,7 @@ export const SETTLE_MS = 5000
 export const staleSince = (status, since, now = Date.now()) => status?.enabled && status.refreshAt <= now ? since ?? now : null
 export const settle = (status, since, now = Date.now()) => since !== null && now - since < SETTLE_MS ? { ...status, refreshAt: since + SETTLE_MS } : status
 // Work tools on a blocked site's subdomains stay open unless a target names them.
-const WORK_SUBDOMAINS = { 'facebook.com': ['business', 'adsmanager', 'developers'] }
+const WORK_SUBDOMAINS = { 'facebook.com': ['business', 'adsmanager', 'developers'], 'youtube.com': ['studio'] }
 const clean = host => host.toLowerCase().replace(/\.$/, '')
 const workHost = (host, domain) => (WORK_SUBDOMAINS[domain] ?? []).some(s => host === `${s}.${domain}` || host.endsWith(`.${s}.${domain}`))
 export function domainMatches(host, domain, top = '') {

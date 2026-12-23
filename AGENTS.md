@@ -158,6 +158,8 @@ CPU contention with `graphite` and `iridescent`.
 Read [docs/optimization.md](docs/optimization.md) before changing how Today rows
 update, sticky parents, the page cache or Iridescent's animations. In WebKit,
 `:has()` on tree rows restyles every parent on each focus change or row move.
+Render rows through `WindowedItems` or `EachItem` and pass selection as
+`RowSelection`, or every edit wakes every row. Keep `TaskListRing` before the rows.
 
 ## Keep retired goal data
 

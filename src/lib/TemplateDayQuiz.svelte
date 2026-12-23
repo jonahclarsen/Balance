@@ -1,13 +1,21 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { isTemplateQuizStepAsked, type TemplateQuizStep } from './planner'
   import type { Id, TemplateQuizAnswers } from './types'
   import { autoGrow } from './autoGrow'
 
   export let steps: TemplateQuizStep[]
+  export let active = true
+  // Search, Add idea or the shortcuts list is open on top and owns the keyboard.
+  export let suspended = false
   export let onComplete: (answers: TemplateQuizAnswers) => void
 
   let answers: TemplateQuizAnswers = {}
   let index = 0
+  let field: HTMLTextAreaElement | undefined
+
+  // Back from another page or day, typing goes on in the answer.
+  $: if (active) void tick().then(() => field?.focus())
 
   // A nested question is moot once any question above it answered "none".
   $: visibleSteps = steps.filter((step) => isTemplateQuizStepAsked(step, answers))
@@ -77,7 +85,7 @@
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 
   function handleKeydown(event: KeyboardEvent) {
-    if (!step || event.altKey || event.repeat) return
+    if (!active || suspended || !step || event.altKey || event.repeat) return
     const key = event.key.toLowerCase()
     // Cmd/Ctrl+S and +B also work while typing an answer.
     if (event.metaKey || event.ctrlKey) {
@@ -112,7 +120,7 @@
       {@const prefix = step.typedAnswerPrefix}
       {#key step.itemId}
         <form class="day-quiz-typed" on:submit|preventDefault={(event) => answerTyped(new FormData(event.currentTarget).get('answer')?.toString() ?? '')}>
-          <textarea name="answer" rows="1" aria-label={step.question} value={typedValue(current, prefix)} autocomplete="off" enterkeyhint="next" use:autoGrow use:focusInput on:keydown={handleTypedKeydown} on:input={handleTypedInput}></textarea>
+          <textarea bind:this={field} name="answer" rows="1" aria-label={step.question} value={typedValue(current, prefix)} autocomplete="off" enterkeyhint="next" use:autoGrow use:focusInput on:keydown={handleTypedKeydown} on:input={handleTypedInput}></textarea>
           <button type="submit">Next <kbd>↵</kbd></button>
         </form>
       {/key}

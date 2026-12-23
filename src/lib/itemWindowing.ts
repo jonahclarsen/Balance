@@ -55,6 +55,9 @@ function createItemWindowing() {
   let estimates = new WeakMap<PlanItem, number>()
   let width = 900
   let frame: number | undefined
+  // A list first paints only the rows on screen; those around them follow in
+  // the next frame, so opening a list doesn't wait for rows nobody sees yet.
+  let overscan = 0
 
   function keepRows() {
     keptIds.set(new Set([...focusedPath, ...pressedPath, ...includedPath]))
@@ -112,7 +115,7 @@ function createItemWindowing() {
   // How many rows to mount before the list has a position to measure.
   function initialEnd(items: PlanItem[]): number {
     let height = 0
-    const index = items.findIndex((item) => (height += heightOf(item)) > window.innerHeight + OVERSCAN)
+    const index = items.findIndex((item) => (height += heightOf(item)) > window.innerHeight)
     return index === -1 ? items.length : index + 1
   }
 
@@ -164,6 +167,9 @@ function createItemWindowing() {
     frame = requestAnimationFrame(() => {
       frame = undefined
       void update()
+      if (overscan === OVERSCAN) return
+      overscan = OVERSCAN
+      schedule()
     })
   }
 
@@ -181,9 +187,11 @@ function createItemWindowing() {
     for (const list of lists.values()) {
       const rows = list.element.children
       const [start, end] = list.range()
-      const nextStart = lowerBound(rows, top - OVERSCAN, 'bottom')
-      const nextEnd = lowerBound(rows, bottom + OVERSCAN, 'top')
+      const nextStart = lowerBound(rows, top - overscan, 'bottom')
+      const nextEnd = lowerBound(rows, bottom + overscan, 'top')
       if (start === nextStart && end === nextEnd) continue
+      // The first pass only fills gaps; the next one settles the range.
+      if (overscan === 0 && start <= nextStart && end >= nextEnd) continue
       measureRows(list, start, end)
       changes.push(() => list.setRange(nextStart, nextEnd))
     }
@@ -232,6 +240,7 @@ function createItemWindowing() {
     initialEnd,
     register(list: ItemWindowList) {
       lists.set(list.element, list)
+      if (!list.nested) overscan = 0
       resizeObserver.observe(list.element)
       schedule()
       return () => {

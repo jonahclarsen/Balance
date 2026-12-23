@@ -187,13 +187,15 @@ function imageReferences(value: unknown): ReadonlySet<string> {
     if (!value.includes('data-balance-image="')) return EMPTY_IMAGE_REFERENCES
     return new Set(Array.from(value.matchAll(/data-balance-image="([a-f0-9]{64})"/g), (match) => match[1]))
   }
-  if (!value || typeof value !== 'object') return EMPTY_IMAGE_REFERENCES
+  if (!value || typeof value !== 'object' || (Array.isArray(value) && value.length === 0)) return EMPTY_IMAGE_REFERENCES
   const cached = imageReferenceCache.get(value)
   if (cached) return cached
   // Nearly every record holds no image, so only one that does gets its own Set.
   let ids: Set<string> | null = null
   const add = (child: unknown) => {
-    for (const id of imageReferences(child)) (ids ??= new Set()).add(id)
+    const references = imageReferences(child)
+    if (references.size === 0) return
+    for (const id of references) (ids ??= new Set()).add(id)
   }
   if (Array.isArray(value)) {
     for (const child of value) add(child)
@@ -231,6 +233,8 @@ async function warmReferenceCaches(state: AppState): Promise<void> {
         if (audio) audioReferences(record)
         await pause()
       }
+      if (images) imageReferences(collection)
+      if (audio) audioReferences(collection)
     }
   }
   if (state.taskNotifications.length > 0) {
