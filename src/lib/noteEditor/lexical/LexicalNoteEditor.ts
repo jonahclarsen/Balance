@@ -972,7 +972,12 @@ class LexicalNoteEditorView implements NoteEditorView {
     this.teardown.push(() => root.removeEventListener('balancepaste', balancepaste))
     const reposition = () => this.slash?.position()
     window.addEventListener('resize', reposition)
-    this.teardown.push(() => window.removeEventListener('resize', reposition))
+    // Phones scroll the page, not the note, to keep the caret above the keyboard.
+    document.addEventListener('scroll', reposition, { passive: true })
+    this.teardown.push(() => {
+      window.removeEventListener('resize', reposition)
+      document.removeEventListener('scroll', reposition)
+    })
   }
 
   // -------------------------------------------------------------------------

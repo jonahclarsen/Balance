@@ -105,9 +105,28 @@ test('dragging a touch selection past the docked toolbar scrolls the note', asyn
   })
   const toolbar = harness.page.getByRole('toolbar', { name: 'Note formatting' })
   await expect.poll(() => toolbar.evaluate((element) => getComputedStyle(element).position)).toBe('fixed')
-  // A long press starts the selection; the handle drag then extends it to
-  // text hidden behind the keyboard without further page touch events.
+  // A long press starts the selection; the handle drag then extends it
+  // without further page touch events.
   await harness.editorRoot().dispatchEvent('pointerdown', { pointerType: 'touch' })
+  await harness.selectAcross(first.id, 0, first.id, 4)
+  const scrollTop = () => harness.page.evaluate(() => window.scrollY)
+  const extendTo = (offsetFromToolbar: number) => harness.page.evaluate((offset) => {
+    const bar = document.querySelector<HTMLElement>('.note-format-toolbar')!
+    bar.style.pointerEvents = 'none'
+    const point = document.caretPositionFromPoint(200, bar.getBoundingClientRect().top + offset)!
+    getSelection()!.extend(point.offsetNode, point.offset)
+  }, offsetFromToolbar)
+  const start = await scrollTop()
+  // Text still in view, even near the edge, does not scroll.
+  await extendTo(-36)
+  await harness.page.waitForTimeout(300)
+  expect(await scrollTop()).toBe(start)
+  // Just past the edge it creeps rather than jumping.
+  await extendTo(12)
+  await expect.poll(scrollTop).toBeGreaterThan(start)
+  await harness.page.waitForTimeout(600)
+  expect(await scrollTop()).toBeLessThan(start + 90)
+
   const hiddenBelow = flatten(note.items).find((item) => item.kind === 'heading' && item.text === 'Section 2')!
   await harness.selectAcross(first.id, 0, hiddenBelow.id, 3)
   await expect.poll(() => harness.page.evaluate(() => {
@@ -117,7 +136,7 @@ test('dragging a touch selection past the docked toolbar scrolls the note', asyn
     const end = range.getClientRects()[0]
     const bar = document.querySelector('.note-format-toolbar')!.getBoundingClientRect()
     return end && end.bottom <= bar.top
-  })).toBe(true)
+  }), { timeout: 15_000 }).toBe(true)
 })
 
 test('spaces indent an empty list row one level each and Backspace outdents it', async ({ harness }) => {
@@ -155,4 +174,32 @@ test('spaces indent an empty list row one level each and Backspace outdents it',
   await harness.page.keyboard.type('Typed')
   await expect.poll(textOfEmpty).toBe('Typed')
   expect(flatten((await harness.storedNote(note.id))!.items).find((row) => row.id === empty.id)!.kind).toBe('bullet')
+})
+
+test('opening a note to read leaves the keyboard down; tapping under the text writes at its end', async ({ harness }) => {
+  await harness.boot({ select: 'Simple paragraphs' })
+  const note = harness.noteByTitle('Simple paragraphs')
+  await harness.placeCaret(note.items[0].id, 3)
+  await harness.page.waitForTimeout(250)
+  await harness.selectNote('Checklist')
+  await harness.selectNote('Simple paragraphs')
+  await expect(harness.editorRoot()).toBeVisible()
+  await expect(harness.editorRoot()).not.toBeFocused()
+  await expect(harness.page.getByRole('toolbar', { name: 'Note formatting' })).toBeHidden()
+
+  await harness.page.locator('.note-scroll-space').tap()
+  await expect(harness.editorRoot()).toBeFocused()
+  await harness.page.keyboard.type(' More')
+  await harness.waitForNote(note.id, (stored) => stored.items.at(-1)!.text.endsWith(' More'))
+})
+
+test('the toolbar indents and outdents list rows', async ({ harness }) => {
+  const note = harness.noteByTitle('Simple paragraphs')
+  note.items = [item({ kind: 'bullet', html: 'One' }), item({ kind: 'bullet', html: 'Two' })]
+  await harness.boot({ notes: [note] })
+  await harness.placeCaret(note.items[1].id, 3)
+  await harness.page.getByRole('button', { name: 'Indent', exact: true }).tap()
+  await harness.waitForNote(note.id, (stored) => stored.items.length === 1 && stored.items[0].children.length === 1)
+  await harness.page.getByRole('button', { name: 'Outdent', exact: true }).tap()
+  await harness.waitForNote(note.id, (stored) => stored.items.length === 2)
 })
