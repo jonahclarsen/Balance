@@ -134,10 +134,11 @@ jobs:
               --generate-notes
           fi
 
-          ASSETS=(release-assets/android/balance-arm64.apk)
+          # The APK and its update patches.
+          ASSETS=(release-assets/android/balance-arm64.apk*)
           if [[ "$BUILD_ALL" == "true" ]]; then
             ASSETS+=(
-              release-assets/macos/Balance-macos-arm64.dmg
+              release-assets/macos/Balance-macos-arm64.dmg*
               release-assets/linux/Balance-linux-x86_64.AppImage
               release-assets/linux/Balance-linux-x86_64.deb
             )

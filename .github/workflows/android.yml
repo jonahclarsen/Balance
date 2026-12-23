@@ -143,12 +143,21 @@ jobs:
           cp "$APK_PATH" balance-debug.apk
           echo "path=balance-debug.apk" >> "$GITHUB_OUTPUT"
 
+      - name: Make a patch for the updater test
+        # From this APK to itself: applying it proves the installed copy is
+        # byte for byte the one CI built.
+        run: |
+          cargo run --release --locked --manifest-path src-tauri/Cargo.toml \
+            -p update-patch --features create -- \
+            create balance-debug.apk balance-debug.apk balance-debug.patch
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: Balance-android-debug
           path: |
             balance-debug.apk
+            balance-debug.patch
             sync-e2e-pairing.png
             sync-e2e-pairing-code.txt
           if-no-files-found: error
@@ -296,12 +305,21 @@ jobs:
 
           cp "$APK_PATH" balance-arm64.apk
 
+      - name: Make update patches from recent releases
+        # Without them, phones download the full APK.
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/make-update-patches.sh balance-arm64.apk balance-arm64.apk .
+
       - name: Upload signed release artifacts
         uses: actions/upload-artifact@v7
         with:
           name: Balance-android-arm64
           path: |
             balance-arm64.apk
+            balance-arm64.apk.from-*.patch
             android-release-signature.txt
             android-release-package.txt
             android-release-contents.txt
@@ -804,7 +822,7 @@ jobs:
           fi
 
           gh release upload "$RELEASE_TAG" \
-            release-assets/android/balance-arm64.apk \
+            release-assets/android/balance-arm64.apk* \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 

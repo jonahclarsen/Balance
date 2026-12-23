@@ -7233,7 +7233,7 @@ return rows`
     try {
       // Installing closes this copy of Balance, so save first.
       await plannerStore.flushPendingOperations()
-      const onStatus = new Channel<{ state: 'idle' | 'installing'; message: string }>()
+      const onStatus = new Channel<{ state: 'idle' | 'downloading' | 'installing'; message: string }>()
       onStatus.onmessage = ({ state, message }) => {
         updateInstallState = state
         updateInstallError = message
