@@ -5512,6 +5512,7 @@ a[href^="balance://page/settings"] {
 
 .notes-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 5px;
   min-height: 0;
@@ -5524,13 +5525,18 @@ a[href^="balance://page/settings"] {
 
 .note-card {
   position: relative;
-  display: grid;
-  gap: 4px;
+  display: block;
   width: 100%;
   padding: 10px 54px 10px 11px;
   border-color: transparent;
   background: transparent;
   text-align: left;
+}
+
+.note-card > span,
+.note-card > .note-card-versions {
+  display: block;
+  margin-top: 4px;
 }
 
 .note-card:hover,
