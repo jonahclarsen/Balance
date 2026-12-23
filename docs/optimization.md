@@ -108,8 +108,9 @@ GPU process, idle animation subtracted, median of 9):
 ## What changed
 
 - **Rows wake alone.** A legacy Svelte `{#each}` treats every item as changed
-  when the list changes. `WindowedItems` and `EachItem` use runes, so a row wakes
-  only when its own object is replaced. `RowSelection` tells only the rows whose
+  when the list changes, even with `<svelte:options immutable />`. Our Svelte
+  patch applies that option to items, so in `WindowedItems` and `EachItem` a row
+  wakes only when its own object is replaced. `RowSelection` tells only the rows whose
   selection changed, and `RetainedDay` holds a day's IDs and warnings as state.
   A paste makes 60,000 calls, down from 161,000.
 - **Task-list ring.** A conic gradient on a box as tall as the list is slow to
@@ -126,10 +127,18 @@ GPU process, idle animation subtracted, median of 9):
   15 ms.
 - **Projects.** The excerpt layout uses a class instead of four `:has()` rules:
   filtering went from 43 to 25 ms.
+- **Ideas.** A list first paints only the rows on screen and mounts the ones
+  around them in the next frame, so it shows 7-9 ms sooner.
 - **Reference warm-up** after launch uses a third less processor time.
 
 ## Tried and dropped
 
+- Runes in the list components instead of the Svelte patch. Removing a focused
+  row blurs it during the update, and a runes component then throws
+  `state_unsafe_mutation` when the blur handler sets state.
+- A cheaper sorter warp with the same pixels: other filter primitives, fixed
+  regions or fewer steps were no faster. The filter is still about half of a
+  decision's 60 ms.
 - `content-visibility: auto` on rows saves 6-8 ms, but scroll positions can jump.
 - One size container per row costs about a fifth of a paste. Rows need it to
   adapt to their own width.
@@ -139,3 +148,6 @@ GPU process, idle animation subtracted, median of 9):
 - Leaving hidden toolbars out of Project History: typing got slower.
 - Hiding or delaying the Notes list: Notes opens faster, its menu opens slower.
 - Skipping scroll restoration between pages: the layout only moves later.
+
+The first pass's synthetic idea groups had the wrong IDs, so its sorter decisions
+saved but never moved an idea behind the modal. The second pass fixed that.
