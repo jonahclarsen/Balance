@@ -58,39 +58,57 @@ export function parseNoteChecklistClipboard(plainText: string, html: string): Pa
   // its headings, images or formatting.
   if (html.trim()) return []
 
-  const roots: ParsedNoteClipboardItem[] = []
-  const stack: { depth: number; item: ParsedNoteClipboardItem }[] = []
-  let current: ParsedNoteClipboardItem | null = null
+  return /^\s*[☐☑](?:\s|$)/m.test(plainText) ? parsePlainTextList(plainText) : []
+}
 
-  for (const line of plainText.split(/\r?\n/)) {
-    const match = line.match(/^(\s*)([☐☑])(?:\s+|$)(.*)$/)
-    if (!match) {
-      if (current && line.trim()) {
-        const continuation = line.trimStart()
-        current.html += `<br>${linkifyExternalURLs(escapeHTML(continuation))}`
-        current.text += `\n${continuation}`
-      }
+const LIST_ROW = /^(\s*)(?:([☐☑])(?:\s+|$)|[-*+•]\s+\[([ xX])\]\s+|([-*+•])\s+|\d+[.)]\s+)(.*)$/
+
+// Plain text holding a list of two or more rows (Markdown, or a copy that lost
+// its formatting) as the blocks its markers stand for. Lines around the list
+// stay paragraphs, headings or quotes, and a line indented under a row
+// continues it. Empty for anything else, and for code, whose characters matter.
+export function parsePlainTextList(plainText: string): ParsedNoteClipboardItem[] {
+  const lines = plainText.replace(/\s+$/, '').split(/\r?\n/)
+  if (lines.some((line) => /^\s*```/.test(line)) || lines.filter((line) => LIST_ROW.test(line)).length < 2) return []
+
+  const roots: ParsedNoteClipboardItem[] = []
+  let stack: { depth: number; item: ParsedNoteClipboardItem }[] = []
+  const block = (kind: NoteItemKind, text: string, done = false): ParsedNoteClipboardItem =>
+    ({ kind, html: linkifyExternalURLs(escapeHTML(text)), text, done, children: [] })
+
+  for (const [index, line] of lines.entries()) {
+    const row = LIST_ROW.exec(line)
+    if (row) {
+      const [, indent, box, mark, bullet, text] = row
+      const depth = indentationWidth(indent!)
+      const kind = box || mark !== undefined ? 'checklist' : bullet ? 'bullet' : 'numbered'
+      const item = block(kind, text!, box === '☑' || mark?.toLowerCase() === 'x')
+      while (stack.length > 0 && stack[stack.length - 1]!.depth >= depth) stack.pop()
+      ;(stack.at(-1)?.item.children ?? roots).push(item)
+      stack.push({ depth, item })
       continue
     }
-
-    const depth = indentationWidth(match[1])
-    const text = match[3]
-    const item: ParsedNoteClipboardItem = {
-      kind: 'checklist',
-      html: linkifyExternalURLs(escapeHTML(text)),
-      text,
-      done: match[2] === '☑',
-      children: [],
+    const current = stack.at(-1)?.item
+    if (!line.trim()) {
+      // Blank lines only space out the rows of a loose list.
+      const next = lines.slice(index + 1).find((later) => later.trim())
+      if (current && next && (LIST_ROW.test(next) || /^\s/.test(next))) continue
+      stack = []
+      roots.push(block('paragraph', ''))
+      continue
     }
-    while (stack.length > 0 && stack[stack.length - 1].depth >= depth) stack.pop()
-    const parent = stack[stack.length - 1]
-    if (parent) parent.item.children.push(item)
-    else roots.push(item)
-    stack.push({ depth, item })
-    current = item
+    if (current && /^\s/.test(line)) {
+      const continuation = line.trim()
+      current.html += `<br>${linkifyExternalURLs(escapeHTML(continuation))}`
+      current.text += `\n${continuation}`
+      continue
+    }
+    stack = []
+    const heading = /^#{1,6}\s+(.+)$/.exec(line)
+    const quote = /^>\s+(.*)$/.exec(line)
+    roots.push(heading ? block('heading', heading[1]!) : quote ? block('quote', quote[1]!) : block('paragraph', line))
   }
-
-  return flattenParsedItems(roots).length >= 2 ? roots : []
+  return roots
 }
 
 // The one entry point for turning a clipboard payload into note blocks: Balance

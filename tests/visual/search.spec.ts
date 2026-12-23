@@ -191,3 +191,22 @@ test('search finds trashed ideas, trashed notes and archived projects and opens 
   await expect(page.getByRole('heading', { name: 'Binned medlar recipe', exact: true })).toBeVisible()
   await expect(page.locator('.notes-trash-open')).toHaveCount(1)
 })
+
+test('Enter right after typing opens a match for the new words, not the last results', async ({ page }) => {
+  const state = createInitialState()
+  state.notes = [{ ...createNote('Quince notes'), id: 'quince' }, { ...createNote('Damson notes'), id: 'damson' }]
+  await page.addInitScript((seed) => localStorage.setItem('balance.appState.v1', JSON.stringify(seed)), state)
+  await page.goto('/')
+  await page.getByRole('button', { name: /Search/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Search Balance' })
+  const search = dialog.getByRole('searchbox', { name: 'Search everything' })
+  await search.fill('quince')
+  await expect(dialog.getByRole('button', { name: /Open Quince notes/ })).toBeVisible()
+  // Both events land inside the pause before a search runs.
+  await search.evaluate((input: HTMLInputElement) => {
+    input.value = 'damson'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByLabel('Note title')).toHaveValue('Damson notes')
+})

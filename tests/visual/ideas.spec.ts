@@ -82,7 +82,8 @@ test('group cards stay visible and each opens only its own ideas', async ({ page
 
   // Long pages keep the cards in reach.
   await storeCall(page, `for (let index = 0; index < 60; index += 1) plannerStore.addIdea('Synthetic filler ' + index, 'possible')`)
-  await rows(page, 'possible').last().scrollIntoViewIfNeeded()
+  // Rows still rendering can replace the last one mid-scroll.
+  await expect(() => rows(page, 'possible').last().scrollIntoViewIfNeeded({ timeout: 1000 })).toPass()
   await expect(card(page, 'possible')).toBeInViewport()
 })
 
@@ -1879,4 +1880,22 @@ test('dragging an idea onto a group card moves it, with its selection and unlock
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => groups(page)).toMatchObject({ genuine: ['Synthetic first', 'Synthetic second', 'Synthetic third', 'Synthetic alpha'] })
   expect((await groups(page)).possible ?? []).toEqual([])
+})
+
+test('closing Import with Escape keeps the list for next time; Cancel discards it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await open(page)
+  await openView(page, 'Ideas')
+  const list = page.getByRole('textbox', { name: 'Ideas to import' })
+  const importRows = list.locator('.note-text')
+  await openImport(page)
+  await pasteImport(page, '', '- Synthetic one\n- Synthetic two')
+  await expect(importRows).toHaveText(['Synthetic one', 'Synthetic two'])
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  await openImport(page)
+  await expect(importRows).toHaveText(['Synthetic one', 'Synthetic two'])
+  await page.getByRole('dialog', { name: 'Import to Backlog' }).getByRole('button', { name: 'Cancel' }).click()
+  await openImport(page)
+  await expect(importRows).toHaveText([''])
 })

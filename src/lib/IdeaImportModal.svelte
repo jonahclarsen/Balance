@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  import type { NoteItem as DraftItem } from './types'
+
+  // Escape or the close button can be a slip, so the next Import picks the
+  // list back up. Importing or Cancel discards it.
+  let keptDraft: DraftItem[] | null = null
+</script>
+
 <script lang="ts">
   import OverlayModal from './OverlayModal.svelte'
   import { externalNotePaste } from './externalNotePaste'
@@ -17,7 +25,7 @@
 
   const TYPING_MERGE_MS = 1000
 
-  let note: { id: string; items: NoteItem[] } = { id: 'idea-import', items: [createNoteItem('', 'checklist')] }
+  let note: { id: string; items: NoteItem[] } = { id: 'idea-import', items: keptDraft ?? [createNoteItem('', 'checklist')] }
   let historyRevision = 0
   let past: NoteItem[][] = []
   let future: NoteItem[][] = []
@@ -74,11 +82,23 @@
   }
 
   function submit() {
-    if (items.length > 0) onImport(items)
+    if (items.length === 0) return
+    keptDraft = null
+    onImport(items)
+  }
+
+  function cancel() {
+    keptDraft = null
+    onClose()
+  }
+
+  function dismiss() {
+    keptDraft = items.length > 0 ? note.items : null
+    onClose()
   }
 </script>
 
-<OverlayModal title="Import to Backlog" z={70} maxWidth={720} fill phoneFill closeOnBackdrop={items.length === 0} {onClose}>
+<OverlayModal title="Import to Backlog" z={70} maxWidth={720} fill phoneFill closeOnBackdrop={items.length === 0} onClose={dismiss}>
   <!-- Only adds Cmd/Ctrl+Enter to submit. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <form class="idea-import" data-native-undo on:submit|preventDefault={submit} on:keydown|capture={handleKeydown}>
@@ -98,7 +118,7 @@
       {#if items.length > 0}
         <span class="idea-import-count" role="status">{items.length} {items.length === 1 ? 'idea' : 'ideas'}{total > items.length ? ` (${total} with sub-items)` : ''} · {words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>
       {/if}
-      <button type="button" on:click={onClose}>Cancel</button>
+      <button type="button" on:click={cancel}>Cancel</button>
       <button class="primary" type="submit" disabled={items.length === 0}>Import</button>
     </div>
   </form>

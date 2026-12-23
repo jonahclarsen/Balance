@@ -843,6 +843,33 @@ test.describe('P-40..P-45 clipboard', () => {
     expect(stored.items[4].text).toBe('Gamma')
   })
 
+  test('a plain-text list pastes as list rows, keeping the text around it', async ({ harness }) => {
+    await harness.boot({ select: 'Simple paragraphs' })
+    const note = harness.noteByTitle('Simple paragraphs')
+    const pasted = async (text: string) => {
+      await pasteInto(harness, note.items[3].id, 0, { text })
+      const shape = (items: NoteItem[]): unknown[] => items.map((item) =>
+        [item.kind, item.html, ...(item.done ? ['done'] : []), ...(item.children.length ? [shape(item.children)] : [])])
+      await harness.waitForNote(note.id, (stored) => stored.items.length > note.items.length)
+      const result = shape((await harness.storedNote(note.id))!.items.slice(3))
+      await harness.undo()
+      await harness.waitForNote(note.id, (stored) => stored.items.length === note.items.length)
+      return result.slice(0, result.length - (note.items.length - 4))
+    }
+    // Text before the first checkbox used to be dropped.
+    expect(await pasted('Groceries:\n☐ Milk\n☑ Eggs\nAsk Sam')).toEqual([
+      ['paragraph', 'Groceries:'], ['checklist', 'Milk'], ['checklist', 'Eggs', 'done'], ['paragraph', 'Ask Sam'],
+    ])
+    expect(await pasted('# Trip\n\nIntro\n\n- Pack\n  - Socks\n    two pairs\n\n- Book\n1. One\n2. Two\n- [x] Paid\n- [ ] Visa\n> Quoted')).toEqual([
+      ['heading', 'Trip'], ['paragraph', ''], ['paragraph', 'Intro'], ['paragraph', ''],
+      ['bullet', 'Pack', [['bullet', 'Socks<br>two pairs']]], ['bullet', 'Book'],
+      ['numbered', 'One'], ['numbered', 'Two'], ['checklist', 'Paid', 'done'], ['checklist', 'Visa'], ['quote', 'Quoted'],
+    ])
+    // One dash or a comment is not a list; code keeps its characters.
+    expect(await pasted('# comment\n- only one')).toEqual([['paragraph', '# comment'], ['paragraph', '- only one']])
+    expect(await pasted('```\n- a\n- b\n```')).toEqual([['paragraph', '```'], ['paragraph', '- a'], ['paragraph', '- b'], ['paragraph', '```']])
+  })
+
   test('a copied Balance task block pastes as nested bullets with real line breaks', async ({ harness }) => {
     await harness.boot({ select: 'Simple paragraphs' })
     const note = harness.noteByTitle('Simple paragraphs')

@@ -269,3 +269,34 @@ test('closing quick add puts the caret back where Option+A was pressed', async (
   await expect(title).toBeFocused()
   expect(await title.evaluate((element: HTMLInputElement) => [element.selectionStart, element.selectionEnd])).toEqual([2, 4])
 })
+
+test('undo still works after spaces typed on an empty line', async ({ harness }) => {
+  await harness.boot({ select: 'Simple paragraphs' })
+  const note = harness.noteByTitle('Simple paragraphs')
+  await harness.placeCaret(note.items[0].id, 0)
+  await harness.page.keyboard.type('Typed ')
+  await harness.waitForNote(note.id, (stored) => stored.items[0].text.startsWith('Typed '))
+  // End doesn't move the caret on a Mac.
+  await harness.placeCaret(note.items[0].id, 'Typed '.length + note.items[0].text.length)
+  await harness.page.keyboard.press('Enter')
+  // Blank lines are stored empty, so these spaces record nothing to undo.
+  await harness.page.keyboard.type('   ')
+  await harness.undo()
+  await harness.waitForNote(note.id, (stored) => stored.items.length === note.items.length)
+  await harness.undo()
+  await harness.waitForNote(note.id, (stored) => stored.items[0].text === note.items[0].text)
+})
+
+test('leaving a note that holds only a recording keeps it', async ({ harness }) => {
+  const other = harness.noteByTitle('Simple paragraphs')
+  const recording = {
+    ...other, id: 'recording-only', title: '', updatedAt: '2020-01-01T00:00:00.000Z',
+    items: [{ id: 'recording-row', kind: 'paragraph', text: '', html: '<span data-balance-audio="synthetic-audio"></span>', done: false, startMinutes: null, endMinutes: null, children: [] }],
+  } as typeof other
+  await harness.boot({ notes: [other, recording], select: 'Untitled note' })
+  await harness.selectNote('Simple paragraphs')
+  await harness.placeCaret(other.items[0].id, 0)
+  await harness.page.keyboard.type('Later ')
+  await harness.waitForNote(other.id, (stored) => stored.items[0].text.startsWith('Later '))
+  expect((await harness.storedNotes()).map((note) => note.id)).toContain('recording-only')
+})

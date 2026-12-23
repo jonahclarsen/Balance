@@ -12,7 +12,7 @@
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
   import { focusTaskBelow } from './taskCompletionFocus'
   import { ideaUnlockDelay, findIdea, ideaGroupId, ideaGroupKindForKey, ideaGroupMeta, IDEA_GROUPS, IDEA_TRASH_RETENTION_DAYS, openIdeas, scheduledIdeaReviewDefault, type ScheduledIdeaReviewKind } from './ideas'
-  import { createPlanItem, findPlanItem, isURL, itemLinkFromAnchor, linkifyItemText, renderItemDisplayHTML, type ItemLink, type ItemTimeWarning } from './planner'
+  import { createPlanItem, findPlanItem, isURL, itemLinkFromAnchor, linkifyItemText, renderItemDisplayHTML, textWithLineBreaks, type ItemLink, type ItemTimeWarning } from './planner'
   import { openExternalURLFromShortcut, openRenderedLinkFromShortcut } from './externalLinks'
   import { clipsByIdea } from './voiceClips'
   import { voiceRecording, voiceRecordingError } from './voiceRecorder'
@@ -814,7 +814,8 @@
     <nav class="idea-group-cards" aria-label="Idea groups">
       {#each cards as meta (meta.kind)}
         {@const items = openIdeas(groupsByKind[meta.kind].items)}
-        {@const preview = items.find((item) => item.text.trim())?.text}
+        {@const previewItem = items.find((item) => item.text.trim())}
+        {@const preview = previewItem && textWithLineBreaks(previewItem)}
         {@const cadence = mobile ? null : cadenceKind(meta.kind)}
         <div class="idea-group-slot">
         <button

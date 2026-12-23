@@ -5001,8 +5001,10 @@ return rows`
     lastTyping = { field: event.target, historyChanges: recordedHistoryChangeCount() }
   }
 
+  // The Notes editor saves every keystroke itself and has no browser undo to
+  // fall back on: spaces on a blank line are the only typing it doesn't record.
   function isTypingUnrecorded() {
-    return !!lastTyping && lastTyping.field === document.activeElement &&
+    return !!lastTyping && !document.activeElement?.matches('[data-note-text-input]') && lastTyping.field === document.activeElement &&
       lastTyping.historyChanges === recordedHistoryChangeCount()
   }
 

@@ -4,7 +4,8 @@
   import ReadOnlyNoteItem from './ReadOnlyNoteItem.svelte'
   import NoteCard from './NoteCard.svelte'
   import NoteEditorHost from './noteEditor/NoteEditorHost.svelte'
-  import type { ItemLink } from './planner'
+  import { textWithLineBreaks, type ItemLink } from './planner'
+  import { foldSearchText } from './searchText'
   import { NOTE_TRASH_RETENTION_DAYS, noteTrashDaysRemaining } from './noteTrash'
   import { latestVersionUpdate, noteVersionGroupId, noteVersionLabel, noteVersionsOf } from './noteVersions'
   import { NOTE_RESURFACE_CHOICES, resurfaceLabel } from './noteResurfacing'
@@ -179,7 +180,7 @@
   $: showEditableNote(trashOpen ? null : selectedNote?.id ?? null)
   // The Bin lists each binned version on its own; Notes lists one card per note.
   $: noteCards = trashOpen ? trashedNotes.map(loneCard) : groupVersions(activeNotes)
-  $: filterQuery = filter.trim().toLocaleLowerCase()
+  $: filterQuery = foldSearchText(filter).trim()
   $: showResurfacingOnly = resurfacingOnly && !trashOpen
   $: filteredCards = noteCards
     .filter((versions) => !showResurfacingOnly || versions.some(({ id }) => resurfaceDaysById.has(id)))
@@ -287,7 +288,7 @@
       let count = wordCounts.get(item)
       if (count === undefined) {
         count = 0
-        for (const segment of wordSegmenter.segment(item.text)) if (segment.isWordLike) count += 1
+        for (const segment of wordSegmenter.segment(textWithLineBreaks(item))) if (segment.isWordLike) count += 1
         count += countWords(item.children)
         wordCounts.set(item, count)
       }
@@ -300,8 +301,8 @@
   function searchText(note: Note): string {
     let text = searchTexts.get(note)
     if (text === undefined) {
-      const visit = (items: NoteItem[]): string => items.map((item) => `${item.text} ${visit(item.children)}`).join(' ')
-      text = `${note.title} ${visit(note.items)}`.toLocaleLowerCase()
+      const visit = (items: NoteItem[]): string => items.map((item) => `${textWithLineBreaks(item)} ${visit(item.children)}`).join(' ')
+      text = foldSearchText(`${note.title} ${visit(note.items)}`)
       searchTexts.set(note, text)
     }
     return text
@@ -329,7 +330,7 @@
   }
 
   async function moveToTrash(noteId: Id) {
-    const groups = groupVersions(activeNotes)
+    const groups = groupVersions(activeNotes).sort((a, b) => latestVersionUpdate(b).localeCompare(latestVersionUpdate(a)))
     const index = groups.findIndex((versions) => versions.some((note) => note.id === noteId))
     const nextGroup = groups[index + 1] ?? groups[index - 1]
     const nextNoteId = nextGroup ? cardNote(nextGroup, null).id : ''

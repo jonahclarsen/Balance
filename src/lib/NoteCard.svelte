@@ -1,6 +1,7 @@
 <svelte:options immutable />
 
 <script module lang="ts">
+  import { textWithLineBreaks } from './planner'
   import type { Note } from './types'
 
   // Kept between visits to Notes, which mounts every card again.
@@ -14,7 +15,7 @@
   // Lines read as two spaces apart; the no-break space keeps HTML from collapsing them.
   function buildPreviewText(note: Note): string {
     const lines: string[] = []
-    const visit = (items: Note['items']) => items.forEach((item) => { lines.push(...item.text.split('\n')); visit(item.children) })
+    const visit = (items: Note['items']) => items.forEach((item) => { lines.push(...textWithLineBreaks(item).split('\n')); visit(item.children) })
     visit(note.items)
     return lines.map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\u00a0 ').slice(0, 90)
   }
