@@ -88,22 +88,24 @@ nothing also takes that long.
 
 | Step | Before | After |
 | --- | --- | --- |
-| Paste at the caret | 42 ms | 31 ms |
-| Paste three selected rows | 37 ms | 30 ms |
-| Cut | 47 ms | 28 ms |
-| Paste after a cut | 37 ms | 29 ms |
-| New task | 38 ms | 25 ms |
-| Select a row with Shift+Arrow | 29 ms | 20 ms |
+| Paste at the caret | 48 ms | 32 ms |
+| Paste three selected rows | 43 ms | 37 ms |
+| Cut | 68 ms | 37 ms |
+| Paste after a cut | 55 ms | 37 ms |
+| New task | 40 ms | 32 ms |
+| Select a row with Shift+Arrow | 35 ms | 23 ms |
 
-Those times are noisy. Processor work per action is steadier (web process plus
-GPU process, idle animation subtracted, median of 9):
+Those times move with the machine's load: an earlier run gave 42 to 31 ms for the
+first row. Instructions per action are steadier (millions, web plus GPU process,
+idle animation subtracted, median of 9):
 
 | Step | Before | After |
 | --- | --- | --- |
-| Paste and delete | 56 ms | 34 ms |
-| New task and undo | 78 ms | 42 ms |
-| Select down and up | 43 ms | 27 ms |
-| Arrow down and up | 49 ms | 20 ms |
+| Paste and delete | 303 | 205 |
+| New task and undo | 309 | 211 |
+| Select down and up | 222 | 120 |
+| Arrow down and up | 253 | 123 |
+| Type a character | 62 | 43 |
 
 ## What changed
 
