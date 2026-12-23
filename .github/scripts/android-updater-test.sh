@@ -21,6 +21,8 @@ adb_retry() {
 save_full_log() {
   adb logcat -d > android-updater-log.txt 2>&1 || true
 }
+# The workflow stops this script with SIGTERM when it runs out of time.
+trap 'save_full_log; exit 124' TERM
 
 adb_retry install -r balance-debug.apk
 adb_retry shell am force-stop --user 0 "$PKG"
