@@ -281,7 +281,8 @@
   .search-results,
   .search-group,
   .search-group-results {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 8px;
   }
 
@@ -330,9 +331,8 @@
   }
 
   .search-result {
-    display: grid;
+    display: block;
     width: 100%;
-    gap: 5px;
     padding: 11px 12px;
     text-align: left;
   }
@@ -363,6 +363,10 @@
   }
 
   .search-preview {
+    display: block;
+    /* The ellipsized preview fills the row without sizing the modal to its text. */
+    contain: inline-size;
+    margin-top: 5px;
     overflow: hidden;
     color: var(--muted);
     font-size: 13px;

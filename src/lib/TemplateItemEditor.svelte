@@ -7,6 +7,8 @@
   import ProbabilitySlider from './ProbabilitySlider.svelte'
   import RichTextEditor from './RichTextEditor.svelte'
   import TimeRange, { type TimeShiftTarget } from './TimeRange.svelte'
+  import { NO_ROW_SELECTION, type RowSelection } from './rowSelection'
+  import EachItem from './EachItem.svelte'
   import TreeItemRow from './TreeItemRow.svelte'
   import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, TemplateItem, TemplateItemCondition, TemplateOption, TemplateListExpansion, TemplateQuestion } from './types'
 
@@ -76,7 +78,7 @@
   ) => void
   export let deleteOption: (templateId: Id, itemId: Id, optionId: Id) => void
   export let historyRevision: number
-  export let selectedItemIds: Set<Id> = new Set()
+  export let selectedItemIds: RowSelection = NO_ROW_SELECTION
   export let selectionDragging = false
   export let onSelectionPointerDown: (itemId: Id, event: PointerEvent) => void = () => {}
   export let onSelectionPointerMove: (event: PointerEvent) => void = () => {}
@@ -104,7 +106,8 @@
     questionInput?.focus()
   }
 
-  $: selected = selectedItemIds.has(item.id)
+  // Rows are keyed by item, so the ID never changes.
+  const selected = selectedItemIds.row(item.id)
 
   $: probabilityTotal = item.options.reduce((sum, option) => sum + (Number(option.probability) || 0), 0)
   // A lone option is allowed to sit below 100%: the missing share is an implicit
@@ -130,13 +133,13 @@
   }
 
   function selectedTimeShiftTargets(): TimeShiftTarget[] | null {
-    if (!selected || selectedItemIds.size < 2) return null
+    if (!$selected || selectedItemIds.size < 2) return null
 
-    const targets = collectSelectedTimedItems(allItems, selectedItemIds)
+    const targets = collectSelectedTimedItems(allItems, selectedItemIds.ids)
     return targets.some((target) => target.itemId === item.id) ? targets : null
   }
 
-  function collectSelectedTimedItems(items: TemplateItem[], selectedIds: Set<Id>): TimeShiftTarget[] {
+  function collectSelectedTimedItems(items: TemplateItem[], selectedIds: ReadonlySet<Id>): TimeShiftTarget[] {
     const targets: TimeShiftTarget[] = []
 
     for (const templateItem of items) {
@@ -169,7 +172,7 @@
   }
 
   function handleProbabilityChange(optionIndex: number, probability: number) {
-    const targetIds = selected ? [...selectedItemIds] : [item.id]
+    const targetIds = $selected ? [...selectedItemIds.ids] : [item.id]
     const changes = targetIds.flatMap((itemId) => {
       const option = findTemplateItem(allItems, itemId)?.options[optionIndex]
       return option ? [{ itemId, optionId: option.id, probability }] : []
@@ -409,7 +412,7 @@
   stickyParent={item.children.length > 0}
   ariaLabel={`Template item: ${item.options[0]?.text || 'Untitled'}`}
   dragLabel="Drag to move template item"
-  {selected}
+  selected={$selected}
   {selectionDragging}
   {moveItem}
   {onSelectionPointerDown}
@@ -545,47 +548,49 @@
   <svelte:fragment slot="children">
     {#if item.children.length > 0}
       <div class="children">
-        {#each item.children as child (child.id)}
-          <svelte:self
-            item={child}
-            {allItems}
-            {timeWarnings}
-            depth={depth + 1}
-            {templateId}
-            parentId={item.id}
-            {patchItem}
-            {patchItems}
-            {patchOptionProbabilities}
-            {splitItem}
-            {backspaceOptionAtStart}
-            {deleteItem}
-            {deleteItemPreservingChildren}
-            {moveItem}
-            {moveItemWithinLevel}
-            {outdentItem}
-            {addOption}
-            {splitOption}
-            {patchOption}
-            {deleteOption}
-            {historyRevision}
-            {selectedItemIds}
-            {selectionDragging}
-            {onSelectionPointerDown}
-            {onSelectionPointerMove}
-            {onSelectionPointerEnter}
-            {onTextShiftArrow}
-            {listTemplates}
-            {metrics}
-            {notes}
-            {onOpenLink}
-            {templateQuestions}
-            {listExpansions}
-            {setListExpansion}
-            {setQuestion}
-            {templateItemConditions}
-            {setNoActiveProject}
-          />
-        {/each}
+        <EachItem items={item.children}>
+          {#snippet row(child: TemplateItem)}
+            <svelte:self
+              item={child}
+              {allItems}
+              {timeWarnings}
+              depth={depth + 1}
+              {templateId}
+              parentId={item.id}
+              {patchItem}
+              {patchItems}
+              {patchOptionProbabilities}
+              {splitItem}
+              {backspaceOptionAtStart}
+              {deleteItem}
+              {deleteItemPreservingChildren}
+              {moveItem}
+              {moveItemWithinLevel}
+              {outdentItem}
+              {addOption}
+              {splitOption}
+              {patchOption}
+              {deleteOption}
+              {historyRevision}
+              {selectedItemIds}
+              {selectionDragging}
+              {onSelectionPointerDown}
+              {onSelectionPointerMove}
+              {onSelectionPointerEnter}
+              {onTextShiftArrow}
+              {listTemplates}
+              {metrics}
+              {notes}
+              {onOpenLink}
+              {templateQuestions}
+              {listExpansions}
+              {setListExpansion}
+              {setQuestion}
+              {templateItemConditions}
+              {setNoActiveProject}
+            />
+          {/snippet}
+        </EachItem>
       </div>
     {/if}
   </svelte:fragment>

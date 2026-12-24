@@ -14,5 +14,7 @@
   .clock-icon {
     width: 15px;
     height: 15px;
+    /* The drawing fits its box, so skip the clip each row would otherwise need. */
+    overflow: visible;
   }
 </style>

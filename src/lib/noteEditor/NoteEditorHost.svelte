@@ -159,7 +159,10 @@
       const remembered = viewStatesByNote.get(note.id) ?? null
       const openedId = note.id
       const atBottom = noteWasLeftAtBottom(openedId)
-      adapter.open(note.id, note.items, historyRevision, remembered?.caret ?? null)
+      // Restoring the caret focuses the editor, which would raise a phone's
+      // keyboard over a note opened to read.
+      const restoresCaret = !window.matchMedia('(pointer: coarse)').matches
+      adapter.open(note.id, note.items, historyRevision, restoresCaret ? remembered?.caret ?? null : null)
       void tick().then(() => {
         const scroller = scrollContainer()
         if (!scroller?.isConnected || openedNoteId !== openedId || destroyed) return
@@ -228,6 +231,11 @@
     view?.focus()
   }
 
+  function moveLevel(direction: 'indent' | 'outdent') {
+    view?.[direction]()
+    view?.focus()
+  }
+
   function toggleTime() {
     view?.toggleTime()
     view?.focus()
@@ -274,6 +282,11 @@
     <button type="button" disabled={!ready} class:active={selection.activeKind === 'bullet'} aria-label="Bulleted list" title="Bulleted list (- then Space)" on:mousedown|preventDefault on:click={() => applyKind('bullet')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" /></svg></button>
     <button type="button" disabled={!ready} class:active={selection.activeKind === 'numbered'} aria-label="Numbered list" title="Numbered list (1. then Space)" on:mousedown|preventDefault on:click={() => applyKind('numbered')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9 3-3v12m-3 0h6" /><circle cx="18" cy="18" r="1" fill="currentColor" stroke="none" /></svg></button>
     <button type="button" disabled={!ready} class:active={selection.activeKind === 'checklist'} aria-label="Checklist" title="Checklist ([] then Space)" on:mousedown|preventDefault on:click={() => applyKind('checklist')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></button>
+  </div>
+  <!-- Touch keyboards have no Tab key; hidden elsewhere. -->
+  <div class="note-format-group note-format-levels" aria-label="Indentation">
+    <button type="button" disabled={!ready} aria-label="Outdent" title="Outdent" on:mousedown|preventDefault on:click={() => moveLevel('outdent')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M11 12h9M4 19h16M7 9l-3 3 3 3" /></svg></button>
+    <button type="button" disabled={!ready} aria-label="Indent" title="Indent" on:mousedown|preventDefault on:click={() => moveLevel('indent')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M11 12h9M4 19h16M4 9l3 3-3 3" /></svg></button>
   </div>
   <div class="note-format-group" aria-label="Inline formatting">
     <button type="button" disabled={!ready} class:active={selection.marks.bold} aria-label="Bold" aria-pressed={selection.marks.bold ? 'true' : 'false'} title={`Bold (${modifierLabel}B)`} on:mousedown|preventDefault on:click={() => applyMark('bold')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12h6a3 3 0 0 0 0-6H7v12h7a3 3 0 0 0 0-6" /></svg></button>

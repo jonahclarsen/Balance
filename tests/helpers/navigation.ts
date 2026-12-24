@@ -35,21 +35,44 @@ export async function openView(page: Page, name: string) {
   }
 }
 
-// The Notes list stays hidden until the menu button is hovered.
+// The Notes list stays hidden until the menu button is hovered, or tapped in
+// the phone layout.
+const phoneLayout = (page: Page) => page.evaluate(() => window.matchMedia('(max-width: 760px)').matches)
+
 export async function openNoteList(page: Page) {
-  await page.locator('.notes-drawer-toggle').hover()
   const sidebar = page.locator('.notes-sidebar')
+  const toggle = page.locator('.notes-drawer-toggle')
+  if (!await phoneLayout(page)) await toggle.hover()
+  else if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
   await expect(sidebar).toBeVisible()
   // Let it finish sliding in so its bounds are final.
   await sidebar.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
 }
 
-// Moving the pointer off the list hides it again.
+// Moving the pointer off the list hides it again, or tapping beside it on phones.
 export async function closeNoteList(page: Page) {
+  if (await phoneLayout(page)) {
+    if (await page.locator('.notes-drawer-toggle').getAttribute('aria-expanded') === 'true') {
+      await page.mouse.click(page.viewportSize()!.width - 4, page.viewportSize()!.height / 2)
+    }
+    await expect(page.locator('.notes-sidebar')).toBeHidden()
+    return
+  }
   const workspace = await page.locator('.notes-workspace').first().boundingBox()
   if (!workspace) throw new Error('Notes workspace is not visible')
   await page.mouse.move(workspace.x + workspace.width - 4, workspace.y + workspace.height / 2)
   await expect(page.locator('.notes-sidebar')).toBeHidden()
+}
+
+// The Bin opens from the page header, or from the note list on phones.
+export async function openNotesBin(page: Page) {
+  if (await phoneLayout(page)) {
+    await openNoteList(page)
+    await page.locator('.notes-sidebar').getByRole('button', { name: 'View Bin', exact: true }).click()
+    await closeNoteList(page)
+  } else {
+    await page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true }).click()
+  }
 }
 
 export async function generateDay(page: Page) {

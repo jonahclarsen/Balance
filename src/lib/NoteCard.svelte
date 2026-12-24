@@ -14,10 +14,21 @@
 
   // Lines read as two spaces apart; the no-break space keeps HTML from collapsing them.
   function buildPreviewText(note: Note): string {
-    const lines: string[] = []
-    const visit = (items: Note['items']) => items.forEach((item) => { lines.push(...textWithLineBreaks(item).split('\n')); visit(item.children) })
+    let preview = ''
+    function visit(items: Note['items']) {
+      for (const item of items) {
+        for (const line of textWithLineBreaks(item).split('\n')) {
+          const text = line.trim().replace(/\s+/g, ' ')
+          if (!text) continue
+          preview += (preview ? '\u00a0 ' : '') + text
+          if (preview.length >= 90) return
+        }
+        visit(item.children)
+        if (preview.length >= 90) return
+      }
+    }
     visit(note.items)
-    return lines.map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\u00a0 ').slice(0, 90)
+    return preview.slice(0, 90)
   }
 </script>
 

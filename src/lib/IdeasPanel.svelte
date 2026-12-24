@@ -5,6 +5,7 @@
   import type { ExternalDrop } from './TreeItemRow.svelte'
   import VoiceIdeaModal from './VoiceIdeaModal.svelte'
   import IdeaReviewCadence from './IdeaReviewCadence.svelte'
+  import { RowSelection } from './rowSelection'
   import WindowedItems from './WindowedItems.svelte'
   import { provideItemWindowing } from './itemWindowing'
   import VoiceRecordControls from './VoiceRecordControls.svelte'
@@ -44,6 +45,7 @@
   // Rows in the showing group, nested ones included, in list order. The anchor
   // is where a range starts; the focus is the end Shift+arrows move.
   let selectedItemIds: Id[] = []
+  const rowSelection = new RowSelection()
   let selectionAnchorId: Id | null = null
   let selectionFocusId: Id | null = null
   // Dragging from a row's handle, or out of its text, selects a range.
@@ -81,7 +83,7 @@
   $: transcribing = $transcriptionStatus
   // Drop rows that disappear (undo, sync, purge, completing) or leave the showing group.
   $: dropMissingSelection(activeItems)
-  $: selectedItemIdSet = new Set(selectedItemIds)
+  $: rowSelection.update(selectedItemIds)
   // Missing groups render empty; the map keeps the template reactive to `groups`.
   $: groupsByKind = Object.fromEntries(IDEA_GROUPS.map((meta) => [
     meta.kind, groups.find((group) => group.kind === meta.kind) ?? { id: ideaGroupId(meta.kind), kind: meta.kind, items: [] },
@@ -757,7 +759,7 @@
     externalDrop={ideaGroupDrop}
     outdentItem={plannerStore.outdentIdeaItem}
     historyRevision={$plannerStore.historyRevision}
-    selectedItemIds={selectedItemIdSet}
+    selectedItemIds={rowSelection}
     selectionDragging={dragSelecting}
     onSelectionPointerDown={handleSelectionPointerDown}
     onTextShiftArrow={selectWithAdjacent}

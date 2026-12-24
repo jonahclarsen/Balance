@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
+  import EachItem from './EachItem.svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
+  import { RowSelection } from './rowSelection'
+  import TaskListRing from './TaskListRing.svelte'
   import { limitScrollForNextTap } from './fingerScroll'
   import { pinnedParentsLine } from './itemScroll'
   import { buildItemTimeWarnings, findPlanItem, flattenPlanItems, isURL, itemLinkFromAnchor, itemMetricLink, linkifyItemText, renderItemDisplayHTML, type ItemLink } from './planner'
@@ -97,7 +100,8 @@
 
   // Drop a stale selection when the item it pointed at disappears.
   $: if (selectedItemId && !findPlanItem(instance.items, selectedItemId)) selectedItemId = null
-  $: selectedItemIdSet = new Set(selectedItemId ? [selectedItemId] : [])
+  const rowSelection = new RowSelection()
+  $: rowSelection.update(selectedItemId ? [selectedItemId] : [])
   $: historyRevision = $plannerStore.historyRevision
   $: timeWarnings = buildItemTimeWarnings(instance.items)
 
@@ -493,34 +497,37 @@
 </script>
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-<div class="list-panel checklist-panel" data-balance-link={`balance://list/${instance.id}`} role="list" bind:this={panel} on:keydown={handleKeydown} on:pointerdown={(event) => (pressY = event.clientY)}>
+<div class="list-panel ringed checklist-panel" data-balance-link={`balance://list/${instance.id}`} role="list" bind:this={panel} on:keydown={handleKeydown} on:pointerdown={(event) => (pressY = event.clientY)}>
+   <TaskListRing />
   {#if instance.items.length === 0}
     <p class="empty">This list generated no items.</p>
   {/if}
-  {#each instance.items as item (item.id)}
-    <PlanItemEditor
-      {item}
-      allItems={instance.items}
-      {timeWarnings}
-      planId={instance.id}
-      patchItem={patchListItem}
-      splitItem={splitListItem}
-      backspaceItemAtStart={backspaceListItemAtStart}
-      deleteItem={deleteListItem}
-      deleteItemPreservingChildren={deleteListItemPreservingChildren}
-      moveItem={moveListItem}
-      moveItemWithinLevel={moveListItemWithinLevel}
-      outdentItem={outdentListItem}
-      {historyRevision}
-      {listTemplates}
-      {metrics}
-      {notes}
-      selectedItemIds={selectedItemIdSet}
-      onLockedSelect={selectTappedItem}
-      onOpenLink={(link, itemId) => onOpenLink(link, itemId)}
-      onEditTemplate={onEditTemplate}
-      {showEditShortcutHint}
-      locked
-    />
-  {/each}
+  <EachItem items={instance.items}>
+    {#snippet row(item: PlanItem)}
+      <PlanItemEditor
+        {item}
+        allItems={instance.items}
+        {timeWarnings}
+        planId={instance.id}
+        patchItem={patchListItem}
+        splitItem={splitListItem}
+        backspaceItemAtStart={backspaceListItemAtStart}
+        deleteItem={deleteListItem}
+        deleteItemPreservingChildren={deleteListItemPreservingChildren}
+        moveItem={moveListItem}
+        moveItemWithinLevel={moveListItemWithinLevel}
+        outdentItem={outdentListItem}
+        {historyRevision}
+        {listTemplates}
+        {metrics}
+        {notes}
+        selectedItemIds={rowSelection}
+        onLockedSelect={selectTappedItem}
+        onOpenLink={(link, itemId) => onOpenLink(link, itemId)}
+        onEditTemplate={onEditTemplate}
+        {showEditShortcutHint}
+        locked
+      />
+    {/snippet}
+  </EachItem>
 </div>

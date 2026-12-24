@@ -1,4 +1,4 @@
-import { openNoteList, openView } from '../helpers/navigation'
+import { closeNoteList, openNoteList, openNotesBin, openView } from '../helpers/navigation'
 import { settleContextMenuTarget } from '../helpers/contextMenu'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createInitialState, createNote, createNoteItem } from '../../src/lib/planner'
@@ -41,6 +41,11 @@ async function pressNoteKey(block: Locator, key: string) {
     }
   })
   await block.page().keyboard.press(key)
+}
+
+// Phones show the formatting toolbar only while the note's text has focus.
+async function focusNoteText(page: Page) {
+  await page.locator('.note-text').first().click()
 }
 
 async function expectCaretIn(block: Locator) {
@@ -366,7 +371,7 @@ test('the Notes new-note command creates and selects a note', async ({ page }) =
   await expect(shortcuts.getByText('Create note (while in Notes)', { exact: true })).toBeVisible()
 })
 
-test('the filter shortcut opens the note list and focuses its filter', async ({ page }) => {
+test('the filter shortcut opens the note list and focuses its filter', async ({ page }, testInfo) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -384,9 +389,13 @@ test('the filter shortcut opens the note list and focuses its filter', async ({ 
   await expect(filter).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+F Meta+Shift+F')
   const hint = sidebar.locator('.notes-filter-shortcut')
   await expect(hint).toHaveText(/^(Ctrl\+Shift\+F|⌘⇧F)$/)
-  const [hintBox, filterBox] = await Promise.all([hint.boundingBox(), sidebar.locator('.notes-filter-field').boundingBox()])
-  expect(hintBox!.x).toBeGreaterThan(filterBox!.x)
-  expect(hintBox!.x + hintBox!.width).toBeLessThan(filterBox!.x + filterBox!.width)
+  // Phones have no shortcuts to hint at.
+  if (testInfo.project.name === 'mobile') await expect(hint).toBeHidden()
+  else {
+    const [hintBox, filterBox] = await Promise.all([hint.boundingBox(), sidebar.locator('.notes-filter-field').boundingBox()])
+    expect(hintBox!.x).toBeGreaterThan(filterBox!.x)
+    expect(hintBox!.x + hintBox!.width).toBeLessThan(filterBox!.x + filterBox!.width)
+  }
 
   await page.keyboard.type('nothing like this')
   await expect(hint).toHaveCount(0)
@@ -436,8 +445,10 @@ test('leaving a note with nothing written deletes it', async ({ page }) => {
   await expect.poll(() => storedNoteCount(page)).toBe(2)
 
   // Another new note, a different note, or another page all leave it.
+  await openNoteList(page)
   await page.locator('.note-new').click()
   await expect.poll(() => storedNoteCount(page)).toBe(2)
+  await openNoteList(page)
   await page.locator('.note-card').filter({ hasText: 'Kept' }).click()
   await expect.poll(() => storedNoteCount(page)).toBe(1)
 
@@ -445,6 +456,7 @@ test('leaving a note with nothing written deletes it', async ({ page }) => {
   await openNoteList(page)
   await page.locator('.note-new').click()
   await page.getByLabel('Note title').fill('Titled')
+  await openNoteList(page)
   await page.locator('.note-new').click()
   await expect.poll(() => storedNoteCount(page)).toBe(3)
   await openPrimaryView(page, 'Days')
@@ -483,6 +495,7 @@ test('note titles wrap fully in the document and stop at two lines in the sideba
   await expect.poll(() => title.evaluate((element) => element.clientHeight)).toBeLessThan(wrappedHeight)
   await openNoteList(page)
   await page.locator('.notes-sidebar .note-new').click()
+  await openNoteList(page)
   await page.locator('.note-card').filter({ hasText: 'Short title' }).click()
   await expect(title).toHaveValue('Short title')
   await title.fill(longTitle)
@@ -686,6 +699,7 @@ test('arrow keys keep the visual caret column when moving between numbered note 
   await page.reload()
   await openView(page, 'Notes')
   await page.getByRole('button', { name: '+ New note' }).click()
+  await focusNoteText(page)
   await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: 'Numbered list' }).click()
 
   const first = page.locator('.note-text').first()
@@ -715,6 +729,7 @@ test('arrow keys enter the boundary line of a wrapped numbered note item', async
   await page.reload()
   await openView(page, 'Notes')
   await page.getByRole('button', { name: '+ New note' }).click()
+  await focusNoteText(page)
   await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: 'Numbered list' }).click()
   await page.locator('.note-blocks').evaluate((element) => (element.style.width = '520px'))
 
@@ -750,6 +765,7 @@ test('shift arrow keys select adjacent bullet items', async ({ page }) => {
   await page.reload()
   await openView(page, 'Notes')
   await page.getByRole('button', { name: '+ New note' }).click()
+  await focusNoteText(page)
   await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: 'Bulleted list' }).click()
 
   const first = page.locator('.note-text').first()
@@ -1018,6 +1034,7 @@ for (const kind of ['Bulleted list', 'Numbered list', 'Checklist']) {
     await openNotesView(page)
     await page.getByRole('button', { name: '+ New note' }).click()
 
+    await focusNoteText(page)
     await page.getByRole('toolbar', { name: 'Note formatting' }).getByRole('button', { name: kind, exact: true }).click()
     const firstEditor = page.locator('.note-text').first()
     await firstEditor.fill('Keep this list item')
@@ -1126,6 +1143,7 @@ test('pasting copied checklist HTML or plain text recreates separate checklist i
   await page.getByRole('button', { name: '+ New note' }).click()
 
   const toolbar = page.getByRole('toolbar', { name: 'Note formatting' })
+  await focusNoteText(page)
   await toolbar.getByRole('button', { name: 'Checklist' }).click()
   const first = page.locator('.note-text').first()
   await first.fill('First check')
@@ -1643,7 +1661,8 @@ test('note formatting toolbar stays visible in a wide centered workspace while s
 })
 
 for (const kind of ['Text', 'Heading']) {
-  test(`typing in ${kind.toLowerCase()} hidden behind the note toolbar reveals the caret`, async ({ page }) => {
+  test(`typing in ${kind.toLowerCase()} hidden behind the note toolbar reveals the caret`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'mobile', 'the phone toolbar docks below the text')
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())
     await page.reload()
@@ -2092,18 +2111,20 @@ test('notes layout remains usable on mobile', async ({ page }, testInfo) => {
   expect(documentBox?.width ?? 0).toBeGreaterThan((viewport?.width ?? 0) - 30 * documentZoom)
   const toolbar = page.getByRole('toolbar', { name: 'Note formatting' })
   const mobileHeader = page.locator('.mobile-app-header')
+  const listButton = page.locator('.notes-drawer-toggle')
+  await page.locator('.lexical-note-editor').evaluate((element) => (element as HTMLElement).blur())
+  await expect(toolbar).toBeHidden()
+  // The note list stays reachable from anywhere in a long note.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2))
   await expect.poll(async () => {
     const headerBox = await mobileHeader.boundingBox()
-    const toolbarBox = await toolbar.boundingBox()
-    return headerBox && toolbarBox
-      ? toolbarBox.y >= headerBox.y + headerBox.height + 3
-        && toolbarBox.y + toolbarBox.height <= (page.viewportSize()?.height ?? 0)
-      : false
+    const buttonBox = await listButton.boundingBox()
+    return Boolean(headerBox && buttonBox && buttonBox.y >= headerBox.y + headerBox.height - 1
+      && buttonBox.y < headerBox.y + headerBox.height + 20)
   }).toBe(true)
-  const mobileToolbarTop = (await toolbar.boundingBox())?.y ?? -1
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.75))
-  await expect.poll(async () => (await toolbar.boundingBox())?.y ?? -1).toBeCloseTo(mobileToolbarTop, 0)
+  await openNoteList(page)
+  await expect(page.locator('.note-card').first()).toBeInViewport()
+  await closeNoteList(page)
   await expect(page.locator('.note-scroll-space-control')).toHaveCSS('display', 'none')
   await page.screenshot({ path: testInfo.outputPath('notes-mobile-toolbar.png'), fullPage: false })
   await page.screenshot({ path: testInfo.outputPath('notes-mobile.png'), fullPage: true })
@@ -2214,7 +2235,7 @@ test('the note bottom holds still and scrolls freely at high writing-space setti
   }
 })
 
-test('notes restores its caret and scroll position after visiting another page', async ({ page }) => {
+test('notes restores its caret and scroll position after visiting another page', async ({ page }, testInfo) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -2237,11 +2258,16 @@ test('notes restores its caret and scroll position after visiting another page',
   await expect(page.getByRole('heading', { name: 'Days' })).toBeVisible()
   await openNotesView(page)
 
-  await expectCaretIn(noteText)
-  await expect.poll(() => noteSelectionEndpoints(page)).toMatchObject({
-    anchor: { offset: 17 },
-    focus: { offset: 17 },
-  })
+  if (testInfo.project.name === 'mobile') {
+    // Focusing the note would raise the keyboard over text opened to read.
+    await expect(page.locator('.lexical-note-editor')).not.toBeFocused()
+  } else {
+    await expectCaretIn(noteText)
+    await expect.poll(() => noteSelectionEndpoints(page)).toMatchObject({
+      anchor: { offset: 17 },
+      focus: { offset: 17 },
+    })
+  }
   await expect.poll(() => noteScrollTop(page)).toBe(savedScrollTop)
 })
 
@@ -2255,7 +2281,7 @@ test('binning a note happens immediately and remains undoable', async ({ page })
 
   await page.locator('.note-actions').getByRole('button', { name: 'Bin it', exact: true }).click()
   await expect(page.getByLabel('Note title')).toHaveCount(0)
-  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true })).toBeVisible()
+  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true, includeHidden: true })).toHaveAttribute('aria-pressed', 'false')
 
   await page.keyboard.press('Meta+Z')
   await expect(page.getByLabel('Note title')).toHaveValue('Temporary note')
@@ -2271,7 +2297,7 @@ test('Bin keeps notes read-only, restores them, and supports immediate deletion'
   await page.locator('.lexical-note-editor .note-text').first().fill('Worth keeping after all')
 
   await page.locator('.note-actions').getByRole('button', { name: 'Bin it', exact: true }).click()
-  await page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true }).click()
+  await openNotesBin(page)
 
   await expect(page.getByRole('heading', { name: 'Recoverable thought' })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Permanently deleted in 30 days')
@@ -2280,10 +2306,10 @@ test('Bin keeps notes read-only, restores them, and supports immediate deletion'
 
   await page.getByRole('button', { name: 'Restore' }).click()
   await expect(page.getByLabel('Note title')).toHaveValue('Recoverable thought')
-  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true })).toBeVisible()
+  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true, includeHidden: true })).toHaveAttribute('aria-pressed', 'false')
 
   await page.locator('.note-actions').getByRole('button', { name: 'Bin it', exact: true }).click()
-  await page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true }).click()
+  await openNotesBin(page)
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Delete now' }).click()
   await expect(page.getByRole('heading', { name: 'Bin is empty' })).toBeVisible()
@@ -2317,8 +2343,8 @@ test('notes expire from Bin after 30 days', async ({ page }) => {
   await page.reload()
   await openNotesView(page)
 
-  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true })).toBeVisible()
-  await page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true }).click()
+  await expect(page.locator('.notes-page-actions').getByRole('button', { name: 'View Bin', exact: true, includeHidden: true })).toHaveAttribute('aria-pressed', 'false')
+  await openNotesBin(page)
   await expect(page.getByRole('heading', { name: 'Bin is empty' })).toBeVisible()
 })
 
@@ -2377,7 +2403,7 @@ test('mobile note formatting follows the keyboard viewport and preserves editing
   await expect.poll(async () => {
     const box = await toolbar.boundingBox()
     return Math.round((box?.y ?? 0) + (box?.height ?? 0))
-  }).toBe(552)
+  }).toBe(560)
 
   await page.evaluate(() => {
     const viewport = window.visualViewport!
@@ -2385,7 +2411,13 @@ test('mobile note formatting follows the keyboard viewport and preserves editing
     Reflect.deleteProperty(viewport, 'offsetTop')
     viewport.dispatchEvent(new Event('resize'))
   })
-  await expect(toolbar).toHaveCSS('position', 'sticky')
+  // Without a keyboard it rests on the bottom edge until the note loses focus.
+  await expect.poll(async () => {
+    const box = await toolbar.boundingBox()
+    return Math.round((box?.y ?? 0) + (box?.height ?? 0))
+  }).toBe(page.viewportSize()!.height)
+  await editor.evaluate((element) => element.closest<HTMLElement>('[data-rich-text-input]')!.blur())
+  await expect(toolbar).toBeHidden()
   await expect(page.locator('.note-document .note-format-toolbar')).toHaveCount(1)
 })
 

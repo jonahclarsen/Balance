@@ -1,3 +1,18 @@
+diff --git a/src/compiler/phases/3-transform/client/visitors/EachBlock.js b/src/compiler/phases/3-transform/client/visitors/EachBlock.js
+index a1371b516a34d64aef41d4d83654a8a584d42e99..50817c664fda7bef6e7cd80f41add45e1f8ae02b 100644
+--- a/src/compiler/phases/3-transform/client/visitors/EachBlock.js
++++ b/src/compiler/phases/3-transform/client/visitors/EachBlock.js
+@@ -79,7 +79,9 @@ export function EachBlock(node, context) {
+ 		}
+ 	}
+ 
+-	if (context.state.analysis.runes && !uses_store) {
++	// Balance patch: `<svelte:options immutable />` covers each items too. Svelte
++	// applies it only to runes components, so legacy ones wake every row per edit.
++	if (context.state.analysis.immutable && !uses_store) {
+ 		flags |= EACH_ITEM_IMMUTABLE;
+ 	}
+ 
 diff --git a/src/internal/client/dom/blocks/each.js b/src/internal/client/dom/blocks/each.js
 index 5f8adee1b5d9258d27441711b6b9487f1cc3575f..a71c5dc16d41672c8c2073d4f56d5195a3f853fe 100644
 --- a/src/internal/client/dom/blocks/each.js

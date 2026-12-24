@@ -1,6 +1,7 @@
 <svelte:options immutable />
 
 <script context="module" lang="ts">
+  import type { RowSelection } from './rowSelection'
   import type { TreeEditorSelection } from './treeEditorSelection'
   // Where each project's details were left, so reopening them picks up there.
   const savedPlaces = new Map<string, { selection: TreeEditorSelection | null; detailsScroll: number; tasksScroll: number }>()
@@ -26,7 +27,7 @@
   export let onClose: () => void
   export let onOpenLink: (link: ItemLink) => void
   export let selection: {
-    ids: Set<Id>
+    ids: RowSelection
     dragging: boolean
     onPointerDown: (itemId: Id, event: PointerEvent) => void
     onPointerMove: (event: PointerEvent) => void

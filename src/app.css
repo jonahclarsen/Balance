@@ -881,6 +881,10 @@
 
 /* Every edit repaints the task list, and WebKit composites the ring's mask over
    all of it. It can fill just the border instead. */
+.task-list-ring {
+  display: none;
+}
+
 @supports (background-clip: border-area) {
   /* Doubled to outrank the :is() list above. */
   :root[data-theme='iridescent'] .list-panel.list-panel::after {
@@ -891,6 +895,54 @@
     -webkit-mask: none;
     mask: none;
   }
+
+  /* TaskListRing draws the same ring edge by edge. */
+  :root[data-theme='iridescent'] .list-panel.ringed::after {
+    content: none;
+  }
+
+  :root[data-theme='iridescent'] .task-list-ring {
+    position: absolute;
+    inset: -1px;
+    display: block;
+    container-type: size;
+    pointer-events: none;
+  }
+
+  .task-list-ring > i {
+    position: absolute;
+    background: var(--edge) border-box;
+  }
+
+  .task-list-ring > :nth-child(odd) {
+    right: 0;
+    left: 0;
+    height: 8px;
+    border: 1px solid transparent;
+    background-clip: border-area;
+  }
+
+  .task-list-ring > :nth-child(even) {
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+  }
+
+  .task-list-ring > :nth-child(1) {
+    top: 0;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .task-list-ring > :nth-child(2) { right: 0; }
+
+  .task-list-ring > :nth-child(3) {
+    bottom: 0;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+  }
+
+  .task-list-ring > :nth-child(4) { left: 0; }
 }
 
 /* Keep the ring inside surfaces that clip or scroll their children. */
@@ -1938,10 +1990,10 @@ nav button.active {
   display: block;
   width: 16px;
   height: 20px;
-  background-image: radial-gradient(circle, var(--muted) 1.6px, transparent 1.8px);
+  /* The alpha is in the color: `opacity` would give every row its own layer. */
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--muted) 95%, transparent) 1.6px, transparent 1.8px);
   background-position: 0 0;
   background-size: 8px 7px;
-  opacity: 0.95;
   pointer-events: none;
 }
 
@@ -2394,6 +2446,8 @@ body.mobile-checkbox-dragging {
   flex: 0 0 auto;
   width: 13px;
   height: 13px;
+  /* The drawing fits its box, so skip the clip each row would otherwise need. */
+  overflow: visible;
   transition: transform 120ms ease;
 }
 
@@ -5458,6 +5512,7 @@ a[href^="balance://page/settings"] {
 
 .notes-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 5px;
   min-height: 0;
@@ -5470,13 +5525,18 @@ a[href^="balance://page/settings"] {
 
 .note-card {
   position: relative;
-  display: grid;
-  gap: 4px;
+  display: block;
   width: 100%;
   padding: 10px 54px 10px 11px;
   border-color: transparent;
   background: transparent;
   text-align: left;
+}
+
+.note-card > span,
+.note-card > .note-card-versions {
+  display: block;
+  margin-top: 4px;
 }
 
 .note-card:hover,
@@ -5897,6 +5957,10 @@ textarea.note-title {
   color: var(--accent-strong);
 }
 
+.note-format-group.note-format-levels {
+  display: none;
+}
+
 .note-format-hint {
   display: flex;
   align-items: center;
@@ -6294,9 +6358,11 @@ textarea.note-title {
 }
 
 @media (max-width: 760px) {
-  .notes-view-workspace {
+  .workspace.notes-view-workspace {
     display: block;
-    overflow: visible;
+    /* The zoomed edge-to-edge note can round a pixel past the screen. */
+    overflow: clip visible;
+    padding-bottom: 0;
   }
 
   .notes-split {
@@ -6308,48 +6374,224 @@ textarea.note-title {
   }
 
   .notes-workspace {
-    grid-template-columns: 1fr;
     height: auto;
     min-height: 0;
     overflow: visible;
   }
 
-  /* Span the notes card so the list is sized by it, not by 100vw, which
-     the Notes zoom would scale past the screen edge. */
+  /* The app header already names the page; the Bin is in the note list. */
+  .notes-view-workspace > .notes-page-header {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .notes-page-actions {
+    display: none;
+  }
+
+  /* The note runs edge to edge. Lengths tied to the screen or the app header
+     undo the Notes zoom. */
+  .notes-workspace {
+    --notes-bar-height: 46px;
+    --notes-bar-top: calc(var(--mobile-header-height) * var(--notes-page-zoom-inverse));
+    --notes-screen-height: calc(100dvh * var(--notes-page-zoom-inverse));
+    grid-template-rows: auto minmax(0, 1fr);
+    width: auto;
+    min-height: calc(var(--notes-screen-height) - var(--notes-bar-top) - env(safe-area-inset-bottom));
+    margin: -12px -12px 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  :root[data-balance-css-zoom] .notes-workspace {
+    --notes-screen-height: calc(100dvh * var(--notes-page-zoom-inverse) / var(--app-default-zoom));
+  }
+
+  :root[data-theme] .notes-workspace::after {
+    content: none;
+  }
+
+  /* One bar for the list button and the note's actions. */
   .notes-drawer {
+    position: sticky;
+    inset: auto;
+    top: var(--notes-bar-top);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--notes-bar-height);
+    padding: 0 6px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(var(--paper), var(--paper)), var(--paper-strong);
+    pointer-events: auto;
+  }
+
+  .notes-drawer.open {
+    z-index: 8;
+  }
+
+  /* Give the note the room while the keyboard is up. */
+  @media (pointer: coarse) {
+    .notes-workspace:has([data-note-text-input]:focus) .notes-drawer {
+      position: relative;
+      top: 0;
+    }
+  }
+
+  .notes-drawer-toggle {
+    position: static;
+    z-index: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    height: 40px;
+    padding: 0 10px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .notes-drawer .note-word-count {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 380px) {
+    .notes-drawer .note-word-count {
+      display: none;
+    }
+  }
+
+  .notes-drawer .notes-back-link {
+    min-height: 40px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .notes-drawer .note-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 0;
+    margin-left: auto;
+  }
+
+  .notes-drawer .note-actions > button:not(.primary) {
+    display: grid;
+    place-items: center;
+    min-width: 42px;
+    height: 40px;
+    padding: 0 6px;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .notes-drawer .note-actions > button:not(.primary, .active, .danger) {
+    color: var(--muted);
+  }
+
+  /* The list covers the page under the app header, over a dimmed backdrop. */
+  .notes-drawer-backdrop,
+  .notes-sidebar {
+    position: fixed;
+    top: var(--notes-bar-top);
+    bottom: 0;
+    left: 0;
+  }
+
+  .notes-drawer-backdrop {
     right: 0;
-    bottom: auto;
+    border: 0;
+    border-radius: 0;
+    background: rgb(0 0 0 / 0.36);
+    opacity: 0;
+    visibility: hidden;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 180ms ease, visibility 0s linear 180ms;
+  }
+
+  .notes-drawer.open .notes-drawer-backdrop {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
   }
 
   .notes-sidebar {
-    width: min(300px, 100%);
+    width: min(320px, 86%);
     height: auto;
-    max-height: min(560px, 70vh);
-    border-bottom: 1px solid var(--line);
-    border-radius: 11px 0 11px 0;
+    padding: 10px 10px calc(env(safe-area-inset-bottom) + 8px);
+    border-radius: 0;
+    transform: translateX(-24px);
+    transition: opacity 160ms ease, transform 180ms ease, visibility 0s linear 180ms;
   }
 
-  .app-shell .notes-workspace > .notes-drawer ~ .note-document {
-    padding-left: 12px;
+  .notes-sidebar > :first-child {
+    margin-left: 0;
   }
 
-  .app-shell .notes-workspace > .notes-drawer ~ .note-document .note-document-head {
-    padding-top: 54px;
+  .notes-sidebar .note-new-shortcut {
+    display: none;
   }
 
+  .notes-filter-row > * {
+    min-height: 40px;
+  }
+
+  .notes-resurface-filter {
+    min-width: 42px;
+  }
+
+  .notes-sidebar .notes-list {
+    overscroll-behavior: contain;
+  }
+
+  /* Leave room to scroll the last matches above the keyboard. */
+  .notes-sidebar:has(.notes-filter:focus) .notes-list {
+    padding-bottom: 45dvh;
+  }
+
+  .notes-sidebar .notes-back-link {
+    min-height: 40px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .app-shell .notes-workspace > .notes-drawer ~ .note-document,
   .note-document {
-    padding: 0 12px 28px;
+    padding: 0 20px 28px;
     overflow: visible;
     overscroll-behavior-y: auto;
   }
 
-  .note-document-head {
+  .note-document-head,
+  .app-shell .notes-workspace > .notes-drawer ~ .note-document .note-document-head {
     display: grid;
-    padding-top: 18px;
+    padding: 12px 0 6px;
   }
 
-  .note-actions {
-    flex-wrap: wrap;
+  /* The caret is enough on a touch screen, as in the note's text. */
+  @media (pointer: coarse) {
+    .note-document .note-title:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+  }
+
+  .note-version-tab button,
+  .note-version-add {
+    min-height: 38px;
+  }
+
+  .note-version-close {
+    padding-inline: 8px 12px;
   }
 
   .note-resurface-picker {
@@ -6365,6 +6607,63 @@ textarea.note-title {
     width: 100%;
     flex-wrap: nowrap;
     overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .notes-workspace .note-format-toolbar {
+    top: calc(var(--notes-bar-top) + var(--notes-bar-height) + 4px);
+  }
+
+  /* On the keyboard's top edge (mobileNoteToolbar.ts). */
+  .note-format-toolbar[data-docked] {
+    gap: 4px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    background: linear-gradient(var(--paper), var(--paper)), var(--paper-strong);
+    padding: 3px 6px;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .note-format-toolbar[data-docked='screen'] {
+    padding-bottom: calc(3px + env(safe-area-inset-bottom));
+  }
+
+  @media (pointer: coarse) {
+    .note-format-toolbar:not([data-docked]) {
+      display: none;
+    }
+
+    .note-format-toolbar .note-format-levels {
+      display: flex;
+    }
+
+    /* A half-cut button at the edge shows there is more to scroll to. */
+    .note-format-group button {
+      width: calc((100vw - 32px) / 8.5);
+      max-width: 48px;
+      height: 42px;
+    }
+
+    .note-format-group button svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    /* A tap leaves its button hovered; only the active style means anything. */
+    .note-format-group button:not(.active):is(:hover, :focus-visible) {
+      background: transparent;
+      color: var(--muted);
+    }
+
+    /* Lists, levels and inline styles come up most while writing on a phone. */
+    .note-format-group[aria-label='Lists'] { order: 1; }
+    .note-format-group.note-format-levels { order: 2; }
+    .note-format-group[aria-label='Inline formatting'] { order: 3; }
+    .note-format-group[aria-label='Text style'] { order: 4; }
+    .note-format-group[aria-label='Quotes'] { order: 5; }
+    .note-format-group[aria-label='Insert'] { order: 6; }
   }
 
   .note-format-hint {

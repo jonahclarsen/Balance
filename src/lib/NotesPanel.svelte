@@ -78,6 +78,14 @@
     if (editableNoteId) onLeave(editableNoteId)
   }
 
+  // Phones put the list, its button and the note's actions in one bar that
+  // stays under the app header, and open the list over the page.
+  const phoneMedia = window.matchMedia('(max-width: 760px)')
+  let phone = phoneMedia.matches
+  function updatePhone() {
+    phone = phoneMedia.matches
+  }
+
   let filter = ''
   let resurfacingOnly = false
 
@@ -90,12 +98,12 @@
   $: drawerOpen = drawerHovered || drawerPinned
 
   function enterDrawer(event: PointerEvent) {
-    if (event.pointerType !== 'touch') drawerHovered = true
+    if (event.pointerType !== 'touch' && !phone) drawerHovered = true
   }
 
   function leaveDrawer(event: PointerEvent) {
     // A pressed button may be starting a note drag; dragging closes the list.
-    if (event.pointerType === 'touch' || event.buttons !== 0) return
+    if (event.pointerType === 'touch' || event.buttons !== 0 || phone) return
     drawerHovered = false
     drawerPinned = false
     const focused = document.activeElement
@@ -103,11 +111,15 @@
   }
 
   function closeDrawerOnFocusOut(event: FocusEvent) {
+    if (phone) return
     if (!(event.relatedTarget instanceof Node && drawerElement?.contains(event.relatedTarget))) drawerPinned = false
   }
 
+  // On phones the list covers the page, so Escape (Android's back button)
+  // closes it wherever the focus is.
   function closeDrawerOnEscape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !drawerPinned) return
+    if (!phone && !(event.target instanceof Node && drawerElement?.contains(event.target))) return
     event.preventDefault()
     event.stopPropagation()
     drawerPinned = false
@@ -310,6 +322,7 @@
 
   export function createNote() {
     trashOpen = false
+    if (phone) drawerPinned = false
     const id = onCreate()
     onSelect(id)
     void tick().then(() => titleElement?.select())
@@ -683,7 +696,15 @@
     return { destroy: () => observer.disconnect() }
   }
 
+  // A tap in the empty space under a note continues writing at its end.
+  function writeAtEnd(event: MouseEvent) {
+    if ((event as PointerEvent).pointerType !== 'touch' || trashOpen || !(event.target instanceof Element)
+      || event.target.closest('.note-document-head, [data-note-text-input], a, button, input, textarea, label')) return
+    if (event.clientY > (noteEditorHostElement?.getBoundingClientRect().top ?? Infinity)) void noteEditorHost?.focusEdge('end')
+  }
+
   onMount(() => {
+    phoneMedia.addEventListener('change', updatePhone)
     const storedPercent = localStorage.getItem(NOTE_SCROLL_SPACE_PERCENT_KEY)
     noteScrollSpacePercent = storedPercent === null
       ? DEFAULT_NOTE_SCROLL_SPACE_PERCENT
@@ -695,6 +716,7 @@
   }
 
   onDestroy(() => {
+    phoneMedia.removeEventListener('change', updatePhone)
     if (editableNoteId) onLeave(editableNoteId)
     editableNoteId = null
     cancelNoteBottomFollow()
@@ -704,10 +726,43 @@
 
 <svelte:document on:selectionchange={handleNoteSelectionChange} />
 <svelte:window
+  on:keydown|capture={closeDrawerOnEscape}
   on:pointerup={finishNoteScrollSpaceAdjustment}
   on:pointercancel={finishNoteScrollSpaceAdjustment}
   on:pagehide={leaveOnPageHide}
 />
+
+{#snippet noteActions(note: Note)}
+  <div class="note-actions">
+    {#if trashOpen}
+      <button class="primary" type="button" on:click={() => restoreFromTrash(note.id)}>Restore</button>
+      <button class="ghost danger" type="button" on:click={() => permanentlyDelete(note.id)}>Delete now</button>
+    {:else}
+      <button
+        type="button"
+        class="note-resurface-toggle"
+        class:active={resurfaceDays !== null}
+        aria-expanded={resurfacePickerOpen}
+        aria-label={resurfaceDays === null ? 'Resurface' : `Resurface ${resurfaceLabel(resurfaceDays)}`}
+        title="Resurface: show while generating a day, every so often"
+        on:click={() => (resurfacePickerOpen = !resurfacePickerOpen)}
+      >{#if !phone}<span aria-hidden="true">Resurface</span>{/if}<ResurfaceIcon size={phone ? 20 : 16} /></button>
+      <button type="button" aria-label="New version" title="Start another version from a copy of this one" on:click={addVersion}>
+        {#if phone}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2M14 11.5v5M11.5 14h5" /></svg>{:else}New version{/if}
+      </button>
+      <button class="ghost danger" type="button" aria-label="Bin it" title={selectedVersions.length > 1 ? 'Move every version of this note to the Bin' : undefined} on:click={() => moveToTrash(note.id)}>
+        {#if phone}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg>{:else}Bin it{/if}
+      </button>
+    {/if}
+    {#if onClosePane}
+      <button class="ghost note-pane-close" type="button" aria-label="Close pane" title="Close pane" on:click={onClosePane}>×</button>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet noteWordCount()}
+  <span class="note-word-count" title="Words in the note body">{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
+{/snippet}
 
 <div class="notes-workspace" class:narrow-pane={narrowPane} use:trackPaneWidth>
     <div
@@ -718,7 +773,6 @@
       on:pointerenter={enterDrawer}
       on:pointerleave={leaveDrawer}
       on:focusout={closeDrawerOnFocusOut}
-      on:keydown={closeDrawerOnEscape}
     >
       <button
         bind:this={drawerToggle}
@@ -728,7 +782,13 @@
         aria-expanded={drawerOpen}
         aria-controls={`notes-sidebar${paneId}`}
         on:click={() => { drawerPinned = !drawerPinned }}
-      ><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+      ><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d={phone ? 'M4 6h16M4 12h16M4 18h10' : 'M4 7h16M4 12h16M4 17h16'} /></svg>{#if phone && !trashOpen}<span aria-hidden="true">All notes</span>{/if}</button>
+      {#if phone}
+        {#if trashOpen}{#if !drawerOpen}<button class="notes-back-link" type="button" aria-label="Back to Notes" on:click={showNotes}><span aria-hidden="true">←</span> Notes</button>{/if}
+        {:else if selectedNote}{@render noteWordCount()}{/if}
+        {#if selectedNote}{@render noteActions(selectedNote)}{/if}
+        <button class="notes-drawer-backdrop" type="button" tabindex="-1" aria-label="Close note list" on:click={() => (drawerPinned = false)}></button>
+      {/if}
       <aside id={`notes-sidebar${paneId}`} class="notes-sidebar" class:notes-trash-open={trashOpen} aria-label="Notes">
         {#if trashOpen}
           <div class="notes-sidebar-head">
@@ -782,7 +842,7 @@
               versionLabel={trashOpen ? binnedVersionLabel(versions[0]) : ''}
               {resurfacing}
               {readableDate}
-              draggable={!trashOpen && onNoteDragStart !== null}
+              draggable={!trashOpen && !phone && onNoteDragStart !== null}
               onSelect={selectFromDrawer}
               onDragStart={startNoteDrag}
               onDragEnd={onNoteDragEnd}
@@ -791,10 +851,12 @@
           {#if visibleNotes.length > 0 && filteredCards.length === 0}<p class="notes-no-match">No matching notes.</p>{/if}
         </div>
         {#if trashOpen}<button class="notes-back-link" type="button" on:click={showNotes}><span aria-hidden="true">←</span> Back to Notes</button>{/if}
+        {#if !trashOpen && phone}<button class="notes-back-link" type="button" on:click={openTrash}>View Bin</button>{/if}
       </aside>
     </div>
 
-  <section data-balance-link={selectedNote ? `balance://note/${selectedNote.id}` : undefined} bind:this={documentElement} class="note-document" aria-label="Note" use:externalNotePaste={`${selectedNoteId}:${trashOpen}`}>
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
+  <section on:click={writeAtEnd} data-balance-link={selectedNote ? `balance://note/${selectedNote.id}` : undefined} bind:this={documentElement} class="note-document" aria-label="Note" use:externalNotePaste={`${selectedNoteId}:${trashOpen}`}>
     {#if selectedNote}
       <header class="note-document-head">
         {#if trashOpen}
@@ -802,27 +864,7 @@
         {:else}
           <textarea bind:this={titleElement} id={`note-title${paneId}`} class="note-title" rows="1" value={selectedNote.title} use:autoSizeTitle={selectedNote.title} placeholder="Untitled note" aria-label="Note title" on:input={(event) => onRename(selectedNote!.id, event.currentTarget.value)} on:keydown={handleTitleKeydown}></textarea>
         {/if}
-        <div class="note-actions">
-          {#if trashOpen}
-            <button class="primary" type="button" on:click={() => restoreFromTrash(selectedNote!.id)}>Restore</button>
-            <button class="ghost danger" type="button" on:click={() => permanentlyDelete(selectedNote!.id)}>Delete now</button>
-          {:else}
-            <button
-              type="button"
-              class="note-resurface-toggle"
-              class:active={resurfaceDays !== null}
-              aria-expanded={resurfacePickerOpen}
-              aria-label={resurfaceDays === null ? 'Resurface' : `Resurface ${resurfaceLabel(resurfaceDays)}`}
-              title="Resurface: show while generating a day, every so often"
-              on:click={() => (resurfacePickerOpen = !resurfacePickerOpen)}
-            ><span aria-hidden="true">Resurface</span><ResurfaceIcon /></button>
-            <button type="button" title="Start another version from a copy of this one" on:click={addVersion}>New version</button>
-            <button class="ghost danger" type="button" title={selectedVersions.length > 1 ? 'Move every version of this note to the Bin' : undefined} on:click={() => moveToTrash(selectedNote!.id)}>Bin it</button>
-          {/if}
-          {#if onClosePane}
-            <button class="ghost note-pane-close" type="button" aria-label="Close pane" title="Close pane" on:click={onClosePane}>×</button>
-          {/if}
-        </div>
+        {#if !phone}{@render noteActions(selectedNote)}{/if}
         {#if resurfacePickerOpen && !trashOpen}
           <div class="note-resurface-picker">
             <div class="note-resurface-choices" role="group" aria-labelledby={`note-resurface-every${paneId}`}>
@@ -844,7 +886,7 @@
             {/if}
           </div>
         {/if}
-        <span class="note-word-count" title="Words in the note body">{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
+        {#if !phone}{@render noteWordCount()}{/if}
       </header>
 
       {#if !trashOpen && selectedVersions.length > 1}

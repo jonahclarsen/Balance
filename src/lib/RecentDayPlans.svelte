@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { buildItemTimeWarnings } from './planner'
+  import RetainedDay from './RetainedDay.svelte'
   import type { DailyPlan, Id } from './types'
 
   export let plans: DailyPlan[]
@@ -55,12 +55,7 @@
 </script>
 
 {#each retainedPlans as plan (plan.id)}
-  <div class="retained-day" hidden={plan.id !== activePlanId} inert={plan.id !== activePlanId}>
-    <slot {plan} timeWarnings={buildItemTimeWarnings(plan.items)} />
-  </div>
+  <RetainedDay {plan} active={plan.id === activePlanId} let:plan let:planId let:planDate let:timeWarnings>
+    <slot {plan} {planId} {planDate} {timeWarnings} />
+  </RetainedDay>
 {/each}
-
-<style>
-  .retained-day { display: contents; }
-  .retained-day[hidden] { display: none; }
-</style>

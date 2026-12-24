@@ -153,11 +153,15 @@ export class SlashMenu {
     const hostRect = this.host.getBoundingClientRect()
     const blockRect = this.anchor.getBoundingClientRect()
     const documentRect = (this.host.closest('.note-document') ?? document.documentElement).getBoundingClientRect()
-    const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+    // The phone header and the docked formatting toolbar cover the page.
+    const header = document.querySelector('.mobile-app-header')?.getBoundingClientRect().bottom ?? 0
+    const toolbar = document.querySelector('[data-note-editor-toolbar][data-docked]')?.getBoundingClientRect().top ?? Infinity
+    const viewportTop = window.visualViewport?.offsetTop ?? 0
+    const viewportBottom = Math.min(toolbar, viewportTop + (window.visualViewport?.height ?? window.innerHeight))
     const viewportWidth = window.visualViewport?.width ?? window.innerWidth
     const bounds = {
-      top: Math.max(8, documentRect.top + 8),
-      bottom: Math.min(viewportHeight - 8, documentRect.bottom - 8),
+      top: Math.max(viewportTop + 8, header + 8, documentRect.top + 8),
+      bottom: Math.min(viewportBottom - 8, documentRect.bottom - 8),
       left: Math.max(8, documentRect.left + 8),
       right: Math.min(viewportWidth - 8, documentRect.right - 8),
     }
