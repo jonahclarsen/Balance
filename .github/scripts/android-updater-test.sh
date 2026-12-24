@@ -26,7 +26,10 @@ trap 'save_full_log; exit 124' TERM
 
 adb_retry install -r balance-debug.apk
 adb_retry shell am force-stop --user 0 "$PKG"
-adb_retry shell run-as "$PKG" mkdir -p files
+adb_retry shell run-as "$PKG" mkdir -p files Balance
+# Skip the debug APK's two database benchmarks. They run for up to a minute on
+# launch and slowed the patch and install enough to hit this test's time limit.
+adb_retry shell run-as "$PKG" touch Balance/large-sync-profile-complete Balance/android-startup-profile-complete
 BEFORE_PATH="$(adb_retry shell pm path --user 0 "$PKG" | tr -d '\r')"
 adb_retry push balance-debug.patch /data/local/tmp/updater-ci.patch
 adb_retry shell run-as "$PKG" cp /data/local/tmp/updater-ci.patch files/updater-ci.patch
