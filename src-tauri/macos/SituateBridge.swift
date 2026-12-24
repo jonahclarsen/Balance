@@ -8,7 +8,15 @@ private var situatePreviousSoon: [String: Int] = [:]
 /// False until the first update, whose "previous" state is unknown.
 private var situateStarted = false
 /// The app whose quiz was opened; it comes back to the front once a pass unblocks it.
-private var situateReturn: (app: NSRunningApplication, until: Date)?
+/// For a site's quiz, the app is the browser and `site` is what the quiz unblocks.
+private var situateReturn: (app: NSRunningApplication, until: Date, site: (mode: String, target: String)?)?
+/// The app (or a site's browser) that asked for the latest quiz; quitting it closes the quiz.
+private var situateAsked: NSRunningApplication?
+/// The name in a blocked app's quiz link, or nil when a site asked.
+private var situateAskedName: String?
+/// The last app in front other than Balance. A blocked page's quiz link comes from it.
+private var situateLastApp: NSRunningApplication?
+private var situateAppQuit: (@convention(c) () -> Void)?
 /// The app whose quiz was just opened. While Balance comes forward, macOS can bring the
 /// app forward again (a launch finishing or focus settling); that is not a new attempt to
 /// open it, so it must not reopen the quiz.
@@ -51,7 +59,12 @@ func balanceSituateUpdate(_ raw: UnsafePointer<CChar>, _ announce: Bool) {
                     if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { handle(app) }
                 })
             }
-            observe(NSWorkspace.didActivateApplicationNotification) { enforceSituate($0) }
+            if let app = NSWorkspace.shared.frontmostApplication { rememberSituate(app) }
+            observe(NSWorkspace.didActivateApplicationNotification) { rememberSituate($0); enforceSituate($0) }
+            observe(NSWorkspace.didTerminateApplicationNotification) { app in
+                guard app == situateAsked else { return }
+                situateAppQuit?()
+            }
             // A blocked app can finish launching or unhide itself after it was hidden.
             observe(NSWorkspace.didLaunchApplicationNotification) { hideSituate($0) }
             observe(NSWorkspace.didUnhideApplicationNotification) { hideSituate($0) }
@@ -60,6 +73,9 @@ func balanceSituateUpdate(_ raw: UnsafePointer<CChar>, _ announce: Bool) {
         if let app = NSWorkspace.shared.frontmostApplication, !app.isHidden { enforceSituate(app) }
         resurfaceSituate()
     }
+}
+private func rememberSituate(_ app: NSRunningApplication) {
+    if app.activationPolicy == .regular && app != NSRunningApplication.current && app.bundleIdentifier != "app.balance.local" { situateLastApp = app }
 }
 private func situateBlock(_ app: NSRunningApplication) -> (mode: [String: Any], target: [String: Any])? {
     guard let bundle = app.bundleIdentifier, bundle != "app.balance.local" else { return nil }
@@ -83,12 +99,43 @@ private func hideSituate(_ app: NSRunningApplication) {
     }
 }
 private func resurfaceSituate() {
-    guard let (app, until) = situateReturn else { return }
+    guard let (app, until, site) = situateReturn else { return }
     if Date() > until || app.isTerminated { situateReturn = nil; return }
     guard situateBlock(app) == nil else { return }
+    if let site, situateBlocks(site) { return }
     situateReturn = nil
     app.unhide()
     app.activate(options: [.activateAllWindows])
+}
+private func situateBlocks(_ site: (mode: String, target: String)) -> Bool {
+    guard let mode = situateModes.first(where: { $0["id"] as? String == site.mode }), mode["active"] as? Bool == true else { return false }
+    return site.target.isEmpty || (mode["targets"] as? [[String: Any]])?.contains { $0["id"] as? String == site.target } == true
+}
+@_cdecl("balance_situate_on_app_quit")
+func balanceSituateOnAppQuit(_ callback: @escaping @convention(c) () -> Void) {
+    DispatchQueue.main.async { situateAppQuit = callback }
+}
+/// Notes the browser behind a blocked page's quiz link. Returns false for a link to ignore:
+/// quitting a blocked app can bring it forward, and its quiz link then arrives after it is gone.
+@_cdecl("balance_situate_link")
+func balanceSituateLink(_ raw: UnsafePointer<CChar>) -> Bool {
+    let link = String(cString: raw)
+    return Thread.isMainThread ? acceptSituate(link) : DispatchQueue.main.sync { acceptSituate(link) }
+}
+private func acceptSituate(_ link: String) -> Bool {
+    guard let url = URLComponents(string: link), url.host == "situate" else { return true }
+    func value(_ name: String) -> String { url.queryItems?.first { $0.name == name }?.value ?? "" }
+    let from = value("from")
+    guard !from.isEmpty else { return true }
+    // A blocked app's own quiz, already noted when it was opened.
+    if let asked = situateAsked, situateAskedName == from { return !asked.isTerminated }
+    guard let app = situateLastApp, !app.isTerminated, let bundle = app.bundleIdentifier,
+          ["com.google.Chrome", "com.brave.Browser"].contains(where: { bundle == $0 || bundle.hasPrefix($0 + ".") }) else { return true }
+    situateAsked = app
+    situateAskedName = nil
+    let site = (mode: value("mode"), target: value("target"))
+    situateReturn = situateBlocks(site) ? (app, Date().addingTimeInterval(15 * 60), site) : nil
+    return true
 }
 private func enforceSituate(_ app: NSRunningApplication) {
     guard let (mode, target) = situateBlock(app) else { return }
@@ -100,7 +147,9 @@ private func enforceSituate(_ app: NSRunningApplication) {
     // Only the app's display name, so the quiz can say what was opened.
     if let name = app.localizedName { url.queryItems?.append(URLQueryItem(name: "from", value: name)) }
     situateOpened = (app, Date().addingTimeInterval(5))
-    situateReturn = (app, Date().addingTimeInterval(15 * 60))
+    situateReturn = (app, Date().addingTimeInterval(15 * 60), nil)
+    situateAsked = app
+    situateAskedName = app.localizedName
     NSApp.activate(ignoringOtherApps: true)
     if let quiz = url.url { NSWorkspace.shared.open(quiz) }
 }

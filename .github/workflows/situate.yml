@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
+      - run: .github/scripts/test-situate-bridge.sh
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

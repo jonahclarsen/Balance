@@ -532,6 +532,13 @@ fn link_turns_on(doc: &Value, platform: &str, now: i64, url: &tauri::Url) -> boo
 }
 pub(crate) fn start(app: tauri::AppHandle) {
     let _ = APP.set(app.clone());
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn balance_situate_on_app_quit(callback: extern "C" fn());
+        }
+        unsafe { balance_situate_on_app_quit(app_quit) };
+    }
     let Ok(path) = path(&app) else {
         return;
     };
@@ -719,6 +726,21 @@ pub(crate) fn adopt_background_sync(
         let _ = app.emit("situate-rules-changed", next["revision"].clone());
     }
     Ok(true)
+}
+/// The app that asked for the open quiz quit, so the quiz closes.
+#[cfg(target_os = "macos")]
+extern "C" fn app_quit() {
+    if let Some(app) = APP.get() {
+        let _ = app.emit("situate-app-quit", ());
+    }
+}
+/// Whether to open a deep link; false for the quiz of a blocked app that has since quit.
+#[cfg(target_os = "macos")]
+pub(crate) fn accept_link(url: &str) -> bool {
+    extern "C" {
+        fn balance_situate_link(raw: *const std::ffi::c_char) -> bool;
+    }
+    std::ffi::CString::new(url).map_or(true, |raw| unsafe { balance_situate_link(raw.as_ptr()) })
 }
 #[cfg(target_os = "macos")]
 fn publish_mac(value: &Value, announce: bool) {

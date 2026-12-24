@@ -65,7 +65,8 @@ quizzes, required answers, and conditions on earlier answers can be edited indep
 
 Keep Balance running. Closing its main window while Situate has rules leaves
 it running in the background. App activation monitoring hides blocked apps and
-opens the quiz, which names the app; passing brings the app back to the front. Quitting Balance stops native app
+opens the quiz, which names the app; passing brings the app back to the front. Passing a quiz opened from a blocked page brings
+its browser back the same way. Quitting the blocked app, or that browser, closes its quiz. Quitting Balance stops native app
 monitoring. Add Balance to macOS Login Items if it should start after login.
 Activation notices use macOS notification permission and obey system Focus settings.
 They announce scheduled changes and expired passes, not modes you switch by hand. A notice clears once

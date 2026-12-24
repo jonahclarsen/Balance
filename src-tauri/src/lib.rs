@@ -343,6 +343,8 @@ fn siri_request_processed(connection: &Connection, request_id: &str) -> Result<b
 }
 
 fn deliver_balance_deep_link(app: &tauri::AppHandle, url: String) {
+    #[cfg(target_os = "macos")]
+    if !situate::accept_link(&url) { return; }
     if situate::open_widget(app, &url) { return; }
     if !url.starts_with("balance://") {
         return;

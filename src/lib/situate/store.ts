@@ -42,13 +42,15 @@ export async function startSituate(): Promise<() => void> {
       if(current) { const upgraded = upgradePresets(current); validate(upgraded); situate.set(upgraded) }
     }).catch(error => situateError.set(String(error)))
   }) : () => {}
+  // Quitting the blocked app (or a blocked site's browser) closes the quiz it asked for.
+  const stopQuit = isTauri() ? await listen('situate-app-quit', () => quizRequest.update(open => open?.from ? null : open)) : () => {}
   const clockKey = () => `${new Date().toDateString()}:${new Date().getTimezoneOffset()}:${Intl.DateTimeFormat().resolvedOptions().timeZone}`
   let day = clockKey()
   const timer = window.setInterval(() => {
     situateNow.set(Date.now())
     if (clockKey() !== day) { day = clockKey(); void mutateSituate(current => regenerate(followTimeZone(current, situatePlatform))).catch(() => {}) }
   }, 1000)
-  return () => { window.clearInterval(timer); stopListening() }
+  return () => { window.clearInterval(timer); stopListening(); stopQuit() }
 }
 export function requestQuiz(mode: string, target = '', from = '') {
   if (get(situate).modes.find(m => m.id === mode)?.reminder) { reminderRequest.set(mode); return }
