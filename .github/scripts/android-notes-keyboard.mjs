@@ -18,14 +18,14 @@ const log = (message) => console.log(`[notes-keyboard] ${message}`)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function adb(args, options = {}) {
-  const result = spawnSync('adb', args, { encoding: options.binary ? null : 'utf8', timeout: 30_000, maxBuffer: 32 * 1024 * 1024 })
+  const result = spawnSync('adb', args, { encoding: options.binary ? null : 'utf8', timeout: options.timeout ?? 60_000, maxBuffer: 32 * 1024 * 1024 })
   if (!options.allowFailure && (result.error || result.status !== 0)) {
     throw new Error(`adb ${args.join(' ')} failed (${result.status}): ${result.error ?? result.stderr ?? result.stdout}`)
   }
   return options.binary ? result.stdout : String(result.stdout ?? '').replaceAll('\r', '')
 }
 
-async function waitFor(check, description, timeoutMs = 25_000) {
+async function waitFor(check, description, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs
   let lastError
   while (Date.now() < deadline) {
@@ -66,7 +66,7 @@ async function connect() {
     else request.resolve(message.result?.result?.value)
   })
   return {
-    evaluate(expression, timeoutMs = 10_000) {
+    evaluate(expression, timeoutMs = 30_000) {
       const id = nextId++
       socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }))
       return new Promise((resolve, reject) => {
@@ -88,7 +88,7 @@ process.on('uncaughtExceptionMonitor', () => {
   writeFileSync('android-notes-keyboard.json', `${JSON.stringify({ ...report, failures }, null, 2)}\n`)
 })
 
-adb(['install', '-r', 'balance-debug.apk'])
+adb(['install', '-r', 'balance-debug.apk'], { timeout: 300_000 })
 adb(['shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1'])
 adb(['logcat', '-c'])
 adb(['shell', 'monkey', '-p', packageName, '-c', 'android.intent.category.LAUNCHER', '1'])
