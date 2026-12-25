@@ -768,14 +768,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      BALANCE_EMULATOR_OPTIONS: -no-window -gpu lavapipe -noaudio -no-boot-anim -memory 2048 -writable-system
+      BALANCE_EMULATOR_OPTIONS: -no-window -gpu lavapipe -noaudio -no-boot-anim -memory 2048
     strategy:
       fail-fast: false
       matrix:
-        # Pinned WebView on 34; 36 has a newer one and draws edge to edge.
-        include:
-          - { api: 34, target: default }
-          - { api: 36, target: google_apis }
+        # WebView reports the keyboard to the page only since version 139.
+        api: ["37.0", "37.2"]
 
     steps:
       - name: Check out repository
@@ -801,23 +799,17 @@ jobs:
           run-id: ${{ inputs.apk_run_id || github.run_id }}
           github-token: ${{ github.token }}
 
-      - name: Fetch the pinned AOSP WebView
-        if: matrix.api == 34
-        run: |
-          curl --fail --location --retry 3 'https://android.googlesource.com/platform/external/chromium-webview/+/27ac2bdb9a1a4e55dc65bb6cdc752dbfdea3b9f4/128.0.6613.88/x86_64/webview.apk?format=TEXT' | base64 --decode > ci-webview.apk
-
       - name: Tap into a long note while the keyboard opens
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          target: ${{ matrix.target }}
+          target: google_apis
+          profile: pixel_7
           force-avd-creation: false
           emulator-options: ${{ env.BALANCE_EMULATOR_OPTIONS }}
           disable-animations: false
-          script: |
-            ${{ matrix.api == 34 && 'bash .github/scripts/install-ci-webview.sh' || 'true' }}
-            timeout --foreground --kill-after=30s 12m node .github/scripts/android-notes-keyboard.mjs
+          script: timeout --foreground --kill-after=30s 12m node .github/scripts/android-notes-keyboard.mjs
 
       - name: Upload traces and screenshots
         if: always()

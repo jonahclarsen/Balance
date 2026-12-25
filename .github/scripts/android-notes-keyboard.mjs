@@ -202,6 +202,7 @@ async function tapCase(name, scroll, fraction) {
   const strays = positions.filter((top) => top < low || top > high)
   report.cases.push({ name, tappedAt: Math.round(point.top), header, visible, strays, settled, trace })
   log(`${name}: line ${Math.round(point.top)} -> ${settled.line}, caret ${settled.caret}, visible ${visible}, strays ${JSON.stringify(strays)}`)
+  if (settled.inner - settled.vv < 100 && settled.inner > screenHeight - 100) failures.push(`${name}: this WebView does not report the keyboard; the check needs version 139 or newer`)
   if (!visible) failures.push(`${name}: the caret is out of view with the keyboard open`)
   if (strays.length) failures.push(`${name}: the tapped line overshot to ${strays.join(', ')}`)
   adb(['shell', 'input', 'text', 'x'])
@@ -211,6 +212,7 @@ async function tapCase(name, scroll, fraction) {
   if (Math.abs(typed.y - settled.y) > 2) failures.push(`${name}: typing moved the page by ${typed.y - settled.y}px`)
 }
 
+const screenHeight = await client.evaluate('screen.height')
 const max = 'document.documentElement.scrollHeight'
 await tapCase('middle-high', 900, 0.3)
 await tapCase('middle-low', 900, 0.85)
@@ -231,7 +233,9 @@ for (const delay of [1_200, 1_500]) {
   await sleep(delay)
   adb(['shell', 'uiautomator', 'dump', '--windows', '/sdcard/notes-menu.xml'], { allowFailure: true })
   const xml = adb(['exec-out', 'cat', '/sdcard/notes-menu.xml'], { allowFailure: true })
-  const labels = [...xml.matchAll(/text="(Cut|Copy|Paste|Share|Select all|Bold|Italic|Underline)"/g)].map((match) => match[1])
+  // A window can be listed twice; each button has its own place on screen.
+  const nodes = [...xml.matchAll(/text="(Cut|Copy|Paste|Share|Select all|Bold|Italic|Underline)"[^>]*bounds="([^"]+)"/g)]
+  const labels = [...new Map(nodes.map((match) => [`${match[1]} ${match[2]}`, match[1]])).values()]
   report.menus.push(labels)
   log(`selection menu: ${labels.join(', ') || 'not found'}`)
 }
