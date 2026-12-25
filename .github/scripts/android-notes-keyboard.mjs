@@ -122,12 +122,15 @@ await client.evaluate(`(async () => {
   ;[...document.querySelectorAll('button')].find((button) => /new note/i.test(button.textContent + (button.getAttribute('aria-label') ?? ''))).click()
 })()`)
 await waitFor(() => client.evaluate(`Boolean(document.querySelector('.note-title') && document.querySelector('.note-empty-editor, [data-note-text-input] .note-text'))`), 'a new note')
-// The button stays disabled until the editor has loaded.
+// A new note starts in its title, with one empty row under it.
 await waitFor(() => client.evaluate(`(() => {
-  if (document.activeElement?.matches('[data-note-text-input]')) return true
-  document.querySelector('.note-empty-editor:enabled')?.click()
-  return false
+  const row = document.querySelector('[data-note-text-input] .note-text')
+  if (!row) return false
+  row.closest('[data-note-text-input]').focus()
+  getSelection().setPosition(row, 0)
+  return document.activeElement.matches('[data-note-text-input]')
 })()`), 'the note editor')
+await sleep(300)
 await client.evaluate(`(() => {
   const data = new DataTransfer()
   const rows = Array.from({ length: 70 }, (_, index) => '<p>Synthetic line ' + (index + 1) + ' keeps its place while the keyboard opens</p>').join('')
