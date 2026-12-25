@@ -5,7 +5,7 @@
   import OverlayModal from './OverlayModal.svelte'
   import RichTextEditor from './RichTextEditor.svelte'
   import VoiceClipChip from './VoiceClipChip.svelte'
-  import VoiceIdeaModal from './VoiceIdeaModal.svelte'
+  import VoiceIdeaPlayer from './VoiceIdeaPlayer.svelte'
   import { IDEA_UNLOCK_MS, findIdea, ideaGroupMeta, IDEA_SORT_QUESTION } from './ideas'
   import { renderItemDisplayHTML, type ItemLink, type ItemTextSegment } from './planner'
   import { openClickedLink, openRenderedLinkFromShortcut } from './externalLinks'
@@ -31,7 +31,8 @@
   export let onDecide: (itemId: Id, kind: IdeaGroupKind) => void
   export let onAppendToPrevious: (itemId: Id, previousId: Id) => boolean
   export let onEdit: (itemId: Id, html: string, text: string) => void
-  // Recordings show on their card as on the Ideas page and open the same dialog.
+  // Recordings show on their card as on the Ideas page; the chip opens the
+  // transcript and player there.
   export let voiceClips: VoiceClip[] = []
   export let onTranscribe: (clip: VoiceClip) => void = () => {}
   // Toggles the idea or one of its children, found under the idea being sorted.
@@ -54,6 +55,9 @@
   export let readDelayMs = 0
   // Cards open already answered Yes, as when an idea was just pasted in.
   export let answeredYes = false
+  // Opened from a recording's chip: its player is already open, and Escape
+  // closes the whole dialog.
+  export let voiceOpen = false
 
   // 'audio' asks whether Add to new note brings the idea's recording along.
   type Step = 'question' | 'yes' | 'no' | 'audio'
@@ -90,7 +94,8 @@
   type Action = IdeaGroupKind | 'note' | 'cut' | 'day'
   let shaking: Action | null = null
   let shakeTimer: number | null = null
-  let openClipId: Id | null = null
+  let playerOpen = voiceOpen
+  let player: VoiceIdeaPlayer | undefined
   // The first card appears plainly; every later one warps in.
   let warpReady = false
   let warpFilter: SVGFilterElement
@@ -109,7 +114,7 @@
   // Until its transcript arrives the audio is the whole idea, and it only
   // survives in an idea group, so choices that leave the groups wait.
   $: untranscribed = Boolean(clip && !clip.transcript)
-  $: openClip = openClipId ? voiceClips.find((candidate) => candidate.id === openClipId) ?? null : null
+  $: openClip = playerOpen ? clip : undefined
   $: options = step === 'yes' ? (['possible', 'genuine'] as const) : step === 'no' ? (['trash', 'afterlife'] as const) : []
   $: resetCard(index)
 
@@ -234,7 +239,7 @@
     audioBusy = false
     audioError = ''
     shownAt = Date.now()
-    openClipId = null
+    playerOpen = voiceOpen
     editing = false
     if (readTimer !== null) window.clearTimeout(readTimer)
     reading = readDelayMs > 0
@@ -410,6 +415,10 @@
 
   async function startEdit() {
     if (!current) return
+    if (openClip) {
+      player?.focusText()
+      return
+    }
     editHTML = current.html ?? ''
     editText = current.text
     editing = true
@@ -447,8 +456,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    // The Voice idea dialog owns the keyboard while it's open.
-    if (!active || suspended || openClip || event.metaKey || event.ctrlKey || event.repeat) return
+    if (!active || suspended || event.metaKey || event.ctrlKey || event.repeat) return
     if (introOpen) {
       if (event.altKey) return
       if (event.key === 'Enter') startSorting()
@@ -476,9 +484,18 @@
       }
       return
     }
+    // Typing in the transcript isn't sorting; Escape leaves the text first.
+    if (event.target instanceof HTMLTextAreaElement) {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.target.blur()
+      return
+    }
     const key = event.key.toLowerCase()
     let handled = true
-    if (event.key === 'Escape') onFinish(false)
+    if (event.key === 'Escape' && openClip && !voiceOpen) playerOpen = false
+    else if (event.key === 'Escape') onFinish(false)
     else if (key === 'b' || event.key === 'ArrowLeft') goBack()
     else if (key === 'e') void startEdit()
     else if (key === 'i' && current) onView(current.id)
@@ -591,6 +608,20 @@
                   onBeforeInput={handleEditBeforeInput}
                   onInternalLinkClick={(link) => onOpenLink(link)}
                 />
+              {:else if openClip}
+                <!-- Another page hides the sort, which stops the audio. -->
+                {#if active}
+                  {#key openClip.id}
+                    <VoiceIdeaPlayer
+                      bind:this={player}
+                      clip={openClip}
+                      idea={current}
+                      {suspended}
+                      onEdit={(text, html) => onEdit(current.id, html, text)}
+                      onTranscribe={() => { if (openClip) onTranscribe(openClip) }}
+                    />
+                  {/key}
+                {/if}
               {:else}
                 <!-- Delegates clicks from native, keyboard-accessible anchors in the rendered HTML. -->
                 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -601,8 +632,8 @@
                   class:empty={!hasTextOrImage(current.text ?? '', current.html ?? '') && !clip}
                 >{@html hasTextOrImage(current.text ?? '', current.html ?? '') ? renderIdeaHTML(current) : clip ? '' : '(empty idea)'}</div>
               {/if}
-              {#if clip}
-                <VoiceClipChip {clip} onOpen={() => { openClipId = clip.id }} />
+              {#if clip && (!openClip || editing)}
+                <VoiceClipChip {clip} onOpen={() => { editing = false; playerOpen = true }} />
               {/if}
             </div>
             {#if current.children.length > 0}{@render childRows(current.id, current.children)}{/if}
@@ -691,18 +722,6 @@
     <feColorMatrix type="hueRotate" values="0" />
   </filter>
 </svg>
-
-{#if active && openClip && current}
-  {#key openClip.id}
-    <VoiceIdeaModal
-      clip={openClip}
-      idea={current}
-      onEdit={(text, html) => { if (current) onEdit(current.id, html, text) }}
-      onTranscribe={() => { if (openClip) onTranscribe(openClip) }}
-      onClose={() => { openClipId = null }}
-    />
-  {/key}
-{/if}
 
 <style>
   /* The bar sits under the count, only a little wider than its text. */

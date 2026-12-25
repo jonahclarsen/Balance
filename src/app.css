@@ -7103,7 +7103,13 @@ textarea.note-title {
 .idea-sort .paste-review-list {
   flex: 1 1 auto;
   align-content: safe center;
+  /* A wide child, such as a recording's waveform, must not stretch the card. */
+  grid-template-columns: minmax(0, 1fr);
   padding: 4px;
+}
+
+.idea-sort .paste-review-line:has(.voice-idea) {
+  align-items: start;
 }
 
 /* The shared card's 1% scale would knock long text off the pixel grid. */

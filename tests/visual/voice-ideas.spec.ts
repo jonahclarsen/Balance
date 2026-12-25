@@ -461,8 +461,8 @@ test('the transcript and waveform follow each other', async ({ page }, testInfo)
     node.dispatchEvent(new Event('select'))
   }, [text.indexOf('word25'), text.indexOf('word25') + 6])
   await expect(waveform).toHaveAttribute('aria-valuenow', '25')
-  // Wait for the smooth scroll to center the word; a busy machine can stall it midway.
-  await expect.poll(() => waveform.evaluate((node) => Math.abs(node.scrollLeft - (25 * 60 - node.clientWidth / 2)))).toBeLessThan(2)
+  // Wait for the smooth scroll to center the word, or reach the end; a busy machine can stall it midway.
+  await expect.poll(() => waveform.evaluate((node) => Math.abs(node.scrollLeft - Math.min(25 * 60 - node.clientWidth / 2, node.scrollWidth - node.clientWidth)))).toBeLessThan(2)
 
   // Clicking the waveform moves the playhead and marks the word, without selecting it.
   const box = (await waveform.boundingBox())!
@@ -502,8 +502,17 @@ test('the transcript and waveform follow each other', async ({ page }, testInfo)
   await textarea.pressSequentially(' extra')
   await expect.poll(async () => (await state(page)).ideaBuckets[0].items[0].text).toMatch(/word29 extra$/)
 
+  // Escape leaves the text, then the sort's own keys and choices answer.
+  await page.keyboard.press('Escape')
+  await expect(textarea).not.toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
+  await page.keyboard.press('n')
+  await expect(dialog.getByRole('button', { name: /Afterlife/ })).toBeVisible()
   // Moving it out closes the dialog and deletes the audio.
-  await dialog.getByRole('button', { name: 'Trash', exact: true }).click()
+  await expect(async () => {
+    await page.keyboard.press('t')
+    await expect(dialog).toBeHidden({ timeout: 500 })
+  }).toPass()
   await expect(dialog).toBeHidden()
   const after = await state(page)
   expect(after.voiceClips).toEqual([])
@@ -541,7 +550,7 @@ test('a transcript goes below text typed on its idea', async ({ page }, testInfo
   expect((await idea()).text).toBe('Typed only\nSynthetic spoken idea.')
 })
 
-test('a sorted voice idea shows its clip and opens the voice dialog', async ({ page }, testInfo) => {
+test('a sorted voice idea opens its recording on the card', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'The shared dialog is covered on desktop')
   await open(page)
   const transcript = { text: 'Synthetic spoken idea.', words: [
@@ -554,20 +563,21 @@ test('a sorted voice idea shows its clip and opens the voice dialog', async ({ p
   await proposition(page).getByRole('button', { name: 'Sort', exact: true }).click()
   const sorter = page.locator('.idea-sort[role="dialog"]')
   await sorter.locator('.voice-clip-chip').click()
-  const dialog = page.getByRole('dialog', { name: 'Voice idea' })
-  await expect(dialog.getByRole('textbox', { name: 'Idea text' })).toHaveValue('Synthetic spoken idea.')
-  // Sorting decides with its own choices.
-  await expect(dialog.getByRole('group', { name: 'Move idea to' })).toHaveCount(0)
+  const text = sorter.getByRole('textbox', { name: 'Idea text' })
+  await expect(text).toHaveValue('Synthetic spoken idea.')
+  await expect(page.getByRole('dialog')).toHaveCount(1)
 
-  // Typing in the dialog edits the idea instead of answering the sort.
-  await dialog.getByRole('textbox', { name: 'Idea text' }).press('End')
-  await dialog.getByRole('textbox', { name: 'Idea text' }).pressSequentially(' yes')
+  // Typing in the transcript edits the idea instead of answering the sort.
+  await text.press('End')
+  await text.pressSequentially(' yes')
   await expect.poll(async () => (await state(page)).ideaBuckets[0].items[0].text).toBe('Synthetic spoken idea. yes')
   await expect(sorter.getByRole('button', { name: 'Yes', exact: true })).toBeVisible()
 
-  // Escape closes only the voice dialog.
+  // Escape leaves the text, then closes only the recording.
   await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(text).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(text).toBeHidden()
   await expect(sorter).toBeVisible()
   await expect(sorter.locator('.paste-review-text')).toHaveText('Synthetic spoken idea. yes')
 })

@@ -3,7 +3,6 @@
   import { onDestroy, tick } from 'svelte'
   import PlanItemEditor from './PlanItemEditor.svelte'
   import type { ExternalDrop } from './TreeItemRow.svelte'
-  import VoiceIdeaModal from './VoiceIdeaModal.svelte'
   import IdeaReviewCadence from './IdeaReviewCadence.svelte'
   import { RowSelection } from './rowSelection'
   import WindowedItems from './WindowedItems.svelte'
@@ -13,7 +12,7 @@
   import { plannerStore } from './store'
   import { collapsedPlanItemIds, setPlanItemCollapsed } from './collapsedPlanItems'
   import { focusTaskBelow } from './taskCompletionFocus'
-  import { ideaUnlockDelay, findIdea, ideaGroupId, ideaGroupKindForKey, ideaGroupMeta, IDEA_GROUPS, IDEA_TRASH_RETENTION_DAYS, openIdeas, scheduledIdeaReviewDefault, type ScheduledIdeaReviewKind } from './ideas'
+  import { ideaUnlockDelay, ideaGroupId, ideaGroupKindForKey, ideaGroupMeta, IDEA_GROUPS, IDEA_TRASH_RETENTION_DAYS, openIdeas, scheduledIdeaReviewDefault, type ScheduledIdeaReviewKind } from './ideas'
   import { createPlanItem, findPlanItem, isURL, itemLinkFromAnchor, linkifyItemText, renderItemDisplayHTML, textWithLineBreaks, type ItemLink, type ItemTimeWarning } from './planner'
   import { openExternalURLFromShortcut, openRenderedLinkFromShortcut } from './externalLinks'
   import { clipsByIdea } from './voiceClips'
@@ -35,6 +34,7 @@
   export let onReview: () => void
   // Sorts every idea in Proposition Party or Backlog, whichever is open.
   export let onSort: () => void
+  export let onOpenVoice: (ideaId: Id) => void
   export let onCopyItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onCutItem: (groupId: Id, itemId: Id) => void = () => {}
   export let onPasteItem: (groupId: Id, itemId: Id) => void | Promise<void> = () => {}
@@ -60,7 +60,6 @@
   let unlockTick = 0
   let shaking: IdeaGroupKind | null = null
   let shakeTimer: number | null = null
-  let openClipId: Id | null = null
   // Completed ideas sit hidden below the list until shown.
   let showCompleted = false
   $: hideCompletedOn(activeGroup)
@@ -78,8 +77,6 @@
     activeItems.find((item) => item.id === id || findPlanItem(item.children, id))?.id)).size
   $: clipForIdea = clipsByIdea(voiceClips)
   $: untranscribed = voiceClips.filter((clip) => !clip.transcript)
-  $: openClip = openClipId ? voiceClips.find((clip) => clip.id === openClipId) ?? null : null
-  $: openIdea = openClip ? findIdea(groups, openClip.ideaId) : null
   $: transcribing = $transcriptionStatus
   // Drop rows that disappear (undo, sync, purge, completing) or leave the showing group.
   $: dropMissingSelection(activeItems)
@@ -599,7 +596,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (openClip) return
+    if (isDialogOpen()) return
     // Escape stops editing, as on Today.
     if (event.key === 'Escape' && !event.defaultPrevented && editingText() && focusedIdeaId()) {
       event.preventDefault()
@@ -712,11 +709,6 @@
     void transcribeClips(clips, plannerStore.applyVoiceTranscript)
   }
 
-  function moveOpenIdea(kind: IdeaGroupKind) {
-    if (openIdea) plannerStore.moveIdeaToGroup(openIdea.item.id, kind)
-    openClipId = null
-  }
-
   async function addItem(groupId: Id) {
     const itemId = plannerStore.addRootIdeaItem(groupId)
     await tick()
@@ -780,7 +772,7 @@
   >
     <svelte:fragment slot="trailing">
       {#if clip}
-        <VoiceClipChip {clip} onOpen={() => { openClipId = clip.id }} />
+        <VoiceClipChip {clip} onOpen={() => onOpenVoice(clip.ideaId)} />
       {/if}
     </svelte:fragment>
   </PlanItemEditor>
@@ -884,19 +876,6 @@
     </section>
   </div>
 </section>
-
-{#if openClip && openIdea}
-  {#key openClip.id}
-    <VoiceIdeaModal
-      clip={openClip}
-      idea={openIdea.item}
-      onEdit={(text, html) => { if (openIdea) plannerStore.patchIdeaItem(openIdea.group.id, openIdea.item.id, { text, html }) }}
-      onMove={moveOpenIdea}
-      onTranscribe={() => { if (openClip?.transcript) plannerStore.applyVoiceTranscript(openClip.id, openClip.transcript); else if (openClip) transcribe([openClip]) }}
-      onClose={() => { openClipId = null }}
-    />
-  {/key}
-{/if}
 
 <style>
   .ideas-panel { display: grid; align-content: start; }

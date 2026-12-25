@@ -73,7 +73,10 @@ once in a checkout.
 
 ## Review
 
-Clicking a clip's chip opens the transcript above a scrolling waveform.
+Clicking a clip's chip opens the transcript above a scrolling waveform on the
+idea's sort card, with the sort's question, choices and keys. From the Ideas page
+that is a sort of just that idea; during a sort it opens on the current card.
+Escape leaves the text first, then closes the recording.
 Selecting text moves the waveform to where it was said; clicking the waveform
 selects the word spoken there. Edits keep their alignment by matching words to
 the transcript (`alignTranscript`). ⌘↵ plays the selection.

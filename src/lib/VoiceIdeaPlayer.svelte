@@ -1,28 +1,23 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte'
-  import OverlayModal from './OverlayModal.svelte'
   import VoiceWaveform from './VoiceWaveform.svelte'
   import { autoGrow } from './autoGrow'
   import { escapeHTML, htmlToPlainTextWithBreaks } from './planner'
-  import { IDEA_GROUPS, IDEA_UNLOCK_MS } from './ideas'
   import { alignTranscript, formatClipDuration, isTimed, timeRangeForSelection, tokenAtTime } from './voiceClips'
   import { decodeClip } from './voiceRecorder'
   import { canTranscribe, transcriptionStatus } from './voiceTranscription'
-  import type { IdeaGroupKind, IdeaItem, VoiceClip } from './types'
+  import type { IdeaItem, VoiceClip } from './types'
 
-  // Reading a transcript beside its audio: tapping a word plays from there, and
+  // A recording open on its sort card: reading a transcript beside its audio: tapping a word plays from there, and
   // the word being spoken is marked as it plays.
   export let clip: VoiceClip
   export let idea: IdeaItem
   export let onEdit: (text: string, html: string) => void
-  // Sorting decides with its own choices, so it leaves out the move buttons.
-  export let onMove: ((kind: IdeaGroupKind) => void) | undefined = undefined
   export let onTranscribe: () => void
-  export let onClose: () => void
+  // Another dialog on top owns the keyboard.
+  export let suspended = false
 
   const durationSeconds = clip.durationMs / 1000
-  const targets = IDEA_GROUPS.filter((group) => group.kind !== 'proposition')
-  const openedAt = Date.now()
 
   // Line breaks live in the html; the plain text drops them.
   const textOf = (item: IdeaItem) => item.html ? htmlToPlainTextWithBreaks(item.html) : item.text
@@ -41,8 +36,6 @@
   let lastSelection = [-1, -1]
   let tapSeek: { start: number; at: number } | null = null
   let frame = 0
-  let unlockTick = 0
-  const unlockTimers = targets.map((target) => window.setTimeout(() => { unlockTick += 1 }, IDEA_UNLOCK_MS[target.kind]))
 
   // A transcript arriving while open lands in the draft unless it has unsaved edits.
   $: adoptSavedText(textOf(idea))
@@ -54,10 +47,6 @@
     : canTranscribe
   $: transcribing = $transcriptionStatus.state !== 'idle'
 
-  function locked(kind: IdeaGroupKind, _tick: number) {
-    return Date.now() < openedAt + IDEA_UNLOCK_MS[kind]
-  }
-
   function adoptSavedText(next: string) {
     if (next === savedText) return
     if (text.trim() === savedText.trim()) text = next
@@ -67,6 +56,11 @@
   function edit() {
     const trimmed = text.trim()
     onEdit(trimmed, escapeHTML(trimmed).replace(/\n/g, '<br>'))
+  }
+
+  export function focusText() {
+    input.focus()
+    input.setSelectionRange(text.length, text.length)
   }
 
   async function ensureAudio() {
@@ -160,10 +154,11 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (suspended) return
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       togglePlay()
-    } else if (event.key === ' ' && document.activeElement !== input) {
+    } else if (event.key === ' ' && !(event.target as Element | null)?.closest?.('textarea, input, button, a')) {
       event.preventDefault()
       togglePlay()
     }
@@ -177,14 +172,13 @@
   onDestroy(() => {
     stop()
     void context?.close()
-    for (const timer of unlockTimers) window.clearTimeout(timer)
     document.removeEventListener('selectionchange', handleSelectionChange)
   })
 </script>
 
 <svelte:window on:keydown={handleKeydown} />
 
-<OverlayModal title="Voice idea" class="voice-idea" z={66} maxWidth={640} {onClose}>
+<div class="voice-idea">
   <div class="voice-idea-text">
     <!-- Mirrors the textarea underneath it to mark the word at the playhead. -->
     <div class="voice-idea-mirror" aria-hidden="true">{#if spoken}{text.slice(0, spoken.from)}<mark>{text.slice(spoken.from, spoken.to)}</mark>{text.slice(spoken.to)}{:else}{text}{/if}&#8203;</div>
@@ -202,6 +196,7 @@
     ></textarea>
   </div>
 
+  <div class="voice-idea-audio">
   <div class="voice-idea-player">
     <button type="button" class="voice-idea-play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (⌘↵)' : 'Play (⌘↵)'} on:click={togglePlay}>
       {#if playing}❚❚{:else}▶{/if}
@@ -214,23 +209,23 @@
     {/if}
   </div>
   <VoiceWaveform bind:this={waveform} peaks={clip.peaks} {durationSeconds} {playhead} onSeek={seek} />
-
-  {#if onMove}
-  <div class="idea-move-strip" role="group" aria-label="Move idea to">
-    {#each targets as target (target.kind)}
-      <button
-        type="button"
-        class="idea-group-button"
-        class:locked={locked(target.kind, unlockTick)}
-        disabled={locked(target.kind, unlockTick)}
-        on:click={() => onMove?.(target.kind)}
-      >{target.label}</button>
-    {/each}
   </div>
-  {/if}
-</OverlayModal>
+</div>
 
 <style>
+  .voice-idea {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* Stays in view while a long transcript scrolls behind it. */
+  .voice-idea-audio {
+    position: sticky;
+    /* Reaches over the list's padding so no text shows below. */
+    bottom: -4px;
+    z-index: 1;
+    padding-bottom: 4px;
+    background: var(--paper-strong);
+  }
   .voice-idea-text {
     position: relative;
     display: grid;
@@ -271,7 +266,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 12px 0 4px;
+    padding: 8px 0 4px;
   }
   .voice-idea-play {
     width: 36px;
@@ -285,10 +280,4 @@
     font-variant-numeric: tabular-nums;
   }
   .voice-idea-transcribe { margin-left: auto; }
-  .idea-move-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-top: 12px;
-  }
 </style>

@@ -22,7 +22,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { confirm as confirmDialog, open as openDialog } from '@tauri-apps/plugin-dialog'
-  import { onDestroy, onMount, tick } from 'svelte'
+  import { onDestroy, onMount, tick, type ComponentProps } from 'svelte'
   import { get } from 'svelte/store'
   import { applyThemeStyles } from './lib/themeStyles'
   import { startListStorageMaintenance } from './lib/listStorageMaintenance'
@@ -256,7 +256,7 @@
       !isFormFieldActive() && !isRichTextActive() &&
       !document.activeElement?.closest('[contenteditable="true"]') &&
       !searchOpen && !documentFindOpen && !shortcutsHelpOpen && !mobileDrawerOpen &&
-      !listOverlayVisible && !ideaSortVisible && !metricOverlay && !recoveryPanelOpen && !templateReview && !celebrationPreview &&
+      !listOverlayVisible && !anyIdeaSortVisible && !metricOverlay && !recoveryPanelOpen && !templateReview && !celebrationPreview &&
       !$databaseLoadPending && !$databaseLoadError && !document.hidden &&
       !isDialogOpen()
   }
@@ -480,6 +480,10 @@
   }
   let ideaSort: IdeaSortOptions & { queue: import('./lib/types').IdeaItem[]; title: string; view: View; resolve: (completed: boolean) => void } | null = null
   let ideaSortModal: IdeaSortModal | null = null
+  // A recording opened from the Ideas page is a sort of just that idea, kept
+  // apart so it never ends a day generation's sort waiting on another page.
+  let voiceIdea: { queue: import('./lib/types').IdeaItem[] } | null = null
+  $: if (view !== 'ideas') voiceIdea = null
   // Proposition Party ideas already there when the sort opened or handed to it since.
   let ideaSortKnownIds = new Set<Id>()
   $: appendNewIdeasToSort($plannerStore.ideaBuckets, ideaSortModal)
@@ -1091,9 +1095,10 @@ return rows`
   // A sort of ideas pasted into the check covers it until they're sorted.
   $: calendarCheckVisible = Boolean(calendarCheck && !generationAway && !ideaSort?.date)
   $: ideaSortVisible = Boolean(ideaSort && (ideaSort.date ? !generationAway : view === ideaSort.view))
+  $: anyIdeaSortVisible = ideaSortVisible || Boolean(voiceIdea)
   $: followDateWithGeneration($plannerStore.activePlanDate)
   // On phones these dialogs leave the header, with the menu button, usable.
-  $: phoneHeaderAboveDialog = (generationDialogVisible || ideaSortVisible || projectPickVisible) && !searchOpen && !shortcutsHelpOpen
+  $: phoneHeaderAboveDialog = (generationDialogVisible || anyIdeaSortVisible || projectPickVisible) && !searchOpen && !shortcutsHelpOpen
   $: if (!listOverlayVisible && listOverlayInstance && overlayListPanel) overlayListPanel.rememberBeforeLeaving()
   $: if (workspaceViewStateReady && !celebrationPreview) {
     persistWorkspaceViewState(
@@ -3426,6 +3431,29 @@ return rows`
     })
   }
 
+  function openVoiceIdea(ideaId: Id) {
+    const found = findIdea($plannerStore.ideaBuckets, ideaId)
+    if (found) voiceIdea = { queue: [found.item] }
+  }
+
+  // Shared by a sort and a recording opened on its own.
+  $: ideaSortProps = {
+    groups: $plannerStore.ideaBuckets,
+    linkSegments: (text) => linkifyItemText(text, listTemplates, metrics, notes),
+    onOpenLink: (link) => openLink(link, null),
+    onView: viewSortedIdea,
+    suspended: quickAddOpen || searchOpen || shortcutsHelpOpen,
+    onDecide: (itemId, kind) => plannerStore.moveIdeaToGroup(itemId, kind),
+    onAppendToPrevious: (itemId, previousId) => plannerStore.appendIdeaToPrevious(itemId, previousId),
+    onEdit: (itemId, html, text) => { const found = findIdea($plannerStore.ideaBuckets, itemId); if (found) plannerStore.patchIdeaItem(found.group.id, itemId, { text, html }) },
+    voiceClips: $plannerStore.voiceClips,
+    onTranscribe: (clip) => { if (clip.transcript) plannerStore.applyVoiceTranscript(clip.id, clip.transcript); else void transcribeClips([clip], plannerStore.applyVoiceTranscript) },
+    onToggleDone: (ideaId, itemId, done) => { const found = findIdea($plannerStore.ideaBuckets, ideaId); if (found) plannerStore.patchIdeaItem(found.group.id, itemId, { done }) },
+    onCut: cutSortedIdea,
+    onAddToNote: addSortedIdeaToNote,
+    onRestore: plannerStore.restoreSortedIdeas,
+  } satisfies Partial<ComponentProps<typeof IdeaSortModal>>
+
   function appendNewIdeasToSort(groups: import('./lib/types').IdeaGroup[], modal: IdeaSortModal | null) {
     const onNewIdea = ideaSort?.onNewIdea
     if (!onNewIdea || !modal) return
@@ -3469,6 +3497,7 @@ return rows`
   // A sort opened elsewhere waits on its own page; one opened on Ideas would
   // cover the idea, so it ends there with every decision so far kept.
   function viewSortedIdea(itemId: Id) {
+    voiceIdea = null
     if (ideaSort?.view === 'ideas') finishIdeaSort(false)
     void openNavigationLink(navigationURL('task', itemId))
   }
@@ -4442,7 +4471,7 @@ return rows`
     // The sort modal owns the keyboard while open (its own window listener),
     // apart from Add idea above, Search, which opens over it, the sidebar's
     // view shortcuts, which leave it like the buttons do.
-    if (ideaSortVisible) {
+    if (anyIdeaSortVisible) {
       const searchShortcut = (primaryModifier && !event.altKey && !event.shiftKey && key === 'k') ||
         (event.altKey && !primaryModifier && !event.shiftKey && event.code === 'KeyC')
       if (searchShortcut) {
@@ -8638,6 +8667,7 @@ return rows`
         onImport={() => (ideaImportOpen = true)}
         onReview={() => { void startIdeaReview(activeIdeaGroup === 'possible' ? 'possible' : 'genuine') }}
         onSort={sortOpenIdeaGroup}
+        onOpenVoice={openVoiceIdea}
         onCopyItem={(groupId, itemId) => copyIdeas(groupId, [itemId])}
         onCutItem={(groupId, itemId) => copyIdeas(groupId, [itemId], true)}
         onCopyItems={copyIdeas}
@@ -9238,31 +9268,24 @@ return rows`
     {#if ideaSort}
       {#key ideaSort}
         <IdeaSortModal
+          {...ideaSortProps}
           queue={ideaSort.queue}
-          groups={$plannerStore.ideaBuckets}
           title={ideaSort.title}
           bind:this={ideaSortModal}
           sortedBefore={ideaSort.sortedBefore}
-          linkSegments={(text) => linkifyItemText(text, listTemplates, metrics, notes)}
-          onOpenLink={(link) => openLink(link, null)}
-          onView={viewSortedIdea}
           active={ideaSortVisible}
-          suspended={quickAddOpen || searchOpen || shortcutsHelpOpen}
-          onDecide={(itemId, kind) => plannerStore.moveIdeaToGroup(itemId, kind)}
-          onAppendToPrevious={(itemId, previousId) => plannerStore.appendIdeaToPrevious(itemId, previousId)}
-          onEdit={(itemId, html, text) => { const found = findIdea($plannerStore.ideaBuckets, itemId); if (found) plannerStore.patchIdeaItem(found.group.id, itemId, { text, html }) }}
-          voiceClips={$plannerStore.voiceClips}
-          onTranscribe={(clip) => { if (clip.transcript) plannerStore.applyVoiceTranscript(clip.id, clip.transcript); else void transcribeClips([clip], plannerStore.applyVoiceTranscript) }}
-          onToggleDone={(ideaId, itemId, done) => { const found = findIdea($plannerStore.ideaBuckets, ideaId); if (found) plannerStore.patchIdeaItem(found.group.id, itemId, { done }) }}
-          onCut={cutSortedIdea}
-          onAddToNote={addSortedIdeaToNote}
           onAddToDay={ideaSort.addToDay}
           intro={ideaSort.intro}
           readDelayMs={ideaSort.readDelayMs}
           answeredYes={ideaSort.answeredYes}
-          onRestore={plannerStore.restoreSortedIdeas}
           onFinish={finishIdeaSort}
         />
+      {/key}
+    {/if}
+
+    {#if voiceIdea}
+      {#key voiceIdea}
+        <IdeaSortModal {...ideaSortProps} queue={voiceIdea.queue} title="Voice idea" voiceOpen onFinish={() => { voiceIdea = null }} />
       {/key}
     {/if}
 
