@@ -2696,6 +2696,31 @@ function createPlannerStore() {
       return item.id
     },
 
+    // Add idea's unsaved text, kept as an idea in case the app closes. Undo
+    // passes drafts by; saving replaces the draft with an undoable idea.
+    saveIdeaDraft(draftId: Id | null, text: string, html: string): Id {
+      const draft = { text: text.trim(), html }
+      const found = draftId ? findIdea(get(store).ideaBuckets, draftId) : null
+      const item: IdeaItem = found?.item ?? { ...createPlanItem(''), bucketedAt: nowISO() }
+      commitEntities('save_idea_draft', { itemId: item.id }, (state) => found
+        ? updateIdeaGroupById(state, found.group.id, (group) => {
+          const items = updatePlanItem(group.items, item.id, (current) => applyPatch(current, draft))
+          return items === group.items ? group : { ...group, items }
+        })
+        : updateIdeaGroup(state, 'proposition', (group) => withNewIdeas(group, [{ ...item, ...draft }])),
+      { undoable: false })
+      return item.id
+    },
+
+    discardIdeaDraft(draftId: Id) {
+      commitEntities('discard_idea_draft', { itemId: draftId }, (state) => {
+        const found = findIdea(state.ideaBuckets, draftId)
+        return found
+          ? updateIdeaGroupById(state, found.group.id, (group) => ({ ...group, items: deletePlanItem(group.items, draftId) }))
+          : state
+      }, { undoable: false })
+    },
+
     // The idea starts with any typed text; transcription adds below it.
     addVoiceIdea(recording: Pick<VoiceClip, 'dataURL' | 'durationMs' | 'peaks'> & Partial<Pick<VoiceClip, 'id' | 'createdAt'>>, typed?: { text: string; html: string }) {
       const text = typed?.text.trim() ?? ''

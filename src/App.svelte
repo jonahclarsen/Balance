@@ -590,6 +590,10 @@ return rows`
   let quickAddOpen = false
   let quickAddSaving = false
   let quickAddPendingId: Id | null = null
+  // While typing, a draft in Proposition Party keeps the text if the app reloads.
+  const QUICK_ADD_AUTOSAVE_MS = 3000
+  let quickAddDraftId: Id | null = null
+  let quickAddAutosaveTimer: number | undefined
   // Within five minutes of saving an idea, the next quick add can reopen it instead.
   const QUICK_ADD_EDIT_WINDOW_MS = 5 * 60 * 1000
   let lastQuickAddedIdea: { id: Id; at: number } | null = null
@@ -3339,6 +3343,27 @@ return rows`
     document.querySelector<HTMLElement>('.quick-add-dialog [data-rich-text-input]')?.focus()
   }
 
+  function scheduleQuickAddAutosave() {
+    if (quickAddEditing || quickAddPendingId) return
+    quickAddAutosaveTimer ??= window.setTimeout(autosaveQuickAdd, QUICK_ADD_AUTOSAVE_MS)
+  }
+
+  function autosaveQuickAdd() {
+    quickAddAutosaveTimer = undefined
+    if (hasTextOrImage(quickAddText, quickAddHTML)) {
+      quickAddDraftId = plannerStore.saveIdeaDraft(quickAddDraftId, quickAddText, quickAddHTML)
+    } else discardQuickAddDraft()
+  }
+
+  function discardQuickAddDraft() {
+    window.clearTimeout(quickAddAutosaveTimer)
+    quickAddAutosaveTimer = undefined
+    if (!quickAddDraftId) return
+    const draftId = quickAddDraftId
+    quickAddDraftId = null
+    plannerStore.discardIdeaDraft(draftId)
+  }
+
   async function autoRecordQuickAdd() {
     quickAddRecorded = true
     quickAddAutoRecording = true
@@ -3368,6 +3393,7 @@ return rows`
     // The editor only takes outside text while unfocused, and blurring flushes its draft.
     const input = document.querySelector<HTMLElement>('.quick-add-dialog [data-rich-text-input]')
     input?.blur()
+    discardQuickAddDraft()
     quickAddPendingId = found.item.id
     quickAddText = found.item.text
     quickAddHTML = found.item.html ?? ''
@@ -3387,6 +3413,7 @@ return rows`
   function closeQuickAdd() {
     if (quickAddSaving) return
     discardQuickAddRecording()
+    discardQuickAddDraft()
     quickAddPendingId = null
     quickAddEditing = false
     quickAddCanEditLast = false
@@ -3446,6 +3473,7 @@ return rows`
       if (pending) {
         plannerStore.patchIdeaItem(pending.group.id, pending.item.id, { text, html: quickAddHTML })
       } else {
+        discardQuickAddDraft()
         quickAddPendingId = plannerStore.addIdea(text, 'proposition', quickAddHTML)
       }
       // Closing the dialog acknowledges Save. Android can reclaim the WebView
@@ -3500,7 +3528,7 @@ return rows`
     const onNewIdea = ideaSort?.onNewIdea
     if (!onNewIdea || !modal) return
     for (const item of ideaGroupItems(groups, 'proposition')) {
-      if (ideaSortKnownIds.has(item.id) || item.dayAssignmentDate) continue
+      if (ideaSortKnownIds.has(item.id) || item.id === quickAddDraftId || item.dayAssignmentDate) continue
       ideaSortKnownIds.add(item.id)
       modal.append(item)
       onNewIdea(item.id)
@@ -4010,7 +4038,7 @@ return rows`
     // Keep day reservations on the ideas until generation succeeds, so closing
     // either the sorter or the quiz preserves choices for this specific date.
     const propositions = ideaGroupItems($plannerStore.ideaBuckets, 'proposition')
-      .filter((item) => item.dayAssignmentDate !== date)
+      .filter((item) => item.dayAssignmentDate !== date && item.id !== quickAddDraftId)
     const addToDay = (itemId: Id) => plannerStore.assignIdeaToDay(itemId, date)
     if (propositions.length > 0 && !(await askIdeaSort(propositions, 'Sort new ideas', {
       addToDay,
@@ -4489,7 +4517,7 @@ return rows`
 
     if (event.altKey && !primaryModifier && !event.shiftKey && event.code === 'KeyA') {
       event.preventDefault()
-      if (!event.repeat) void openQuickAdd()
+      if (!event.repeat && !quickAddOpen) void openQuickAdd()
       return
     }
 
@@ -9460,6 +9488,7 @@ return rows`
                 quickAddHTML = html
                 quickAddText = text
                 if (hasTextOrImage(text, html)) discardQuickAddRecording()
+                scheduleQuickAddAutosave()
               }}
               onKeyDown={handleQuickAddKeydown}
               onBeforeInput={handleQuickAddBeforeInput}
