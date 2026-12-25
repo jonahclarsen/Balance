@@ -599,7 +599,8 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (openClip) return
+    // A dialog over the page owns the keyboard.
+    if (openClip || isDialogOpen()) return
     // Escape stops editing, as on Today.
     if (event.key === 'Escape' && !event.defaultPrevented && editingText() && focusedIdeaId()) {
       event.preventDefault()

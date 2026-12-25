@@ -7165,6 +7165,11 @@ textarea.note-title {
   padding: 6px 10px;
 }
 
+/* Pinned parents stick to the card's scroll area, not below the page header. */
+.idea-sort-editor {
+  --tree-sticky-base: 0px;
+}
+
 /* Children hang off a guide line under their parent's checkbox, each level
    under the checkbox above it, like a compact version of the planner tree. */
 .idea-sort-children {

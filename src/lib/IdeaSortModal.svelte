@@ -3,12 +3,14 @@
   import ProgressBar from './ProgressBar.svelte'
   import TaskCheckbox from './TaskCheckbox.svelte'
   import OverlayModal from './OverlayModal.svelte'
-  import RichTextEditor from './RichTextEditor.svelte'
+  import RootTaskEditor, { type TaskTreeContext } from './RootTaskEditor.svelte'
   import VoiceClipChip from './VoiceClipChip.svelte'
   import VoiceIdeaModal from './VoiceIdeaModal.svelte'
   import { IDEA_UNLOCK_MS, findIdea, ideaGroupMeta, IDEA_SORT_QUESTION } from './ideas'
   import { renderItemDisplayHTML, type ItemLink, type ItemTextSegment } from './planner'
   import { openClickedLink, openRenderedLinkFromShortcut } from './externalLinks'
+  import { plannerStore } from './store'
+  import { showCaretOnResize } from './showCaretOnResize'
   import type { AudioAsset, Id, IdeaGroup, IdeaGroupKind, IdeaItem, IdeaSnapshot, PlanItem, VoiceClip } from './types'
   import { hasTextOrImage } from './imageMarkup'
   import { noteAudioFromClip } from './noteAudio'
@@ -31,6 +33,9 @@
   export let onDecide: (itemId: Id, kind: IdeaGroupKind) => void
   export let onAppendToPrevious: (itemId: Id, previousId: Id) => boolean
   export let onEdit: (itemId: Id, html: string, text: string) => void
+  export let taskTree: TaskTreeContext
+  // The idea open for editing, so the app's task shortcuts act on its tree.
+  export let editingId: Id | null = null
   // Recordings show on their card as on the Ideas page and open the same dialog.
   export let voiceClips: VoiceClip[] = []
   export let onTranscribe: (clip: VoiceClip) => void = () => {}
@@ -66,8 +71,8 @@
   let audioBusy = false
   let audioError = ''
   let editing = false
-  let editHTML = ''
-  let editText = ''
+  // The idea as Edit found it, for Cancel.
+  let beforeEdit: IdeaSnapshot[] = []
   // Every way an idea leaves the queue counts as sorted, so the total stays
   // fixed and progress only moves forward until Back undoes a decision.
   let total = sortedBefore + queue.length
@@ -112,6 +117,7 @@
   $: openClip = openClipId ? voiceClips.find((candidate) => candidate.id === openClipId) ?? null : null
   $: options = step === 'yes' ? (['possible', 'genuine'] as const) : step === 'no' ? (['trash', 'afterlife'] as const) : []
   $: resetCard(index)
+  $: editingId = active && editing && current ? current.id : null
 
   // Every decision restamps bucketedAt, marks the idea done (checking it off
   // counts as Done) or reserves it for a day; Back restores the idea exactly, so it counts as undecided again.
@@ -222,6 +228,15 @@
     if (filtered) frame = requestAnimationFrame(draw)
     else motion.onfinish = stop
     return { destroy: stop }
+  }
+
+  // Checking the idea off while editing finishes it, as on its card.
+  const ideaTasks: typeof plannerStore.ideaTasks = {
+    ...plannerStore.ideaTasks,
+    patchPlanItem(ideaId, itemId, patch, options) {
+      if (itemId === ideaId && patch.done && !reading) complete()
+      else plannerStore.ideaTasks.patchPlanItem(ideaId, itemId, patch, options)
+    },
   }
 
   function renderIdeaHTML(item: PlanItem) {
@@ -410,11 +425,10 @@
 
   async function startEdit() {
     if (!current) return
-    editHTML = current.html ?? ''
-    editText = current.text
+    beforeEdit = snapshot(current.id)
     editing = true
     await tick()
-    const input = document.querySelector<HTMLElement>('.idea-sort [data-rich-text-input]')
+    const input = document.querySelector<HTMLElement>('.idea-sort-editor [data-rich-text-input]')
     if (!input) return
     input.focus()
     const range = document.createRange()
@@ -425,25 +439,10 @@
     selection?.addRange(range)
   }
 
-  function saveEdit() {
-    if (!current) return
-    const text = editText.trim()
-    // Blurring reports the rendered markup, which alone isn't an edit.
-    const changed = text !== current.text || (editHTML !== (current.html ?? '') && editHTML !== renderIdeaHTML(current))
-    if (hasTextOrImage(text, editHTML) && changed) onEdit(current.id, editHTML, text)
+  // Edits save as they're made; Cancel puts the idea back as it was.
+  function cancelEdit() {
+    if (beforeEdit[0] && current !== beforeEdit[0].item) onRestore(beforeEdit, null)
     editing = false
-  }
-
-  // The window listener saves; this only stops the editor adding a paragraph.
-  function handleEditKeydown(_editor: HTMLDivElement, event: KeyboardEvent) {
-    if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
-  }
-
-  // Some soft keyboards report Enter only as a paragraph insertion.
-  function handleEditBeforeInput(_editor: HTMLDivElement, event: InputEvent) {
-    if (event.inputType !== 'insertParagraph') return
-    event.preventDefault()
-    saveEdit()
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -467,10 +466,7 @@
       return
     }
     if (editing) {
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-        event.preventDefault()
-        saveEdit()
-      } else if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault()
         editing = false
       }
@@ -567,31 +563,26 @@
             class:done={current.done}
             data-idea-id={current.id}
           >
-            <div class="paste-review-line">
-              <TaskCheckbox
-                checked={current.done}
-                onChange={(event) => { if (event.currentTarget.checked) complete(); else onToggleDone(current.id, current.id, false) }}
-              />
-              {#if editing}
-                <RichTextEditor
-                  className="paste-review-text item-text"
-                  kind="idea"
-                  inputId={current.id}
-                  html={editHTML}
-                  text={editText}
-                  done={current.done}
-                  placeholder="Idea text"
-                  ariaLabel="Edit idea"
-                  internalLinkSegments={linkSegments(editText)}
-                  onChange={(html, text) => {
-                    editHTML = html
-                    editText = text
-                  }}
-                  onKeyDown={handleEditKeydown}
-                  onBeforeInput={handleEditBeforeInput}
-                  onInternalLinkClick={(link) => onOpenLink(link)}
+            {#if editing}
+              <div class="idea-sort-editor" data-plan-item-scope={current.id} use:showCaretOnResize>
+                <RootTaskEditor
+                  root={current}
+                  actions={ideaTasks}
+                  context={taskTree}
+                  {onOpenLink}
+                  placeholder={clip ? 'Voice idea' : undefined}
+                >
+                  <svelte:fragment slot="trailing">
+                    {#if clip}<VoiceClipChip {clip} onOpen={() => { openClipId = clip.id }} />{/if}
+                  </svelte:fragment>
+                </RootTaskEditor>
+              </div>
+            {:else}
+              <div class="paste-review-line">
+                <TaskCheckbox
+                  checked={current.done}
+                  onChange={(event) => { if (event.currentTarget.checked) complete(); else onToggleDone(current.id, current.id, false) }}
                 />
-              {:else}
                 <!-- Delegates clicks from native, keyboard-accessible anchors in the rendered HTML. -->
                 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
                 <div
@@ -600,12 +591,12 @@
                   class:done={current.done}
                   class:empty={!hasTextOrImage(current.text ?? '', current.html ?? '') && !clip}
                 >{@html hasTextOrImage(current.text ?? '', current.html ?? '') ? renderIdeaHTML(current) : clip ? '' : '(empty idea)'}</div>
-              {/if}
-              {#if clip}
-                <VoiceClipChip {clip} onOpen={() => { openClipId = clip.id }} />
-              {/if}
-            </div>
-            {#if current.children.length > 0}{@render childRows(current.id, current.children)}{/if}
+                {#if clip}
+                  <VoiceClipChip {clip} onOpen={() => { openClipId = clip.id }} />
+                {/if}
+              </div>
+              {#if current.children.length > 0}{@render childRows(current.id, current.children)}{/if}
+            {/if}
           </div>
         {/key}
       {/if}
@@ -613,8 +604,8 @@
 
     <div class="paste-review-actions idea-sort-actions">
       {#if editing}
-        <button class="primary shortcut-button" type="button" aria-keyshortcuts="Enter" on:click={saveEdit}><span>Save</span><kbd class="nav-shortcut" aria-hidden="true">Enter</kbd></button>
-        <button class="shortcut-button" type="button" aria-keyshortcuts="Escape" on:click={() => (editing = false)}><span>Cancel</span><kbd class="nav-shortcut" aria-hidden="true">Esc</kbd></button>
+        <button class="primary shortcut-button" type="button" aria-keyshortcuts="Escape" on:click={() => (editing = false)}><span>Save</span><kbd class="nav-shortcut" aria-hidden="true">Esc</kbd></button>
+        <button type="button" on:click={cancelEdit}>Cancel</button>
       {:else if step === 'audio'}
         <button class="shortcut-button" type="button" aria-keyshortcuts="N" disabled={audioBusy} on:click={() => void answerAudio(false)}><span>No</span><kbd class="nav-shortcut" aria-hidden="true">N</kbd></button>
         <button class="primary shortcut-button" type="button" aria-keyshortcuts="Y" disabled={audioBusy} on:click={() => void answerAudio(true)}>{#if audioBusy}Compressing…{:else}<span>Yes</span><kbd class="nav-shortcut" aria-hidden="true">Y</kbd>{/if}</button>
