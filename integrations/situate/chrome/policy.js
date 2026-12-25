@@ -19,10 +19,10 @@ export function domainMatches(host, domain, top = '') {
   // Frames a work tool embeds from the blocked site belong to that tool.
   return !workHost(host, domain) && !(top && workHost(top, domain))
 }
-// Claude's settings (usage limits, billing) stay open while its chats are blocked:
+// Claude's and ChatGPT's settings (usage limits, billing) stay open while their chats are blocked:
 // /settings/... pages, or the #settings/... dialog over the home or new-chat page.
 function openPage(url) {
-  if (url.hostname !== 'claude.ai') return false
+  if (!['claude.ai', 'chatgpt.com'].includes(url.hostname)) return false
   const settings = value => value === 'settings' || value.startsWith('settings/')
   return settings(url.pathname.slice(1)) || (['/', '/new'].includes(url.pathname) && settings(url.hash.slice(1)))
 }

@@ -27,6 +27,11 @@ test('Claude settings stay open while claude.ai is blocked',()=>{
  for(const url of ['https://claude.ai/new#settings/usage','https://claude.ai/#settings','https://claude.ai/settings/usage','https://claude.ai/settings']) assert.deepEqual(blockedBy(d,url),[])
  for(const url of ['https://claude.ai/new','https://claude.ai/chat/abc#settings/usage','https://claude.ai/settingsx','https://claude.ai/new#settingsx','https://evil.claude.ai/settings/usage']) assert.equal(blockedBy(d,url).length,1)
 })
+test('ChatGPT settings stay open while chatgpt.com is blocked',()=>{
+ const d=fixture();d.modes[0].targets=[{id:'chatgpt',kind:'domain',value:'chatgpt.com',category:'ai'}]
+ for(const url of ['https://chatgpt.com/settings/usage?tab=overview','https://chatgpt.com/settings','https://chatgpt.com/#settings/Usage']) assert.deepEqual(blockedBy(d,url),[])
+ for(const url of ['https://chatgpt.com/','https://chatgpt.com/c/abc#settings/usage','https://chatgpt.com/settingsx','https://chatgpt.com/?next=/settings/usage','https://evil.chatgpt.com/settings/usage']) assert.equal(blockedBy(d,url).length,1)
+})
 test('a stale unlocked snapshot restores targets instead of extending a pass',()=>{
  const d=fixture();d.modes[0].targets=[];d.modes[0].active=false;d.refreshAt=1
  assert.equal(effectiveStatus(d).aiBlocked,true);assert.equal(blockedBy(d,'https://youtube.com').length,1)

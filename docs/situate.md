@@ -84,8 +84,8 @@ messaging. No web server, Discord token, message content, browsing-history log,
 or planner database is involved. Website permissions cover custom domains and
 embedded media. Enter opens the first quiz a blocked page lists. Its link passes only its host name, which the quiz shows. Blocking facebook.com leaves Meta's work tools open (business, adsmanager
 and developers.facebook.com, including Events Manager) unless a target names them. Blocking youtube.com likewise leaves
-studio.youtube.com open. Blocking claude.ai leaves its settings
-(such as `claude.ai/new#settings/usage`) open. It checks pages and single-page navigation once per second.
+studio.youtube.com open. Blocking claude.ai or chatgpt.com leaves its settings
+(such as `claude.ai/new#settings/usage` and `chatgpt.com/settings/usage`) open. It checks pages and single-page navigation once per second.
 If Balance isn't running when a block is due, the feed goes stale 10 seconds later and
 the extension restores the configured boundaries until Balance refreshes it. Heads-ups
 and reminders never make it stale, and after sleep the extension gives Balance 5 seconds
