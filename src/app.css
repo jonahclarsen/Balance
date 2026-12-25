@@ -5637,6 +5637,49 @@ a[href^="balance://page/settings"] {
   }
 }
 
+/* The title rows: the title with its actions, the word count and the version
+   tabs. NotesPanel adds top-pinned when they leave enough room for the text. */
+.note-document-top {
+  display: contents;
+}
+
+@media (min-width: 761px) {
+  .app-shell:not(.page-maximized) .note-document-top {
+    /* Contains the tabs' margin, so the measured height covers it. */
+    display: flow-root;
+  }
+
+  .app-shell:not(.page-maximized) .note-document.top-pinned {
+    /* Most of the space above the title scrolls away. */
+    --note-top-offset: -22px;
+  }
+
+  .app-shell:not(.page-maximized) .notes-workspace.narrow-pane .note-document.top-pinned {
+    --note-top-offset: 0px;
+  }
+
+  .app-shell:not(.page-maximized) .top-pinned > .note-document-top {
+    position: sticky;
+    top: var(--note-top-offset);
+    z-index: 5;
+    /* Some themes use translucent paper; the strong paper keeps the note from
+       showing through. The shadows carry both across the side padding. */
+    background: linear-gradient(var(--paper), var(--paper)), var(--paper-strong);
+    box-shadow: 0 0 0 100vmax var(--paper), 0 0 0 100vmax var(--paper-strong);
+    clip-path: inset(0 -100vmax);
+  }
+
+  .app-shell:not(.page-maximized) .notes-workspace .top-pinned .note-format-toolbar {
+    top: calc(var(--note-top-height) + var(--note-top-offset));
+  }
+
+  /* The pinned rows take room from the text. A shorter empty area keeps a note
+     of a few lines from scrolling its first line under them. */
+  .app-shell:not(.page-maximized) .top-pinned .lexical-note-editor {
+    min-height: 120px;
+  }
+}
+
 .note-title {
   flex: 1 1 320px;
   min-width: 0;
