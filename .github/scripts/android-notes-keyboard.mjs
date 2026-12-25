@@ -148,7 +148,7 @@ const geometry = `(() => {
   return {
     at: Math.round(performance.now() - (window.__startedAt ?? 0)), y: Math.round(scrollY), inner: innerHeight,
     vv: Math.round(visualViewport.height), vvTop: Math.round(visualViewport.offsetTop), doc: document.documentElement.scrollHeight,
-    pad: document.documentElement.style.paddingBottom, caret, line: line ? Math.round(line.top) : null,
+    pad: document.querySelector('.content-shell').style.paddingBottom, caret, line: line ? Math.round(line.top) : null,
     bar: bar && getComputedStyle(bar).position === 'fixed' ? Math.round(bar.getBoundingClientRect().top) : null,
   }
 })()`

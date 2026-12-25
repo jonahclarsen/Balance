@@ -203,3 +203,47 @@ test('the toolbar indents and outdents list rows', async ({ harness }) => {
   await harness.page.getByRole('button', { name: 'Outdent', exact: true }).tap()
   await harness.waitForNote(note.id, (stored) => stored.items.length === 2)
 })
+
+for (const [place, fraction] of [['upper', 0.25], ['last', 0.9]] as const) {
+  test(`tapping the ${place} line of a note scrolled to its end keeps that line in view as the keyboard opens`, async ({ harness }) => {
+    await harness.boot({ select: 'Long note' })
+    await harness.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await harness.page.waitForTimeout(300)
+    const point = await harness.page.evaluate((at) => {
+      const lines = [...document.querySelectorAll('.note-text')].map((line) => line.getBoundingClientRect())
+        .filter((rect) => rect.top > 120 && rect.bottom < innerHeight && rect.height > 0)
+      const { left, top } = lines.reduce((best, rect) => Math.abs(rect.top - innerHeight * at) < Math.abs(best.top - innerHeight * at) ? rect : best)
+      return { x: left + 30, y: top + 12 }
+    }, fraction)
+    await harness.page.touchscreen.tap(point.x, point.y)
+    await expect.poll(() => harness.page.evaluate(() => document.activeElement?.matches('[data-note-text-input]'))).toBe(true)
+    const caretTops = await harness.page.evaluate(async () => {
+      const tops: number[] = []
+      const viewport = window.visualViewport!
+      let hidden = 0
+      Object.defineProperty(viewport, 'height', { configurable: true, get: () => window.innerHeight - hidden })
+      // The keyboard slides up over several frames, each resizing the viewport.
+      for (let frame = 0; frame < 45; frame++) {
+        if (hidden < 320) {
+          hidden += 40
+          viewport.dispatchEvent(new Event('resize'))
+          document.dispatchEvent(new Event('selectionchange'))
+        }
+        await new Promise(requestAnimationFrame)
+        const selection = getSelection()!
+        const range = document.createRange()
+        range.setStart(selection.focusNode!, selection.focusOffset)
+        tops.push(Math.round(range.getClientRects()[0].top))
+      }
+      return tops
+    })
+    const settled = caretTops.at(-1)!
+    const bar = await harness.page.evaluate(() => document.querySelector('.note-format-toolbar')!.getBoundingClientRect().top)
+    const header = await harness.page.evaluate(() => document.querySelector('.mobile-app-header')!.getBoundingClientRect().bottom)
+    expect(settled).toBeGreaterThanOrEqual(header)
+    expect(settled).toBeLessThan(bar)
+    // It only ever moves up from the finger, never past where it ends.
+    expect(Math.min(...caretTops)).toBeGreaterThanOrEqual(settled - 2)
+    if (place === 'upper') expect(Math.abs(settled - caretTops[0])).toBeLessThanOrEqual(2)
+  })
+}

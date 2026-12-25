@@ -6674,6 +6674,13 @@ textarea.note-title {
     display: none;
   }
 
+  /* Steady while the keyboard resizes the screen, which adds its own room. */
+  @media (pointer: coarse) {
+    .note-scroll-space {
+      height: 160px;
+    }
+  }
+
   .note-children > .note-item {
     margin-left: 18px;
   }

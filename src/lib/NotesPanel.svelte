@@ -82,6 +82,9 @@
   // stays under the app header, and open the list over the page.
   const phoneMedia = window.matchMedia('(max-width: 760px)')
   let phone = phoneMedia.matches
+  // mobileKeyboardScroll.ts keeps the caret in view on touch screens. Following
+  // the bottom there too would scroll the note away as the keyboard opens.
+  const touchMedia = window.matchMedia('(pointer: coarse)')
   function updatePhone() {
     phone = phoneMedia.matches
   }
@@ -498,7 +501,7 @@
         // measurement slightly; following that would resize the space forever.
         const changedPx = Math.abs(maxShare - noteScrollSpaceMaxShare) * scroller.clientHeight / 100
         if (!measured || changedPx > MAX_NOTE_SCROLL_SPACE_TOLERANCE_PX) {
-          const followBottom = measured && isAtNoteBottom(scroller)
+          const followBottom = measured && !touchMedia.matches && isAtNoteBottom(scroller)
           measured = true
           noteScrollSpaceMaxShare = maxShare
           if (followBottom) void scrollNoteToBottomAfterLayout(scroller)
@@ -572,7 +575,7 @@
   // Writing on the last line keeps the bottom in view, but only when the note
   // was already scrolled there; a reader who scrolled up stays put.
   function handleNoteSelectionChange() {
-    if (!noteRestsAtBottom) {
+    if (!noteRestsAtBottom || touchMedia.matches) {
       cancelNoteBottomFollow()
       return
     }

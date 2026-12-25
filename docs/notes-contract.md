@@ -86,7 +86,10 @@ stops sticking while the note is being written. Touch screens show the
 formatting toolbar only while the note has focus, docked on the keyboard or the
 bottom edge, with indent and outdent buttons. Opening a note restores its scroll
 position but not its caret, so the keyboard stays down. A tap under the text
-puts the caret at the end.
+puts the caret at the end. While the keyboard opens, the page scrolls only as
+far as the caret needs to stay above it (`mobileKeyboardScroll.ts`); the note
+never follows its own bottom on touch screens. The space under a note is fixed
+there, without the desktop's slider.
 
 ## Clipboard and images
 

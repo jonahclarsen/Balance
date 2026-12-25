@@ -1133,13 +1133,13 @@ test('mobile keyboard adds room for the last field and removes it on dismissal',
     const box = await editor.boundingBox()
     return !!box && box.y >= 106 && box.y + box.height <= 395
   }).toBe(true)
-  expect(await page.evaluate(() => parseFloat(document.documentElement.style.paddingBottom))).toBeGreaterThan(100)
+  expect(await page.evaluate(() => parseFloat(document.querySelector<HTMLElement>('.content-shell')!.style.paddingBottom))).toBeGreaterThan(100)
   await page.evaluate(() => {
     Reflect.deleteProperty(window.visualViewport!, 'height')
     Reflect.deleteProperty(window.visualViewport!, 'offsetTop')
     window.visualViewport!.dispatchEvent(new Event('resize'))
   })
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.paddingBottom)).toBe('')
+  await expect.poll(() => page.evaluate(() => document.querySelector<HTMLElement>('.content-shell')!.style.paddingBottom)).toBe('')
 })
 
 test('mobile keyboard keeps a textarea caret visible inside a nested dialog', async ({ page }, testInfo) => {
@@ -1191,7 +1191,7 @@ test('desktop field focus and resizing do not add mobile keyboard padding', asyn
   await page.locator('[data-plan-text-input]').nth(12).focus()
   await keyboardViewport(page, 380)
   await page.waitForTimeout(100)
-  expect(await page.evaluate(() => document.documentElement.style.paddingBottom)).toBe('')
+  expect(await page.evaluate(() => document.querySelector<HTMLElement>('.content-shell')!.style.paddingBottom)).toBe('')
 })
 
 for (const placement of ['before', 'inside', 'after'] as const) {

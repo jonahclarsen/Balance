@@ -142,26 +142,31 @@ export function installMobileKeyboardScroll(): () => void {
       const scrollBottom = root ? window.innerHeight : bounds.bottom
       // Extra scroll room lets the last fields on a page rise above the
       // keyboard, including in dialogs whose layout did not shrink with it.
-      let entry = padded.get(scroller)
+      // On the page it goes inside the app's content, so the sticky header
+      // stays put when scrolled all the way down.
+      const room = (root && editor.closest<HTMLElement>('.content-shell')) || scroller
+      let entry = padded.get(room)
       if (!entry) {
         entry = {
-          value: scroller.style.getPropertyValue('padding-bottom'),
-          priority: scroller.style.getPropertyPriority('padding-bottom'),
-          base: parseFloat(getComputedStyle(scroller).paddingBottom) || 0,
+          value: room.style.getPropertyValue('padding-bottom'),
+          priority: room.style.getPropertyPriority('padding-bottom'),
+          base: parseFloat(getComputedStyle(room).paddingBottom) || 0,
           applied: Number.NaN,
         }
-        padded.set(scroller, entry)
+        padded.set(room, entry)
       }
-      const extra = Math.round(Math.max(gap, scrollBottom - bottom) / zoom)
+      const extra = Math.round(Math.max(gap, scrollBottom - bottom) / (room.currentCSSZoom || 1))
       if (entry.applied !== extra) {
         entry.applied = extra
-        scroller.style.setProperty('padding-bottom', `${entry.base + extra}px`)
+        room.style.setProperty('padding-bottom', `${entry.base + extra}px`)
       }
 
       const rect = caretRect(editor)
       const visibleTop = root ? top : Math.max(top, bounds.top + scroller.clientTop * zoom + 16)
       const visibleBottom = root ? bottom : Math.min(bottom, bounds.bottom - 16)
-      if (visibleBottom <= visibleTop) continue
+      // Taller than the space: not a caret but a whole editor whose selection
+      // hasn't arrived yet, and scrolling to its end would lose the reader's place.
+      if (rect.height > visibleBottom - visibleTop) continue
       const delta = rect.bottom > visibleBottom ? rect.bottom - visibleBottom
         : rect.top < visibleTop ? rect.top - visibleTop : 0
       if (Math.abs(delta) > 1) scroller.scrollBy({ top: delta / zoom, behavior: 'instant' })

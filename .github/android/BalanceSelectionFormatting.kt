@@ -37,13 +37,16 @@ internal class BalanceSelectionFormatting(
 
     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
         val created = delegate.onCreateActionMode(mode, menu)
-        if (created) refresh(mode)
+        if (created) {
+            hideExtraCopies(menu)
+            refresh(mode)
+        }
         return created
     }
 
     override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
         val changed = delegate.onPrepareActionMode(mode, menu)
-        var updated = false
+        var updated = hideExtraCopies(menu)
         formats.forEachIndexed { index, (_, title) ->
             val id = FIRST_ITEM_ID + index
             if (eligible && menu.findItem(id) == null) {
@@ -57,6 +60,18 @@ internal class BalanceSelectionFormatting(
         }
         refresh(mode)
         return changed || updated
+    }
+
+    // The system's text suggestions and other apps can add their own Copy next
+    // to Chromium's, which alone carries the "c" shortcut.
+    private fun hideExtraCopies(menu: Menu): Boolean {
+        val title = webView.context.getString(android.R.string.copy)
+        val copies = (0 until menu.size()).map(menu::getItem)
+            .filter { it.isVisible && title.equals(it.title?.toString()?.trim(), ignoreCase = true) }
+        if (copies.size < 2) return false
+        val kept = copies.firstOrNull { it.alphabeticShortcut == 'c' } ?: copies.first()
+        copies.forEach { if (it !== kept) it.isVisible = false }
+        return true
     }
 
     private fun refresh(mode: ActionMode) {
