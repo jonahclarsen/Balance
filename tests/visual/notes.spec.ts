@@ -1605,6 +1605,7 @@ test('note formatting toolbar stays visible in a wide centered workspace while s
   const slashKey = toolbar.locator('.note-format-hint kbd')
   const notesWorkspace = page.locator('.notes-workspace')
   await editor.fill(Array.from({ length: 80 }, (_, index) => `Long note line ${index + 1}`).join('\n'))
+  await page.getByLabel('Note title').fill('Pinned title')
   await expect(notesWorkspace).toHaveCSS('zoom', '1')
   await expect(formatHint).toHaveCSS('display', 'flex')
   await expect(formatHint).toHaveCSS('align-items', 'center')
@@ -1643,8 +1644,19 @@ test('note formatting toolbar stays visible in a wide centered workspace while s
     return toolbarBox.y + toolbarBox.height > workspaceBox.y
       && toolbarBox.y < workspaceBox.y + workspaceBox.height
       && top >= 8
-      && top <= 48
+      && top <= 160
   }).toBe(true)
+
+  // The title rows stay whole above the toolbar; IMAX lets them scroll away.
+  const pinnedRows = () => noteDocument.evaluate((scroller) => {
+    const pane = scroller.getBoundingClientRect()
+    const toolbarTop = scroller.querySelector('.note-format-toolbar')!.getBoundingClientRect().top
+    return ['.note-title', '.note-actions', '.note-word-count'].map((selector) => {
+      const row = scroller.querySelector(selector)!.getBoundingClientRect()
+      return row.top >= pane.top && row.bottom <= toolbarTop + 1
+    })
+  })
+  await expect.poll(pinnedRows).toEqual([true, true, true])
 
   const stickyOffsets = await noteDocument.evaluate((scroller) => {
     const toolbarElement = scroller.querySelector<HTMLElement>('.note-format-toolbar')
@@ -1658,6 +1670,11 @@ test('note formatting toolbar stays visible in a wide centered workspace while s
   expect(Math.max(...stickyOffsets) - Math.min(...stickyOffsets)).toBeLessThanOrEqual(1)
   await expect.poll(() => workspace.evaluate((element) => element.scrollTop)).toBe(0)
   await page.screenshot({ path: testInfo.outputPath('notes-toolbar-sticky.png'), fullPage: false })
+
+  await page.getByRole('button', { name: 'Enter IMAX mode' }).click()
+  await noteDocument.evaluate((element) => element.scrollTo({ top: element.scrollHeight / 2 }))
+  await expect(page.getByLabel('Note title')).not.toBeInViewport()
+  await expect(toolbar).toBeInViewport()
 })
 
 for (const kind of ['Text', 'Heading']) {

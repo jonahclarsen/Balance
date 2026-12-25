@@ -58,11 +58,6 @@
     onEdit(trimmed, escapeHTML(trimmed).replace(/\n/g, '<br>'))
   }
 
-  export function focusText() {
-    input.focus()
-    input.setSelectionRange(text.length, text.length)
-  }
-
   async function ensureAudio() {
     audio ??= await decodeClip(clip.dataURL)
     context ??= new AudioContext()

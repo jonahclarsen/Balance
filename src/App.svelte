@@ -484,6 +484,9 @@
   // apart so it never ends a day generation's sort waiting on another page.
   let voiceIdea: { queue: import('./lib/types').IdeaItem[] } | null = null
   $: if (view !== 'ideas') voiceIdea = null
+  let ideaSortEditingId: Id | null = null
+  let voiceEditingId: Id | null = null
+  let ideaBeforeEdit: PlanItem | undefined
   // Proposition Party ideas already there when the sort opened or handed to it since.
   let ideaSortKnownIds = new Set<Id>()
   $: appendNewIdeasToSort($plannerStore.ideaBuckets, ideaSortModal)
@@ -1053,13 +1056,41 @@ return rows`
   $: followViewWithProjects(view)
   $: openProject = $plannerStore.projects.find((project) => project.id === openProjectId)
   $: if (openProjectId && !openProject) closeProjectDetails()
-  // The task tree being edited: the open project's, or the displayed day's.
-  $: activeTasks = (openProject
-    ? { id: openProject.id, date: '', items: [projectRootTask(openProject)] }
+  // The idea being edited in the sorter, and how it was before.
+  $: editedIdeaId = voiceIdea ? voiceEditingId : ideaSort ? ideaSortEditingId : null
+  $: editedIdea = editedIdeaId ? findIdea($plannerStore.ideaBuckets, editedIdeaId)?.item : undefined
+  $: if (editedIdea?.id !== ideaBeforeEdit?.id) ideaBeforeEdit = editedIdea
+  // The task tree being edited: that idea's, the open project's, or the displayed day's.
+  $: openTaskRoot = editedIdea ?? (openProject && projectRootTask(openProject))
+  $: activeTasks = (openTaskRoot
+    ? { id: openTaskRoot.id, date: '', items: [openTaskRoot] }
     : activePlan) as TaskContainer | undefined
+  $: taskTree = {
+    selection: {
+      ids: rowSelection,
+      dragging: selectingItems,
+      onPointerDown: beginItemSelection,
+      onPointerMove: handleSelectionPointerMove,
+      onPointerEnter: extendItemSelection,
+      onMobileStart: startMobileItemSelection,
+      onMobileToggle: toggleMobileItemSelection,
+      onShiftArrow: selectItemWithAdjacent,
+      toggleDone: toggleSelectedPlanItemsDone,
+    },
+    moveItem: movePlanItemFromDrag,
+    moveItemWithinLevel: movePlanItemWithinLevelFromKeyboard,
+    onCopyItem: copyPlanItemFromMenu,
+    onPasteItem: pastePlanItemFromMenu,
+    onCutItem: cutPlanItemFromMenu,
+    mobile: phoneLayout,
+    mobileSelectionMode,
+    listTemplates,
+    metrics,
+    notes: linkableNotes,
+  }
   $: activeItemContext =
-    openProject
-      ? `project:${openProject.id}`
+    openTaskRoot
+      ? `${editedIdea ? 'idea' : 'project'}:${openTaskRoot.id}`
       : view === 'today' && activePlan
       ? `plan:${activePlan.id}`
       : view === 'templates' && selectedTemplate
@@ -1400,6 +1431,8 @@ return rows`
 
   async function queueHistory(direction: 'undo' | 'redo') {
     if (historyAwaitingDatabase) return
+    // Undo while editing an idea stops there, short of the sort's decisions.
+    if (direction === 'undo' && editedIdea && editedIdea === ideaBeforeEdit) return
     historyAwaitingDatabase = true
     historyQueue = historyQueue.then(() => applyHistoryAndReveal(direction)).catch((error) => {
       historyAwaitingDatabase = false
@@ -1428,7 +1461,7 @@ return rows`
       if (destination) await revealHistoryDestination(destination)
       if (completionCaret) {
         await focusTaskById(completionCaret.containerId, completionCaret.completedItemId, completionCaret.completedCaret ?? undefined)
-      } else if (destination?.entityId === editorSelection?.containerId) {
+      } else if (destination?.entityId === editorSelection?.containerId || (editedIdea && editorSelection?.containerId === editedIdea.id)) {
         restoreTreeEditorSelection(editorSelection)
       }
       historyNotice = `${direction === 'undo' ? 'Undid' : 'Redid'} ${destination?.label ?? 'change'}`
@@ -1460,6 +1493,12 @@ return rows`
         ? document.getElementById(`project-details-${entityId}`)?.querySelector<HTMLElement>(`[data-plan-item-id="${CSS.escape(itemId)}"]`)
         : null
       row?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      return
+    }
+    // Likewise the idea being edited in the sorter.
+    if (destination.view === 'ideas' && editedIdea) {
+      clearItemSelection()
+      await tick()
       return
     }
     searchOpen = false
@@ -2055,7 +2094,9 @@ return rows`
     return openRenderedLinkFromShortcut(
       renderItemDisplayHTML(item.html, item.text, linkifyItemText(item.text, listTemplates, metrics, notes)),
       (link) => {
-        if (openProject) {
+        if (editedIdea) {
+          openLink(link, null)
+        } else if (openProject) {
           openProjectDetailsLink(link)
         } else {
           openLink(link, { container: 'plan', containerId: activeTasks.id, itemId: item.id })
@@ -3452,6 +3493,7 @@ return rows`
     onCut: cutSortedIdea,
     onAddToNote: addSortedIdeaToNote,
     onRestore: plannerStore.restoreSortedIdeas,
+    taskTree,
   } satisfies Partial<ComponentProps<typeof IdeaSortModal>>
 
   function appendNewIdeasToSort(groups: import('./lib/types').IdeaGroup[], modal: IdeaSortModal | null) {
@@ -4376,6 +4418,13 @@ return rows`
     return false
   }
 
+  // Keys that edit, select or move tasks and their text.
+  function isTaskTreeKey(event: KeyboardEvent) {
+    if (/^(Arrow.+|Backspace|Delete|Enter|Escape|Tab)$/.test(event.key)) return true
+    if (event.metaKey || event.ctrlKey) return /^[acdrvxz]$/i.test(event.key) || event.code === 'KeyV'
+    return event.altKey && !event.shiftKey && event.code === 'KeyG'
+  }
+
   function handleGlobalKeydown(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key === 'Escape') stopKeyboardScroll()
     if (document.querySelector('dialog[data-image-dialog][open]')) return
@@ -4487,7 +4536,8 @@ return rows`
       } else if (event.altKey && !primaryModifier && !event.shiftKey) {
         handleSidebarShortcut(event)
       }
-      return
+      // An idea being edited takes the same task shortcuts as an open project.
+      if (!editedIdea || searchOpen || event.defaultPrevented || !isTaskTreeKey(event)) return
     }
 
     if (templateReview) {
@@ -4636,7 +4686,7 @@ return rows`
       !metricOverlay &&
       !(resurfacing && generationDialogVisible)
     ) {
-      const openedLink = !openProject && listOverlayVisible && overlayListPanel
+      const openedLink = !openTaskRoot && listOverlayVisible && overlayListPanel
         ? overlayListPanel.openSelectedLink()
         : openLinkedDestinationForActiveTask()
       if (openedLink) {
@@ -4649,7 +4699,7 @@ return rows`
     // While the list overlay toast is open it owns the keyboard: route arrows and
     // Cmd-D to its own selection before any plan-level shortcut can fire (an
     // unscoped ArrowUp would otherwise jump focus to a plan row behind the toast).
-    if (!openProject && listOverlayVisible && overlayListPanel) {
+    if (!openTaskRoot && listOverlayVisible && overlayListPanel) {
       // Leave Escape to OverlayModal so it closes the topmost overlay instead of
       // the plan-level handler below swallowing it to clear a focused row.
       if (event.key === 'Escape') return
@@ -4803,7 +4853,7 @@ return rows`
 
     // Let the task menu consume Escape even when its trigger is focused in a task row.
     if (event.key === 'Escape' && !document.querySelector('.mobile-task-menu') &&
-      (selectedItemIds.length > 0 || (!openProject && view === 'today' && activeFocusedItemId()))) {
+      (selectedItemIds.length > 0 || (!openTaskRoot && view === 'today' && activeFocusedItemId()))) {
       event.preventDefault()
       event.stopPropagation()
       releaseTextEditingFocus()
@@ -5202,8 +5252,8 @@ return rows`
   // selected it acts on each selected task that has subtasks, hiding them all
   // unless every one is already hidden.
   async function togglePlanItemChildrenFromKeyboard(items: PlanItem[]) {
-    const collapsedIds = openProject ? $collapsedPlanItemIds : $todayCollapsedPlanItemIds
-    const setCollapsed = openProject ? setPlanItemsCollapsed : plannerStore.setTodayTaskCollapses
+    const collapsedIds = openTaskRoot ? $collapsedPlanItemIds : $todayCollapsedPlanItemIds
+    const setCollapsed = openTaskRoot ? setPlanItemsCollapsed : plannerStore.setTodayTaskCollapses
     if (selectedItemIds.length > 1) {
       const parents = selectedPlanItems(items).filter((item) => item.children.length)
       const collapse = parents.some((parent) => !collapsedIds.has(parent.id))
@@ -5399,12 +5449,14 @@ return rows`
     return activeTasks && findPlanItem(activeTasks.items, itemId) ? activeTasks : undefined
   }
 
-  // A project's tasks take the same actions as a day's.
+  // A project's or edited idea's tasks take the same actions as a day's.
   function taskActions(containerId: Id) {
+    if (editedIdea?.id === containerId) return plannerStore.ideaTasks
     return $plannerStore.projects.some((project) => project.id === containerId) ? plannerStore.projectTasks : plannerStore
   }
 
   function taskContainer(containerId: Id): TaskContainer | undefined {
+    if (editedIdea?.id === containerId) return activeTasks
     const project = $plannerStore.projects.find((candidate) => candidate.id === containerId)
     return project
       ? { id: project.id, date: '', items: [projectRootTask(project)] }
@@ -5412,7 +5464,7 @@ return rows`
   }
 
   function activeItemSurface(): ItemSurface | null {
-    if (openProject) return 'plan'
+    if (openTaskRoot) return 'plan'
     if (view === 'today' && activePlan) return 'plan'
     if (view === 'templates' && selectedTemplate) return 'day-template'
     if (view === 'listTemplates' && selectedListTemplate) return 'list-template'
@@ -5485,13 +5537,14 @@ return rows`
     selectingItems = false
 
     const savedCaret = nextContext ? itemCaretsByContext[nextContext] : undefined
-    if (!savedCaret) return
+    // The sorter covers the page whose caret this is.
+    if (!savedCaret || (anyIdeaSortVisible && !editedIdea)) return
 
     await tick()
     if (restoreNonce !== itemContextRestoreNonce || activeItemContext !== nextContext) return
 
     const editor = workspaceEl?.querySelector<HTMLDivElement>(
-      `[data-rich-text-input-id="${CSS.escape(savedCaret.inputId)}"]`,
+      `${openTreeScope()}[data-rich-text-input-id="${CSS.escape(savedCaret.inputId)}"]`,
     )
     if (!editor || !editorMatchesActiveItemSurface(editor)) {
       delete itemCaretsByContext[nextContext]
@@ -5568,6 +5621,11 @@ return rows`
     }
 
     return { node: editor as Node, offset: editor.childNodes.length }
+  }
+
+  // An edited idea or open project covers the page, which can show the same rows.
+  function openTreeScope() {
+    return openTaskRoot ? `[data-plan-item-scope="${CSS.escape(openTaskRoot.id)}"] ` : ''
   }
 
   function itemRowSelector() {
@@ -5702,7 +5760,7 @@ return rows`
   }
 
   function itemIdAtPoint(clientX: number, clientY: number): Id | null {
-    const rows = Array.from(document.querySelectorAll<HTMLElement>(itemRowSelector()))
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(`${openTreeScope()}${itemRowSelector()}`))
     const row = rows.find((candidate) => {
       const rect = candidate.getBoundingClientRect()
       return clientY >= rect.top && clientY <= rect.bottom && clientX >= rect.left && clientX <= rect.right
@@ -6203,7 +6261,7 @@ return rows`
     } else if (surface === 'day-template') plannerStore.moveTemplateItemsWithinLevel(containerId, rootIds, direction)
     else plannerStore.moveListTemplateItemsWithinLevel(containerId, rootIds, direction)
     await tick()
-    scrollMovedItemsIntoView(surface satisfies ItemRowKind, rootIds, direction)
+    scrollMovedItemsIntoView(surface satisfies ItemRowKind, rootIds, direction, openTaskRoot ? document.querySelector(openTreeScope()) ?? document : document)
   }
 
   function canPasteIdeas() {
@@ -7125,7 +7183,7 @@ return rows`
   function itemTextInput(itemId: Id): HTMLDivElement | null {
     const surface = activeItemSurface()
     const selector = surface === 'plan'
-      ? `[data-plan-text-focus-target-id="${CSS.escape(itemId)}"]`
+      ? `${openTreeScope()}[data-plan-text-focus-target-id="${CSS.escape(itemId)}"]`
       : surface === 'day-template'
         ? `[data-template-item-id="${CSS.escape(itemId)}"] [data-template-option-text-input]`
         : `[data-list-template-text-input-id="${CSS.escape(itemId)}"]`
@@ -9073,27 +9131,8 @@ return rows`
       {#key openProject.id}
         <ProjectDetailsModal
           project={openProject}
-          selection={{
-            ids: rowSelection,
-            dragging: selectingItems,
-            onPointerDown: beginItemSelection,
-            onPointerMove: handleSelectionPointerMove,
-            onPointerEnter: extendItemSelection,
-            onMobileStart: startMobileItemSelection,
-            onMobileToggle: toggleMobileItemSelection,
-            onShiftArrow: selectItemWithAdjacent,
-            toggleDone: toggleSelectedPlanItemsDone,
-          }}
-          moveItem={movePlanItemFromDrag}
-          moveItemWithinLevel={movePlanItemWithinLevelFromKeyboard}
-          onCopyItem={copyPlanItemFromMenu}
-          onPasteItem={pastePlanItemFromMenu}
-          onCutItem={cutPlanItemFromMenu}
-          mobile={phoneLayout}
+          {taskTree}
           allowPageNavigation={view === 'projects'}
-          {listTemplates}
-          {metrics}
-          notes={linkableNotes}
           onClose={closeProjectDetails}
           onOpenLink={openProjectDetailsLink}
         />
@@ -9274,6 +9313,7 @@ return rows`
           bind:this={ideaSortModal}
           sortedBefore={ideaSort.sortedBefore}
           active={ideaSortVisible}
+          bind:editingId={ideaSortEditingId}
           onAddToDay={ideaSort.addToDay}
           intro={ideaSort.intro}
           readDelayMs={ideaSort.readDelayMs}
@@ -9285,7 +9325,7 @@ return rows`
 
     {#if voiceIdea}
       {#key voiceIdea}
-        <IdeaSortModal {...ideaSortProps} queue={voiceIdea.queue} title="Voice idea" voiceOpen onFinish={() => { voiceIdea = null }} />
+        <IdeaSortModal {...ideaSortProps} queue={voiceIdea.queue} title="Voice idea" voiceOpen bind:editingId={voiceEditingId} onFinish={() => { voiceIdea = null }} />
       {/key}
     {/if}
 

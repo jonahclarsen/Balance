@@ -51,8 +51,10 @@ after the idea's text in the note. The clip itself still leaves with its idea.
 
 Note audio lives in the `audio` collection, separate from `voiceClips` so older
 clients' voice-clip cleanup never touches it. Rich text stores only
-`<span data-balance-audio="id"></span>`; `audioChips.ts` renders the play
-button, waveform and duration wherever that markup appears. Every commit runs
+`<span data-balance-audio="id"></span>`; `audioChips.ts` renders the
+player wherever that markup appears: play/pause, a waveform to click or drag,
+time and speed. Playback speed is kept per device, each recording keeps its
+position until the app closes, and leaving the note pauses it. Every commit runs
 `reconcileAudio`, which drops audio no text references in the same operation
 (undo restores it) and restores audio seen this session when its reference
 comes back, as when pasting a cut chip.

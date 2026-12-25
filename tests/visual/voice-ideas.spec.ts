@@ -548,6 +548,13 @@ test('a transcript goes below text typed on its idea', async ({ page }, testInfo
   await expect(dialog.getByRole('textbox', { name: 'Idea text' })).toHaveValue('Typed only\nSynthetic spoken idea.')
   await expect(dialog.getByRole('button', { name: 'Transcribe', exact: true })).toBeHidden()
   expect((await idea()).text).toBe('Typed only\nSynthetic spoken idea.')
+
+  // Edit opens the idea's own editor, as in any sort, and Escape returns to the recording.
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(dialog.locator('.idea-sort-editor')).toBeVisible()
+  await expect(dialog.getByRole('slider', { name: 'Audio position' })).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('slider', { name: 'Audio position' })).toBeVisible()
 })
 
 test('a sorted voice idea opens its recording on the card', async ({ page }, testInfo) => {
@@ -753,7 +760,7 @@ test('Add to new note asks whether the recording comes along, as 64 kbps Opus', 
   await openView(page, 'Notes')
   const chip = page.locator('.lexical-note-editor .audio-chip')
   await expect(chip.getByRole('button', { name: 'Play recording, 0:01' })).toBeVisible()
-  await chip.getByRole('button').click()
+  await chip.getByRole('button', { name: 'Play recording' }).click()
   await expect(chip).toHaveClass(/playing/)
   await expect(chip).not.toHaveClass(/playing/, { timeout: 5000 })
 
@@ -763,6 +770,62 @@ test('Add to new note asks whether the recording comes along, as 64 kbps Opus', 
     const current = await notesAndAudio(page)
     return [current.audio.length, current.voiceClips.length]
   }).toEqual([0, 1])
+})
+
+test('a recording in a note scrubs, keeps its place and changes speed without touching the text', async ({ page }) => {
+  const now = '2026-10-27T00:00:00.000Z'
+  const ids = ['first', 'second']
+  await page.addInitScript((seed) => localStorage.setItem('balance.appState.v1', JSON.stringify(seed)), {
+    ...createInitialState(),
+    audio: ids.map((id) => ({
+      id, dataURL: `data:audio/wav;base64,${silentWav(60).toString('base64')}`, durationMs: 60_000, bytes: 480_044,
+      peaks: Array.from({ length: 1200 }, (_, index) => Math.round(20 + 90 * Math.abs(Math.sin(index / 37) * Math.sin(index / 7)))),
+    })),
+    notes: [{
+      id: 'audio-note', title: 'Recordings', createdAt: now, updatedAt: now,
+      items: ids.map((id) => ({
+        id: `row-${id}`, kind: 'paragraph', text: `Synthetic ${id}`, html: `Synthetic ${id} <span data-balance-audio="${id}"></span>`,
+        done: false, startMinutes: null, endMinutes: null, children: [],
+      })),
+    }],
+  })
+  await page.goto('/')
+  await openView(page, 'Notes')
+  const first = page.locator('.lexical-note-editor .audio-chip').first()
+  const second = page.locator('.lexical-note-editor .audio-chip').nth(1)
+  await expect(first.locator('.audio-chip-time')).toHaveText('1:00')
+
+  const wave = first.getByRole('slider')
+  const box = (await wave.boundingBox())!
+  const middle = box.y + box.height / 2
+  await page.mouse.move(box.x + 4, middle)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, middle, { steps: 4 })
+  await expect(first.locator('.audio-chip-time')).toHaveText(/^0:(29|30)$/)
+  await expect(first).not.toHaveClass(/playing/)
+  await page.mouse.up()
+  await expect(first).toHaveClass(/playing/)
+  await first.getByRole('button', { name: 'Speed 1×' }).click()
+  await expect(second.getByRole('button', { name: 'Speed 1.5×' })).toBeVisible()
+
+  // Starting another recording stops the first where it was.
+  await second.getByRole('button', { name: 'Play recording' }).click()
+  await expect(second).toHaveClass(/playing/)
+  await expect(first).not.toHaveClass(/playing/)
+  await second.getByRole('button', { name: 'Pause recording' }).click()
+  await expect(second).not.toHaveClass(/playing/)
+  expect(Number(await wave.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(29)
+
+  await wave.focus()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await expect(first.locator('.audio-chip-time')).toHaveText('0:05')
+  await page.keyboard.press('Space')
+  await expect(first).toHaveClass(/playing/)
+  await expect.poll(async () => Number(await wave.getAttribute('aria-valuenow'))).toBeGreaterThan(5)
+  await page.keyboard.press('Enter')
+  await expect(first).not.toHaveClass(/playing/)
+  expect((await notesAndAudio(page)).notes[0].items.map((item: any) => item.text)).toEqual(['Synthetic first', 'Synthetic second'])
 })
 
 test('declining the recording adds only the text to the note', async ({ page }, testInfo) => {
