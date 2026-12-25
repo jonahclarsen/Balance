@@ -83,6 +83,11 @@ async function connect() {
 const screenshot = (name) => writeFileSync(`android-notes-keyboard-${name}.png`, adb(['exec-out', 'screencap', '-p'], { binary: true }))
 const keyboardShown = () => /mInputShown=true/.test(adb(['shell', 'dumpsys', 'input_method']))
 
+process.on('uncaughtExceptionMonitor', () => {
+  try { screenshot('failure') } catch { /* The emulator may be gone. */ }
+  writeFileSync('android-notes-keyboard.json', `${JSON.stringify({ ...report, failures }, null, 2)}\n`)
+})
+
 adb(['install', '-r', 'balance-debug.apk'])
 adb(['shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1'])
 adb(['logcat', '-c'])
@@ -117,8 +122,12 @@ await client.evaluate(`(async () => {
   ;[...document.querySelectorAll('button')].find((button) => /new note/i.test(button.textContent + (button.getAttribute('aria-label') ?? ''))).click()
 })()`)
 await waitFor(() => client.evaluate(`Boolean(document.querySelector('.note-title') && document.querySelector('.note-empty-editor, [data-note-text-input] .note-text'))`), 'a new note')
-await client.evaluate(`document.querySelector('.note-empty-editor')?.click()`)
-await waitFor(() => client.evaluate(`document.activeElement?.matches('[data-note-text-input]')`), 'the note editor')
+// The button stays disabled until the editor has loaded.
+await waitFor(() => client.evaluate(`(() => {
+  if (document.activeElement?.matches('[data-note-text-input]')) return true
+  document.querySelector('.note-empty-editor:enabled')?.click()
+  return false
+})()`), 'the note editor')
 await client.evaluate(`(() => {
   const data = new DataTransfer()
   const rows = Array.from({ length: 70 }, (_, index) => '<p>Synthetic line ' + (index + 1) + ' keeps its place while the keyboard opens</p>').join('')

@@ -91,6 +91,11 @@ on:
         required: false
         default: false
         type: boolean
+      apk_run_id:
+        description: Reuse the debug APK from this run for the Notes keyboard check instead of building
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -105,6 +110,7 @@ jobs:
 
   build-debug:
     name: Build x86_64 debug APK
+    if: ${{ !inputs.apk_run_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -752,7 +758,12 @@ jobs:
 
   notes-keyboard:
     name: Notes keyboard scrolling / Android ${{ matrix.api }}
-    if: github.event_name == 'workflow_dispatch' && inputs.run_notes_keyboard_check
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run_notes_keyboard_check &&
+      (needs.build-debug.result == 'success' || inputs.apk_run_id != '')
+    permissions:
+      contents: read
+      actions: read
     needs: build-debug
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -787,6 +798,8 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: Balance-android-debug
+          run-id: ${{ inputs.apk_run_id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Fetch the pinned AOSP WebView
         if: matrix.api == 34
