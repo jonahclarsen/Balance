@@ -146,7 +146,7 @@
         { keys: ['C'], label: 'Sorting: mark the idea done, keeping it in its group' },
         { keys: ['B'], label: 'Sorting: back one idea', alt: ['left'] },
         { keys: ['M'], label: 'Sorting: append this idea to the previous one' },
-        { keys: ['E'], label: 'Sorting: edit the idea' },
+        { keys: ['E'], label: 'Sorting: edit the idea and its subideas (Esc saves)' },
         { keys: ['I'], label: 'Sorting: view the idea on the Ideas page' },
         { keys: ['alt', 'G'], label: 'Sorting: open a link in the idea' },
         { keys: ['mod', 'enter'], label: 'Voice idea: play or pause the selection' },

@@ -1,7 +1,6 @@
 <svelte:options immutable />
 
 <script context="module" lang="ts">
-  import type { RowSelection } from './rowSelection'
   import type { TreeEditorSelection } from './treeEditorSelection'
   // Where each project's details were left, so reopening them picks up there.
   const savedPlaces = new Map<string, { selection: TreeEditorSelection | null; detailsScroll: number; tasksScroll: number }>()
@@ -11,43 +10,23 @@
   import { isTauri } from '@tauri-apps/api/core'
   import { confirm as confirmDialog } from '@tauri-apps/plugin-dialog'
   import { tick } from 'svelte'
-  import type { Id, ListTemplate, Metric, MoveDirection, MovePlacement, Note, Project } from './types'
+  import type { Project } from './types'
   import { plannerStore } from './store'
   import OverlayModal from './OverlayModal.svelte'
   import ColorSwatches from './ColorSwatches.svelte'
   import { MODE_COLORS } from './situate/core'
-  import PlanItemEditor from './PlanItemEditor.svelte'
+  import RootTaskEditor, { type TaskTreeContext } from './RootTaskEditor.svelte'
   import { showCaretOnResize } from './showCaretOnResize'
   import { captureTreeEditorSelection, restoreTreeEditorSelection } from './treeEditorSelection'
   import { projectRootTask } from './projectTasks'
-  import { buildItemTimeWarnings, type ItemLink } from './planner'
+  import type { ItemLink } from './planner'
   import { formatProjectTimestamp, isProjectActive, projectStartedAt } from './projects'
 
   export let project: Project
   export let onClose: () => void
   export let onOpenLink: (link: ItemLink) => void
-  export let selection: {
-    ids: RowSelection
-    dragging: boolean
-    onPointerDown: (itemId: Id, event: PointerEvent) => void
-    onPointerMove: (event: PointerEvent) => void
-    onPointerEnter: (itemId: Id) => void
-    onMobileStart: (itemId: Id) => void
-    onMobileToggle: (itemId: Id) => void
-    onShiftArrow: (itemId: Id, direction: MoveDirection) => void
-    toggleDone: (projectId: Id) => boolean | null
-  }
-  export let moveItem: (projectId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) => void
-  export let moveItemWithinLevel: (projectId: Id, itemId: Id, direction: MoveDirection) => boolean | void
-  export let onCopyItem: (projectId: Id, itemId: Id) => void
-  export let onPasteItem: (projectId: Id, itemId: Id) => void | Promise<void>
-  export let onCutItem: (projectId: Id, itemId: Id) => void
-  export let mobile = false
+  export let taskTree: TaskTreeContext
   export let allowPageNavigation = false
-  export let listTemplates: ListTemplate[] = []
-  export let metrics: Metric[] = []
-  export let notes: Note[] = []
-  const tasks = plannerStore.projectTasks
 
   $: root = projectRootTask(project)
   $: active = isProjectActive(project)
@@ -101,11 +80,6 @@
       },
     }
   }
-  async function addTask(projectId: Id) {
-    const itemId = tasks.addRootPlanItem(projectId)
-    await tick()
-    document.querySelector<HTMLElement>(`.project-tasks [data-plan-text-focus-target-id="${CSS.escape(itemId)}"]`)?.focus()
-  }
   function activate(project: Project, active: boolean) {
     plannerStore.setProjectActive(project.id, active)
     onClose()
@@ -136,45 +110,7 @@
 >
   <div class="project-details" id={'project-details-' + project.id} style:--project-color={project.color} use:rememberPlace>
     <div class="project-tasks" data-plan-item-scope={project.id} use:focusNameAtEnd use:showCaretOnResize>
-      <PlanItemEditor
-        item={root}
-        allItems={root.children}
-        timeWarnings={buildItemTimeWarnings(root.children)}
-        planId={project.id}
-        patchItem={tasks.patchPlanItem}
-        patchItems={tasks.patchPlanItems}
-        patchItemsDone={tasks.patchPlanItemsDone}
-        toggleSelectedDone={selection.toggleDone}
-        splitItem={tasks.splitPlanItem}
-        backspaceItemAtStart={tasks.backspacePlanItemAtStart}
-        deleteItem={tasks.deletePlanItem}
-        deleteItemPreservingChildren={tasks.deletePlanItemPreservingChildren}
-        {moveItem}
-        {moveItemWithinLevel}
-        outdentItem={tasks.outdentPlanItem}
-        historyRevision={$plannerStore.historyRevision}
-        selectedItemIds={selection.ids}
-        selectionDragging={selection.dragging}
-        {mobile}
-        mobileSelectionMode={mobile && selection.ids.size > 0}
-        onSelectionPointerDown={selection.onPointerDown}
-        onSelectionPointerMove={selection.onPointerMove}
-        onSelectionPointerEnter={selection.onPointerEnter}
-        onMobileSelectionStart={selection.onMobileStart}
-        onMobileSelectionToggle={selection.onMobileToggle}
-        onTextShiftArrow={selection.onShiftArrow}
-        {onCopyItem}
-        {onPasteItem}
-        {onCutItem}
-        {listTemplates}
-        {metrics}
-        {notes}
-        {onOpenLink}
-        projectName
-        hideTime
-        collapsible
-      />
-      <button class="add-row" type="button" on:click={() => addTask(project.id)}>+ Add item</button>
+      <RootTaskEditor {root} actions={plannerStore.projectTasks} context={taskTree} {onOpenLink} projectName />
     </div>
     <ColorSwatches colors={MODE_COLORS} value={project.color} onSelect={(color) => plannerStore.setProjectColor(project.id, color)} />
     {#if project.archived}

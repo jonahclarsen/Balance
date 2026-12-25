@@ -110,7 +110,9 @@
   // Idea rows have no schedule: no time pill, add-time button or time menu entries.
   export let hideTime = false
   export let placeholder = 'Plan item'
-  // A project's name: one line, and it can't be moved or removed.
+  // The tree's one top-level task, which can't be moved or removed.
+  export let fixed = false
+  // A project's name keeps to one line.
   export let projectName = false
 
   // Rows are keyed by item, so the ID never changes.
@@ -794,8 +796,13 @@
     }
   }
 
+  // The page behind a dialog can show the same task in another tree.
+  function treeElements(selector: string) {
+    return document.querySelectorAll<HTMLDivElement>(`[data-item-container-id="${CSS.escape(planId)}"] ${selector}`)
+  }
+
   function focusItemTextInput(itemId: Id, position: 'start' | 'end' = 'end') {
-    for (const target of document.querySelectorAll<HTMLDivElement>('[data-plan-text-focus-target]')) {
+    for (const target of treeElements('[data-plan-text-focus-target]')) {
       if (target.dataset.planTextFocusTargetId === itemId && !target.closest('[hidden], [inert]')) {
         focusTextTarget(target, position)
         return
@@ -804,7 +811,7 @@
   }
 
   function focusItemTextInputAtOffset(itemId: Id, offset: number) {
-    for (const input of document.querySelectorAll<HTMLDivElement>('[data-plan-text-input]')) {
+    for (const input of treeElements('[data-plan-text-input]')) {
       if (input.dataset.planTextInputId === itemId && !input.closest('[hidden], [inert]')) {
         focusTextInputAtOffset(input, offset)
         return
@@ -972,7 +979,7 @@
   wholeRowSelection={mobileSelectionMode}
   interactive={!locked}
   showSelectionHandle={!mobile}
-  movable={!projectName}
+  movable={!fixed}
   {moveItem}
   {externalDrop}
   {onSelectionPointerDown}
@@ -1146,7 +1153,7 @@
             }}>Copy link</button>
             <button type="button" role="menuitem" on:click|stopPropagation={copyTask}>Copy</button>
             <button type="button" role="menuitem" on:click|stopPropagation={pasteTask}>Paste</button>
-            {#if !projectName}
+            {#if !fixed}
               <button type="button" role="menuitem" on:click|stopPropagation={cutTask}>Cut</button>
               {#if onMoveToIdeas}
                 <button type="button" role="menuitem" on:click|stopPropagation={moveTaskToIdeas}>Move to Proposition Party</button>

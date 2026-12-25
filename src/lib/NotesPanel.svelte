@@ -65,6 +65,7 @@
 
   let titleElement: HTMLTextAreaElement | null = null
   let documentElement: HTMLElement | null = null
+  let noteTopElement: HTMLElement | null = null
 
   let editableNoteId: Id | null = null
   function showEditableNote(noteId: Id | null) {
@@ -538,6 +539,7 @@
     resizeObserver.observe(scroller)
     resizeObserver.observe(node)
     if (noteEditorHostElement) resizeObserver.observe(noteEditorHostElement)
+    if (noteTopElement) resizeObserver.observe(noteTopElement)
     scheduleVisibilityUpdate()
 
     return {
@@ -696,6 +698,21 @@
   function trackPaneWidth(node: HTMLElement) {
     const observer = new ResizeObserver(([entry]) => { narrowPane = entry.contentRect.width < NARROW_PANE_WIDTH })
     observer.observe(node)
+    return { destroy: () => observer.disconnect() }
+  }
+
+  // Outside IMAX the title rows stay above the scrolling text, with the toolbar
+  // right below them. Rows that would fill the pane (a very long title) scroll away.
+  const MAX_PINNED_TOP_SHARE = 0.4
+  let noteTopHeight = 0
+  let noteTopPinned = false
+  function trackNoteTop(node: HTMLElement) {
+    const observer = new ResizeObserver(() => {
+      noteTopHeight = node.offsetHeight
+      noteTopPinned = noteTopHeight > 0 && noteTopHeight <= (documentElement?.clientHeight ?? 0) * MAX_PINNED_TOP_SHARE
+    })
+    observer.observe(node)
+    if (documentElement) observer.observe(documentElement)
     return { destroy: () => observer.disconnect() }
   }
 
@@ -859,79 +876,81 @@
     </div>
 
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-  <section on:click={writeAtEnd} data-balance-link={selectedNote ? `balance://note/${selectedNote.id}` : undefined} bind:this={documentElement} class="note-document" aria-label="Note" use:externalNotePaste={`${selectedNoteId}:${trashOpen}`}>
+  <section on:click={writeAtEnd} data-balance-link={selectedNote ? `balance://note/${selectedNote.id}` : undefined} bind:this={documentElement} class="note-document" class:top-pinned={noteTopPinned} style:--note-top-height={`${noteTopHeight}px`} aria-label="Note" use:externalNotePaste={`${selectedNoteId}:${trashOpen}`}>
     {#if selectedNote}
-      <header class="note-document-head">
-        {#if trashOpen}
-          <h1 class="note-title note-trashed-title">{selectedNote.title.trim() || 'Untitled note'}</h1>
-        {:else}
-          <textarea bind:this={titleElement} id={`note-title${paneId}`} class="note-title" rows="1" value={selectedNote.title} use:autoSizeTitle={selectedNote.title} placeholder="Untitled note" aria-label="Note title" on:input={(event) => onRename(selectedNote!.id, event.currentTarget.value)} on:keydown={handleTitleKeydown}></textarea>
-        {/if}
-        {#if !phone}{@render noteActions(selectedNote)}{/if}
-        {#if resurfacePickerOpen && !trashOpen}
-          <div class="note-resurface-picker">
-            <div class="note-resurface-choices" role="group" aria-labelledby={`note-resurface-every${paneId}`}>
-              <span id={`note-resurface-every${paneId}`} class="note-resurface-every">Resurface every</span>
-              {#each [null, ...NOTE_RESURFACE_CHOICES] as days (days ?? 'off')}
-                <button type="button" class:primary={days === resurfaceDays} aria-pressed={days === resurfaceDays} on:click={() => chooseResurfacing(days)}>{days === null ? 'Off' : resurfaceLabel(days)}</button>
-              {/each}
-            </div>
-            {#if resurfaceDays !== null}
-              <textarea
-                class="note-resurface-reason"
-                rows="1"
-                placeholder="Why resurface it?"
-                aria-label="Resurface reason"
-                value={resurfaceRecord?.reason ?? ''}
-                use:autoGrow={resurfaceRecord?.reason ?? ''}
-                on:input={(event) => onSetResurfacingReason(selectedNote!.id, event.currentTarget.value)}
-              ></textarea>
-            {/if}
-          </div>
-        {/if}
-        {#if !phone}{@render noteWordCount()}{/if}
-      </header>
-
-      {#if !trashOpen && selectedVersions.length > 1}
-        <div class="note-version-tabs" role="tablist" aria-label="Versions">
-          {#each selectedVersions as version, index (version.id)}
-            {@const label = noteVersionLabel(version, selectedVersions)}
-            <div class="note-version-tab" class:active={version.id === selectedNote.id}>
-              {#if renamingVersionId === version.id}
-                <input
-                  class="note-version-name"
-                  bind:value={versionNameDraft}
-                  aria-label="Version name"
-                  use:selectVersionInput
-                  on:keydown={handleVersionNameKeydown}
-                  on:blur={() => finishRenamingVersion(true)}
-                />
-              {:else}
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={version.id === selectedNote.id}
-                  tabindex={version.id === selectedNote.id ? 0 : -1}
-                  title="Double-click to rename"
-                  data-note-version-tab={version.id}
-                  data-balance-link={`balance://note/${version.id}`}
-                  on:click={() => onSelect(version.id)}
-                  on:dblclick={() => startRenamingVersion(version)}
-                  on:keydown={(event) => handleVersionTabKeydown(event, index)}
-                >{label}</button>
-                <button
-                  class="note-version-close"
-                  type="button"
-                  aria-label={`Bin ${label}`}
-                  title={`Move ${label} to the Bin`}
-                  on:click={() => trashVersion(version.id)}
-                >×</button>
+      <div class="note-document-top" bind:this={noteTopElement} use:trackNoteTop>
+        <header class="note-document-head">
+          {#if trashOpen}
+            <h1 class="note-title note-trashed-title">{selectedNote.title.trim() || 'Untitled note'}</h1>
+          {:else}
+            <textarea bind:this={titleElement} id={`note-title${paneId}`} class="note-title" rows="1" value={selectedNote.title} use:autoSizeTitle={selectedNote.title} placeholder="Untitled note" aria-label="Note title" on:input={(event) => onRename(selectedNote!.id, event.currentTarget.value)} on:keydown={handleTitleKeydown}></textarea>
+          {/if}
+          {#if !phone}{@render noteActions(selectedNote)}{/if}
+          {#if resurfacePickerOpen && !trashOpen}
+            <div class="note-resurface-picker">
+              <div class="note-resurface-choices" role="group" aria-labelledby={`note-resurface-every${paneId}`}>
+                <span id={`note-resurface-every${paneId}`} class="note-resurface-every">Resurface every</span>
+                {#each [null, ...NOTE_RESURFACE_CHOICES] as days (days ?? 'off')}
+                  <button type="button" class:primary={days === resurfaceDays} aria-pressed={days === resurfaceDays} on:click={() => chooseResurfacing(days)}>{days === null ? 'Off' : resurfaceLabel(days)}</button>
+                {/each}
+              </div>
+              {#if resurfaceDays !== null}
+                <textarea
+                  class="note-resurface-reason"
+                  rows="1"
+                  placeholder="Why resurface it?"
+                  aria-label="Resurface reason"
+                  value={resurfaceRecord?.reason ?? ''}
+                  use:autoGrow={resurfaceRecord?.reason ?? ''}
+                  on:input={(event) => onSetResurfacingReason(selectedNote!.id, event.currentTarget.value)}
+                ></textarea>
               {/if}
             </div>
-          {/each}
-          <button class="note-version-add" type="button" aria-label="New version" title="Start another version from a copy of this one" on:click={addVersion}>+</button>
-        </div>
-      {/if}
+          {/if}
+          {#if !phone}{@render noteWordCount()}{/if}
+        </header>
+
+        {#if !trashOpen && selectedVersions.length > 1}
+          <div class="note-version-tabs" role="tablist" aria-label="Versions">
+            {#each selectedVersions as version, index (version.id)}
+              {@const label = noteVersionLabel(version, selectedVersions)}
+              <div class="note-version-tab" class:active={version.id === selectedNote.id}>
+                {#if renamingVersionId === version.id}
+                  <input
+                    class="note-version-name"
+                    bind:value={versionNameDraft}
+                    aria-label="Version name"
+                    use:selectVersionInput
+                    on:keydown={handleVersionNameKeydown}
+                    on:blur={() => finishRenamingVersion(true)}
+                  />
+                {:else}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={version.id === selectedNote.id}
+                    tabindex={version.id === selectedNote.id ? 0 : -1}
+                    title="Double-click to rename"
+                    data-note-version-tab={version.id}
+                    data-balance-link={`balance://note/${version.id}`}
+                    on:click={() => onSelect(version.id)}
+                    on:dblclick={() => startRenamingVersion(version)}
+                    on:keydown={(event) => handleVersionTabKeydown(event, index)}
+                  >{label}</button>
+                  <button
+                    class="note-version-close"
+                    type="button"
+                    aria-label={`Bin ${label}`}
+                    title={`Move ${label} to the Bin`}
+                    on:click={() => trashVersion(version.id)}
+                  >×</button>
+                {/if}
+              </div>
+            {/each}
+            <button class="note-version-add" type="button" aria-label="New version" title="Start another version from a copy of this one" on:click={addVersion}>+</button>
+          </div>
+        {/if}
+      </div>
 
       {#if trashOpen}
         <div class="note-trash-notice" role="status">

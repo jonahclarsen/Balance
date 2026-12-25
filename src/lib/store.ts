@@ -1083,9 +1083,166 @@ function createPlannerStore() {
     }, { ...options, entityOnly: true })
   }
 
-  function editTaskTree(action: string, projectId: Id, payload: object, edit: (items: PlanItem[]) => PlanItem[]) {
-    commitEntities(action, { projectId, ...payload }, (state) =>
-      updateProjectRecord(state, projectId, (project) => withEditedTasks(project, edit(projectTasks(project)))))
+  // Today's task actions for a tree under one fixed top-level task: a project's
+  // name or an idea. That task can be edited and checked but not moved, removed
+  // or joined by another, so anything put beside it becomes its first child.
+  function rootedTaskActions(kind: 'project' | 'idea', tree: RootedTree) {
+    const idKey = `${kind}Id`
+    const currentRoot = (rootId: Id) => tree.root(get(store), rootId)
+    const edit = (action: string, rootId: Id, payload: object, update: (items: PlanItem[]) => PlanItem[], options?: CommitOptions) =>
+      commitEntities(action, { [idKey]: rootId, ...payload }, (state) => tree.editChildren(state, rootId, update), options)
+
+    const actions = {
+      patchPlanItem(rootId: Id, itemId: Id, patch: Partial<Omit<PlanItem, 'id' | 'children'>>, options: TextChangeOptions = {}) {
+        const isTextPatch = 'text' in patch || 'html' in patch
+        const mergeOptions =
+          options.mergeKey && options.mergeHistory !== false
+            ? { mergeKey: options.mergeKey, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
+            : isTextPatch && options.mergeHistory !== false
+              ? { mergeKey: `${kind}-task-text:${rootId}:${itemId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS }
+              : {}
+        commitEntities(`patch_${kind}_task`, { [idKey]: rootId, itemId, patch }, (state) =>
+          itemId === rootId ? tree.patchRoot(state, rootId, patch) : tree.editChildren(state, rootId, (children) => {
+            const items = updatePlanItem(children, itemId, (item) => applyPatch(item, patch))
+            return patch.done ? completeTasks(items, [itemId]) : items
+          }), mergeOptions)
+      },
+
+      patchPlanItems(rootId: Id, patches: ItemPatch<Omit<PlanItem, 'id' | 'children' | 'done'>>[], options: TextChangeOptions = {}) {
+        const ids = patches.map(({ itemId }) => itemId)
+        edit(`patch_${kind}_tasks`, rootId, { itemIds: ids }, (items) => patches.reduce((current, { itemId, patch }) =>
+          updatePlanItem(current, itemId, (item) => applyPatch(item, patch)), items), multiItemMergeOptions(ids, options))
+      },
+
+      patchPlanItemsDone(rootId: Id, itemIds: Id[], done: boolean) {
+        if (itemIds.length === 0) return
+        commitEntities(`patch_${kind}_tasks_done`, { [idKey]: rootId, itemIds, done }, (state) => {
+          const next = tree.editChildren(state, rootId, (children) => {
+            const items = itemIds.reduce((current, itemId) => updatePlanItem(current, itemId, (item) => applyPatch(item, { done })), children)
+            return done ? completeTasks(items, itemIds) : items
+          })
+          return itemIds.includes(rootId) ? tree.patchRoot(next, rootId, { done }) : next
+        })
+      },
+
+      splitPlanItem(
+        rootId: Id,
+        itemId: Id,
+        before: Partial<Omit<PlanItem, 'id' | 'children'>>,
+        after: { html: string; text: string },
+        preserveChildren = false,
+      ) {
+        const emptyItem = !(before.text ?? '').trim() && !after.text.trim()
+        const placement = emptyItem ? 'after' : splitPlacementForBeforeText(before)
+        const patch = placement === 'before' ? after : before
+        const inserted = placement === 'before' ? before : after
+        const newItem = { ...createPlanItem(inserted.text ?? ''), html: inserted.html ?? '' }
+        commitEntities(`split_${kind}_task`, { [idKey]: rootId, itemId, newItem }, (state) => {
+          if (itemId === rootId) return tree.editChildren(tree.patchRoot(state, rootId, patch), rootId, (items) => [newItem, ...items])
+          const moveChildren = !preserveChildren && shouldMoveChildrenToSplitItem(before, after)
+          return tree.editChildren(state, rootId, (items) => splitPlanItem(items, itemId, patch, newItem, placement, moveChildren))
+        })
+        return newItem.id
+      },
+
+      addRootPlanItem(rootId: Id) {
+        const item = createPlanItem()
+        edit(`add_${kind}_task`, rootId, { item }, (items) => [...items, item])
+        return item.id
+      },
+
+      deletePlanItem(rootId: Id, itemId: Id) {
+        actions.deletePlanItems(rootId, [itemId])
+      },
+
+      deletePlanItemPreservingChildren(rootId: Id, itemId: Id) {
+        if (itemId === rootId) return
+        edit(`delete_${kind}_task_preserving_children`, rootId, { itemId }, (items) =>
+          completeParentsAfterPlanItemRemoval(items, deletePlanItemPreservingChildren(items, itemId), [itemId], []))
+      },
+
+      backspacePlanItemAtStart(rootId: Id, itemId: Id): { focusItemId: Id; focusOffset: number } | null {
+        if (deferHistoryAction(() => actions.backspacePlanItemAtStart(rootId, itemId))) return null
+        const current = currentRoot(rootId)
+        if (!current || itemId === rootId) return null
+        const result = backspacePlanItemAtStartInTree([current], itemId)
+        const root = result?.items[0]
+        if (!result || root?.id !== rootId) return null
+        const removedId = result.operation.action === 'delete_previous' ? result.operation.previousId : itemId
+        commitEntities(`backspace_${kind}_task`, { [idKey]: rootId, itemId }, (state) => {
+          const renamed = root.text === current.text && root.html === current.html
+            ? state : tree.patchRoot(state, rootId, { text: root.text, html: root.html })
+          return tree.editChildren(renamed, rootId, () => completeParentsAfterPlanItemRemoval(current.children, root.children, [removedId], []))
+        })
+        return { focusItemId: result.focusItemId, focusOffset: result.focusOffset }
+      },
+
+      copyPlanItems(rootId: Id, itemIds: Id[]) {
+        const root = currentRoot(rootId)
+        return root ? copyPlanItemsFromTree([root], itemIds) : []
+      },
+
+      cutPlanItems(rootId: Id, itemIds: Id[]) {
+        const copied = actions.copyPlanItems(rootId, itemIds.filter((id) => id !== rootId))
+        actions.deletePlanItems(rootId, copied.map(({ id }) => id))
+        return copied
+      },
+
+      deletePlanItems(rootId: Id, itemIds: Id[]) {
+        const ids = actions.copyPlanItems(rootId, itemIds.filter((id) => id !== rootId)).map(({ id }) => id)
+        if (ids.length === 0) return []
+        edit(`delete_${kind}_tasks`, rootId, { itemIds: ids }, (items) =>
+          completeParentsAfterPlanItemRemoval(items, deletePlanItems(items, ids), ids, []))
+        return ids
+      },
+
+      pastePlanItems(rootId: Id, itemsToPaste: PlanItem[], targetId: Id | null, placement: MovePlacement | 'replace') {
+        if (itemsToPaste.length === 0) return []
+        const pasted = clonePlanItemsForPaste(itemsToPaste)
+        edit(`paste_${kind}_tasks`, rootId, { targetId, placement, itemIds: pasted.map(({ id }) => id) }, (items) =>
+          targetId === rootId ? [...pasted, ...items] : pastePlanItemsIntoTree(items, pasted, targetId, placement))
+        return pasted.map(({ id }) => id)
+      },
+
+      movePlanItem(rootId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) {
+        actions.movePlanItems(rootId, [sourceId], targetId, placement)
+      },
+
+      movePlanItems(rootId: Id, sourceIds: Id[], targetId: Id, placement: MovePlacement) {
+        if (sourceIds.length === 0 || sourceIds.includes(targetId) || sourceIds.includes(rootId)) return
+        edit(`move_${kind}_tasks`, rootId, { sourceIds, targetId, placement }, (children) => {
+          let items = children
+          sourceIds.forEach((sourceId, index) => {
+            if (index > 0) items = movePlanItem(items, sourceId, sourceIds[index - 1]!, 'after')
+            else if (targetId !== rootId) items = movePlanItem(items, sourceId, targetId, placement)
+            else if (placement === 'inside') items = movePlanItem([{ ...createPlanItem(), id: rootId, children: items }], sourceId, rootId, 'inside')[0]!.children
+            else if (items[0] && items[0].id !== sourceId) items = movePlanItem(items, sourceId, items[0].id, 'before')
+          })
+          return items
+        })
+      },
+
+      movePlanItemWithinLevel(rootId: Id, itemId: Id, direction: MoveDirection) {
+        edit(`move_${kind}_task_within_level`, rootId, { itemId, direction }, (items) => movePlanItemWithinLevel(items, itemId, direction))
+      },
+
+      movePlanItemsWithinLevel(rootId: Id, itemIds: Id[], direction: MoveDirection) {
+        edit(`move_${kind}_tasks_within_level`, rootId, { itemIds, direction }, (items) => movePlanItemsWithinLevel(items, itemIds, direction))
+      },
+
+      outdentPlanItem(rootId: Id, itemId: Id) {
+        edit(`outdent_${kind}_task`, rootId, { itemId }, (items) => outdentPlanItemInTree(items, itemId))
+      },
+
+      indentPlanItems(rootId: Id, itemIds: Id[]) {
+        edit(`indent_${kind}_tasks`, rootId, { itemIds }, (items) => indentPlanItemsInTree(items, itemIds))
+      },
+
+      outdentPlanItems(rootId: Id, itemIds: Id[]) {
+        edit(`outdent_${kind}_tasks`, rootId, { itemIds }, (items) => outdentPlanItemsInTree(items, itemIds))
+      },
+    }
+    return actions
   }
 
   let imageMoveEdits: { type: string; payload: unknown; mutate: Mutator }[] | null = null
@@ -2391,183 +2548,8 @@ function createPlannerStore() {
         updateProjectRecord(state, projectId, (project) => withProjectStatus(project, status, nowISO())))
     },
 
-    // Today's task actions for a project's tree. Its name is the one top-level
-    // task: it can be renamed and checked but not moved, removed or joined by
-    // another, so anything put beside it becomes its first task.
-    projectTasks: {
-      patchPlanItem(projectId: Id, itemId: Id, patch: Partial<Omit<PlanItem, 'id' | 'children'>>, options: TextChangeOptions = {}) {
-        const isTextPatch = 'text' in patch || 'html' in patch
-        const mergeOptions =
-          options.mergeKey && options.mergeHistory !== false
-            ? { mergeKey: options.mergeKey, mergeWindowMs: options.mergeWindowMs ?? TEXT_MERGE_WINDOW_MS }
-            : isTextPatch && options.mergeHistory !== false
-              ? { mergeKey: `project-task-text:${projectId}:${itemId}`, mergeWindowMs: TEXT_MERGE_WINDOW_MS }
-              : {}
-        commitEntities('patch_project_task', { projectId, itemId, patch }, (state) =>
-          updateProjectRecord(state, projectId, (project) => {
-            if (itemId !== projectId) {
-              const items = updatePlanItem(projectTasks(project), itemId, (item) => applyPatch(item, patch))
-              return withEditedTasks(project, patch.done ? completeTasks(items, [itemId]) : items)
-            }
-            const name = patch.text?.trim()
-            const renamed = name ? applyPatch(project, { name, nameHtml: patch.html ?? escapeHTML(name) }) : project
-            const touched = renamed === project ? project : { ...renamed, updatedAt: nowISO() }
-            return patch.done === undefined ? touched : withProjectDone(touched, patch.done)
-          }), mergeOptions)
-      },
-
-      patchPlanItems(projectId: Id, patches: ItemPatch<Omit<PlanItem, 'id' | 'children' | 'done'>>[], options: TextChangeOptions = {}) {
-        const ids = patches.map(({ itemId }) => itemId)
-        commitEntities('patch_project_tasks', { projectId, itemIds: ids }, (state) =>
-          updateProjectRecord(state, projectId, (project) => withEditedTasks(project, patches.reduce((tree, { itemId, patch }) =>
-            updatePlanItem(tree, itemId, (item) => applyPatch(item, patch)), projectTasks(project)))), multiItemMergeOptions(ids, options))
-      },
-
-      patchPlanItemsDone(projectId: Id, itemIds: Id[], done: boolean) {
-        if (itemIds.length === 0) return
-        commitEntities('patch_project_tasks_done', { projectId, itemIds, done }, (state) =>
-          updateProjectRecord(state, projectId, (project) => {
-            const items = itemIds.reduce((current, itemId) => updatePlanItem(current, itemId, (item) => applyPatch(item, { done })), projectTasks(project))
-            const next = withEditedTasks(project, done ? completeTasks(items, itemIds) : items)
-            return itemIds.includes(projectId) ? withProjectDone(next, done) : next
-          }))
-      },
-
-      splitPlanItem(
-        projectId: Id,
-        itemId: Id,
-        before: Partial<Omit<PlanItem, 'id' | 'children'>>,
-        after: { html: string; text: string },
-        preserveChildren = false,
-      ) {
-        const emptyItem = !(before.text ?? '').trim() && !after.text.trim()
-        const placement = emptyItem ? 'after' : splitPlacementForBeforeText(before)
-        const patch = placement === 'before' ? after : before
-        const inserted = placement === 'before' ? before : after
-        const newItem = { ...createPlanItem(inserted.text ?? ''), html: inserted.html ?? '' }
-        commitEntities('split_project_task', { projectId, itemId, newItem }, (state) =>
-          updateProjectRecord(state, projectId, (project) => {
-            if (itemId === projectId) {
-              const name = patch.text?.trim()
-              const renamed = name ? { ...project, name, nameHtml: patch.html ?? escapeHTML(name) } : project
-              return withEditedTasks(renamed, [newItem, ...projectTasks(project)])
-            }
-            const moveChildren = !preserveChildren && shouldMoveChildrenToSplitItem(before, after)
-            return withEditedTasks(project, splitPlanItem(projectTasks(project), itemId, patch, newItem, placement, moveChildren))
-          }))
-        return newItem.id
-      },
-
-      addRootPlanItem(projectId: Id) {
-        const item = createPlanItem()
-        commitEntities('add_project_task', { projectId, item }, (state) =>
-          updateProjectRecord(state, projectId, (project) => withEditedTasks(project, [...projectTasks(project), item])))
-        return item.id
-      },
-
-      deletePlanItem(projectId: Id, itemId: Id) {
-        plannerStore.projectTasks.deletePlanItems(projectId, [itemId])
-      },
-
-      deletePlanItemPreservingChildren(projectId: Id, itemId: Id) {
-        if (itemId === projectId) return
-        commitEntities('delete_project_task_preserving_children', { projectId, itemId }, (state) =>
-          updateProjectRecord(state, projectId, (project) => {
-            const items = projectTasks(project)
-            return withEditedTasks(project, completeParentsAfterPlanItemRemoval(items, deletePlanItemPreservingChildren(items, itemId), [itemId], []))
-          }))
-      },
-
-      backspacePlanItemAtStart(projectId: Id, itemId: Id) {
-        if (deferHistoryAction(() => plannerStore.projectTasks.backspacePlanItemAtStart(projectId, itemId))) return null
-        const project = get(store).projects.find(({ id }) => id === projectId)
-        if (!project || itemId === projectId) return null
-        const result = backspacePlanItemAtStartInTree([projectRootTask(project)], itemId)
-        const root = result?.items[0]
-        if (!result || root?.id !== projectId) return null
-        const removedId = result.operation.action === 'delete_previous' ? result.operation.previousId : itemId
-        commitEntities('backspace_project_task', { projectId, itemId }, (state) =>
-          updateProjectRecord(state, projectId, (current) => {
-            const items = completeParentsAfterPlanItemRemoval(projectTasks(project), root.children, [removedId], [])
-            return withEditedTasks(applyPatch(current, { name: root.text, nameHtml: root.html }), items)
-          }))
-        return { focusItemId: result.focusItemId, focusOffset: result.focusOffset }
-      },
-
-      copyPlanItems(projectId: Id, itemIds: Id[]) {
-        const project = get(store).projects.find(({ id }) => id === projectId)
-        return project ? copyPlanItemsFromTree([projectRootTask(project)], itemIds) : []
-      },
-
-      cutPlanItems(projectId: Id, itemIds: Id[]) {
-        const copied = plannerStore.projectTasks.copyPlanItems(projectId, itemIds.filter((id) => id !== projectId))
-        plannerStore.projectTasks.deletePlanItems(projectId, copied.map(({ id }) => id))
-        return copied
-      },
-
-      deletePlanItems(projectId: Id, itemIds: Id[]) {
-        const ids = plannerStore.projectTasks.copyPlanItems(projectId, itemIds.filter((id) => id !== projectId)).map(({ id }) => id)
-        if (ids.length === 0) return []
-        commitEntities('delete_project_tasks', { projectId, itemIds: ids }, (state) =>
-          updateProjectRecord(state, projectId, (project) => {
-            const items = projectTasks(project)
-            return withEditedTasks(project, completeParentsAfterPlanItemRemoval(items, deletePlanItems(items, ids), ids, []))
-          }))
-        return ids
-      },
-
-      pastePlanItems(projectId: Id, itemsToPaste: PlanItem[], targetId: Id | null, placement: MovePlacement | 'replace') {
-        if (itemsToPaste.length === 0) return []
-        const pasted = clonePlanItemsForPaste(itemsToPaste)
-        commitEntities('paste_project_tasks', { projectId, targetId, placement, itemIds: pasted.map(({ id }) => id) }, (state) =>
-          updateProjectRecord(state, projectId, (project) => {
-            const items = projectTasks(project)
-            return withEditedTasks(project, targetId === projectId
-              ? [...pasted, ...items]
-              : pastePlanItemsIntoTree(items, pasted, targetId, placement))
-          }))
-        return pasted.map(({ id }) => id)
-      },
-
-      movePlanItem(projectId: Id, sourceId: Id, targetId: Id, placement: MovePlacement) {
-        plannerStore.projectTasks.movePlanItems(projectId, [sourceId], targetId, placement)
-      },
-
-      movePlanItems(projectId: Id, sourceIds: Id[], targetId: Id, placement: MovePlacement) {
-        if (sourceIds.length === 0 || sourceIds.includes(targetId) || sourceIds.includes(projectId)) return
-        commitEntities('move_project_tasks', { projectId, sourceIds, targetId, placement }, (state) =>
-          updateProjectRecord(state, projectId, (project) => {
-            let items = projectTasks(project)
-            sourceIds.forEach((sourceId, index) => {
-              if (index > 0) items = movePlanItem(items, sourceId, sourceIds[index - 1]!, 'after')
-              else if (targetId !== projectId) items = movePlanItem(items, sourceId, targetId, placement)
-              else if (placement === 'inside') items = movePlanItem([{ ...projectRootTask(project), children: items }], sourceId, projectId, 'inside')[0]!.children
-              else if (items[0] && items[0].id !== sourceId) items = movePlanItem(items, sourceId, items[0].id, 'before')
-            })
-            return withEditedTasks(project, items)
-          }))
-      },
-
-      movePlanItemWithinLevel(projectId: Id, itemId: Id, direction: MoveDirection) {
-        editTaskTree('move_project_task_within_level', projectId, { itemId, direction }, (items) => movePlanItemWithinLevel(items, itemId, direction))
-      },
-
-      movePlanItemsWithinLevel(projectId: Id, itemIds: Id[], direction: MoveDirection) {
-        editTaskTree('move_project_tasks_within_level', projectId, { itemIds, direction }, (items) => movePlanItemsWithinLevel(items, itemIds, direction))
-      },
-
-      outdentPlanItem(projectId: Id, itemId: Id) {
-        editTaskTree('outdent_project_task', projectId, { itemId }, (items) => outdentPlanItemInTree(items, itemId))
-      },
-
-      indentPlanItems(projectId: Id, itemIds: Id[]) {
-        editTaskTree('indent_project_tasks', projectId, { itemIds }, (items) => indentPlanItemsInTree(items, itemIds))
-      },
-
-      outdentPlanItems(projectId: Id, itemIds: Id[]) {
-        editTaskTree('outdent_project_tasks', projectId, { itemIds }, (items) => outdentPlanItemsInTree(items, itemIds))
-      },
-    },
+    projectTasks: rootedTaskActions('project', projectTree),
+    ideaTasks: rootedTaskActions('idea', ideaTree),
 
     migrateProjectSelections() {
       if (!get(store).projects.some(needsProjectSelectionMigration)) return
@@ -4365,6 +4347,49 @@ function withProjectStatus(project: Project, status: ProjectStatus, timestamp: s
     ...(status === 'archived' ? { archivedAt: project.archivedAt ?? timestamp } : {}),
     updatedAt: timestamp,
   }
+}
+
+// How a tree under one fixed top-level task is read and written.
+type RootedTree = {
+  root: (state: AppState, rootId: Id) => PlanItem | undefined
+  patchRoot: (state: AppState, rootId: Id, patch: Partial<Pick<PlanItem, 'text' | 'html' | 'done'>>) => AppState
+  editChildren: (state: AppState, rootId: Id, edit: (items: PlanItem[]) => PlanItem[]) => AppState
+}
+
+const projectTree: RootedTree = {
+  root(state, projectId) {
+    const project = state.projects.find(({ id }) => id === projectId)
+    return project && projectRootTask(project)
+  },
+  patchRoot: (state, projectId, patch) => updateProjectRecord(state, projectId, (project) => {
+    const name = patch.text?.trim()
+    const renamed = name ? applyPatch(project, { name, nameHtml: patch.html ?? escapeHTML(name) }) : project
+    const touched = renamed === project ? project : { ...renamed, updatedAt: nowISO() }
+    return patch.done === undefined ? touched : withProjectDone(touched, patch.done)
+  }),
+  editChildren: (state, projectId, edit) =>
+    updateProjectRecord(state, projectId, (project) => withEditedTasks(project, edit(projectTasks(project)))),
+}
+
+const ideaTree: RootedTree = {
+  root: (state, ideaId) => findIdea(state.ideaBuckets, ideaId)?.item,
+  // An idea keeps its text rather than going blank.
+  patchRoot: (state, ideaId, { text, html, done }) => updateIdea(state, ideaId, (idea) => applyPatch(idea, {
+    ...(text !== undefined && hasTextOrImage(text, html ?? '') ? { text, html: html ?? escapeHTML(text) } : {}),
+    ...(done === undefined ? {} : { done }),
+  })),
+  editChildren: (state, ideaId, edit) => updateIdea(state, ideaId, (idea) => {
+    const children = edit(idea.children)
+    return children === idea.children ? idea : { ...idea, children }
+  }),
+}
+
+function updateIdea(state: AppState, ideaId: Id, updater: (idea: IdeaItem) => IdeaItem): AppState {
+  const found = findIdea(state.ideaBuckets, ideaId)
+  if (!found) return state
+  const next = updater(found.item)
+  return next === found.item ? state : updateIdeaGroup(state, found.group.kind, (group) =>
+    ({ ...group, items: group.items.map((item) => item === found.item ? next : item) }))
 }
 
 function updatePlan(state: AppState, planId: Id, updater: (plan: DailyPlan) => DailyPlan): AppState {
