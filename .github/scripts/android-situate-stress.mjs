@@ -168,8 +168,11 @@ try {
       for (let i = 0; i < repeats * 5; i++) {
         const on = random() > 0.35; const target = random() > 0.4 ? blocked : allowed
         rules(on ? 'on' : 'off'); launch(target)
-        await waitFor(() => gate() === (on && target === blocked), `transition ${i}: ${target} ${on}`)
-        if (i % 7 === 0) { shell('input', 'keyevent', 'KEYCODE_HOME'); await stable(false, `Home ${i}`) }
+        const expected = on && target === blocked
+        await waitFor(() => gate() === expected, `transition ${i}: ${target} ${on}`)
+        // The previous transition's gate can still be fading out and satisfy the
+        // wait above, so confirm this transition's own state before going Home.
+        if (i % 7 === 0) { await stable(expected, `before Home ${i}`); shell('input', 'keyevent', 'KEYCODE_HOME'); await stable(false, `Home ${i}`) }
       }
     })
     await check('keyboard-does-not-replace-app-identity', async () => {
