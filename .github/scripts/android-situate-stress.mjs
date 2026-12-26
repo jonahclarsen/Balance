@@ -129,7 +129,7 @@ try {
       await restart(); await waitFor(gate, 'gate after blocker process restart')
     })
     await check('process-death-over-allowed-app', async () => {
-      launchPlanner()
+      rules('on'); launchPlanner()
       launch(allowed); await stable(false, 'allowed app before death')
       shell('kill', '-9', shell('pidof', pkg).split(' ')[0]); await stable(false, 'allowed app after death')
       launch(blocked); await waitFor(gate, 'blocking after restart')
