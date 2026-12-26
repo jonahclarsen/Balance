@@ -8,6 +8,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
+import { adbRoot } from './android-sync-profile-helpers.mjs'
 
 const packageName = process.env.BALANCE_TEST_PACKAGE ?? 'app.balance.local'
 const backgroundMs = 12_000
@@ -89,9 +90,7 @@ async function readClips(evaluate) {
 
 async function run() {
   // Root may start the service the way the notification's PendingIntent does.
-  adb(['root'])
-  await sleep(2_000)
-  adb(['wait-for-device'])
+  await adbRoot()
   adb(['install', '-r', 'balance-debug.apk'])
   adb(['shell', 'pm', 'clear', packageName])
   // Permissions that don't exist on an older Android fail harmlessly.

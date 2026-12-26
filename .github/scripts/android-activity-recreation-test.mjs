@@ -7,7 +7,7 @@ import { createWriteStream } from 'node:fs'
 import { writeFile, readFile } from 'node:fs/promises'
 import { createNetworkLossFixture } from './android-network-loss-fixture.mjs'
 import {
-  packageName, adb, sleep, waitFor, appPid, launchApp, connectDevTools,
+  packageName, adb, adbRoot, sleep, waitFor, appPid, launchApp, connectDevTools,
   waitForDatabaseReady, forceBackgroundJob,
 } from './android-sync-profile-helpers.mjs'
 import { lifecycleFixture as fixture, historyFixture } from './android-history-fixture.mjs'
@@ -179,8 +179,7 @@ async function evidence(label) {
   }
 }
 try {
-  adb(['root'])
-  adb(['wait-for-device'])
+  await adbRoot()
   adb(['install', '-r', 'balance-debug.apk'])
   adb(['shell', 'pm', 'clear', packageName])
   // Skip only the debug APK's two unrelated scratch benchmarks; do not warm up/reload startup.

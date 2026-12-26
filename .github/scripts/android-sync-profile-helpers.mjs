@@ -38,6 +38,17 @@ export async function waitFor(check, description, timeoutMs = 30_000, intervalMs
   throw new Error(`Timed out waiting for ${description}${lastError ? `: ${lastError}` : ''}`)
 }
 
+// Right after boot the emulator can drop the connection while adbd restarts
+// ("unable to connect for root: closed"), so ask until the shell really is root.
+export async function adbRoot(timeoutMs = 90_000, intervalMs = 2_000) {
+  await waitFor(() => {
+    if (adb(['shell', 'id', '-u'], { allowFailure: true }).trim() === '0') return true
+    adb(['root'])
+    adb(['wait-for-device'])
+    return adb(['shell', 'id', '-u']).trim() === '0'
+  }, 'adbd to restart as root', timeoutMs, intervalMs)
+}
+
 export function appPid() {
   return adb(['shell', 'pidof', packageName], { allowFailure: true }).trim().split(/\s+/)[0] || ''
 }

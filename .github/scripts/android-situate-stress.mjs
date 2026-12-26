@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { defaults, validate } from '../../src/lib/situate/core.ts'
+import { adbRoot } from './android-sync-profile-helpers.mjs'
 const pkg = 'app.balance.local'
 const service = `${pkg}/app.balance.local.SituateAccessibility`
 const blocked = 'app.balance.fixture.blocked'
@@ -91,8 +92,7 @@ async function restart() {
 }
 function random() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32 }
 try {
-  adb(['root'], { allowFailure: true })
-  await waitFor(() => adb(['shell', 'id', '-u'], { allowFailure: true }) === '0', 'rooted emulator after adbd restart', 30000)
+  await adbRoot()
   for (const apk of ['balance-debug.apk', 'situate-allowed.apk', 'situate-blocked.apk']) adb(['install', '-r', apk], { timeout: 60000 })
   shell('run-as', pkg, 'mkdir', '-p', 'files', 'no_backup', 'situate')
   rules('off'); launchPlanner()

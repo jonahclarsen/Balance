@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import {
-  packageName, adb, sleep, waitFor, appPid, launchApp, connectDevTools,
+  packageName, adb, adbRoot, sleep, waitFor, appPid, launchApp, connectDevTools,
 } from './android-sync-profile-helpers.mjs'
 import { historyFixture } from './android-history-fixture.mjs'
 
@@ -172,8 +172,7 @@ async function resumeAfterBackgroundChange(rate, index, sequence) {
 }
 
 try {
-  adb(['root'])
-  adb(['wait-for-device'])
+  await adbRoot()
   for (const service of ['wifi', 'data']) adb(['shell', 'svc', service, 'disable'])
   for (const [round, order] of rounds.entries()) {
     for (const build of order) {
