@@ -704,13 +704,17 @@
   let noteTopHeight = 0
   let noteTopPinned = false
   function trackNoteTop(node: HTMLElement) {
-    const observer = new ResizeObserver(() => {
+    let frame = 0
+    const measure = () => {
+      frame = 0
       noteTopHeight = node.offsetHeight
       noteTopPinned = noteTopHeight > 0 && noteTopHeight <= (documentElement?.clientHeight ?? 0) * MAX_PINNED_TOP_SHARE
-    })
+    }
+    // Pinning resizes observed elements, so apply it outside the observer's own pass.
+    const observer = new ResizeObserver(() => { frame ||= requestAnimationFrame(measure) })
     observer.observe(node)
     if (documentElement) observer.observe(documentElement)
-    return { destroy: () => observer.disconnect() }
+    return { destroy: () => { observer.disconnect(); cancelAnimationFrame(frame) } }
   }
 
   // A tap in the empty space under a note continues writing at its end.
