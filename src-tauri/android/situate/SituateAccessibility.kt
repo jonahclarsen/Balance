@@ -155,12 +155,20 @@ class SituateAccessibility : AccessibilityService() {
         val expected = generation
         val reportedPackage = foregroundPackage
         val reportedAt = System.currentTimeMillis() - SystemClock.uptimeMillis() + eventTime
+        // Only while a quiz has just opened; later, Balance's own report stands.
+        val openedFor = quizOpenedFor
+        val quizOpenedAtWall = if (openedFor.isNotBlank() && SystemClock.uptimeMillis() - quizOpenedAt < 4000)
+            System.currentTimeMillis() - SystemClock.uptimeMillis() + quizOpenedAt else 0L
         evaluating = true
         // Never queue behind archive encryption/export, and never read rules on the UI thread.
         worker.execute {
             val stamp = rulesStamp()
             val observed = try { appIdentity.latest() } catch (_: Exception) { null }
-            val recovered = observed?.takeIf { reportedPackage.isBlank() || it.at > reportedAt }
+            // Balance can report its resume after the blocked app has already covered it.
+            // Android's own record of the newest app to come forward settles that.
+            val coveredQuiz = observed != null && reportedPackage == packageName &&
+                quizOpenedAtWall != 0L && observed.packageName == openedFor && observed.at > quizOpenedAtWall
+            val recovered = observed?.takeIf { reportedPackage.isBlank() || it.at > reportedAt || coveredQuiz }
             val pkg = recovered?.packageName ?: reportedPackage
             val mode = try { if (pkg.isBlank()) null else BalanceSituate.blocked(this, pkg).firstOrNull() }
             catch (error: Exception) {
@@ -177,7 +185,7 @@ class SituateAccessibility : AccessibilityService() {
                 if (pkg != foregroundPackage) {
                     val currentAt = System.currentTimeMillis() - SystemClock.uptimeMillis() + eventTime
                     // A real app-switch event may have arrived while usage access was queried.
-                    if (recovered == null || (foregroundPackage.isNotBlank() && recovered.at <= currentAt)) { reconcile(); return@post }
+                    if (recovered == null || (!coveredQuiz && foregroundPackage.isNotBlank() && recovered.at <= currentAt)) { reconcile(); return@post }
                     foregroundPackage = pkg
                     eventTime = SystemClock.uptimeMillis() - (System.currentTimeMillis() - recovered.at)
                     generation++
