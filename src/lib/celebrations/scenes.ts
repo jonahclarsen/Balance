@@ -12,7 +12,7 @@ export function drawScene(
 ) {
   const size = Math.min(540, width * 0.88, height * 0.78)
   const fade = ease(t, 0, 0.11) * (1 - ease(t, 0.88, 1))
-  ctx.globalAlpha = fade
+  ctx.save()
   ctx.fillStyle = '#12172a55'
   ctx.fillRect(0, 0, width, height)
   ctx.translate(width / 2, height / 2)
@@ -25,6 +25,11 @@ export function drawScene(
   ctx.arc(0, 0, 200, 0, tau)
   ctx.clip()
   scene(art, palette, t)
+  ctx.restore()
+  // Fade the finished picture as a whole so overlapping shapes never show through each other.
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.globalAlpha = fade
+  ctx.fillRect(0, 0, width, height)
 }
 
 const lotus: Scene = ({ oval, at, path, line }, [dark, water, pink], t) => {
