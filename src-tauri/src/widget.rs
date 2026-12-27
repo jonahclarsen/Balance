@@ -165,8 +165,7 @@ pub(crate) fn active_projects(projects: &Value, now: DateTime<Utc>) -> Vec<Widge
             {
                 return None;
             }
-            // Matches the app's balance://projects/<id> link grammar, so the
-            // widget never builds a link the app would reject.
+            // Matches the app's project id grammar.
             let id = project.get("id").and_then(Value::as_str)?;
             if id.is_empty()
                 || !id

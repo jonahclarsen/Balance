@@ -186,11 +186,8 @@ class BalanceSyncWorker {
     // Picks without an expiry stay active; only legacy timed picks run out.
     assert.match(kotlin, /it\.activeUntilMs == null \|\| it\.activeUntilMs > now/)
     assert.match(kotlin, /if \(value\.has\("activeUntil"\)\)/)
-    assert.match(
-      kotlin,
-      /Intent\(context, MainActivity::class\.java\)\s*\.setData\(android\.net\.Uri\.parse\("balance:\/\/projects\/" \+ android\.net\.Uri\.encode\(project\.id\)\)\)/,
-    )
-    assert.match(kotlin, /setOnClickPendingIntent\(\s*rows\[index\],\s*PendingIntent\.getActivity\(/)
+    // Project rows are labels; tapping one opens the app like the rest of the widget.
+    assert.doesNotMatch(kotlin, /balance:\/\/projects/)
     assert.match(kotlin, /setInt\(dots\[index\], "setColorFilter", color\)/)
     assert.match(kotlin, /R\.id\.widget_projects, if \(projects\.isEmpty\(\)\) View\.GONE else View\.VISIBLE/)
     assert.match(kotlin, /alarm\.set\(AlarmManager\.RTC, next, pending\)/)

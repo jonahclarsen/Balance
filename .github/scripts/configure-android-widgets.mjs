@@ -380,18 +380,6 @@ object BalanceWidgets {
                 null
             }
             if (color != null) views.setInt(dots[index], "setColorFilter", color)
-            val intent = Intent(context, MainActivity::class.java)
-                .setData(android.net.Uri.parse("balance://projects/" + android.net.Uri.encode(project.id)))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            views.setOnClickPendingIntent(
-                rows[index],
-                PendingIntent.getActivity(
-                    context,
-                    6900 + index,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                ),
-            )
         }
         views.setViewVisibility(R.id.widget_projects, if (projects.isEmpty()) View.GONE else View.VISIBLE)
     }

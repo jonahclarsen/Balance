@@ -81,7 +81,8 @@ The serialized snapshot currently contains:
   normalized to `YYYY-MM-DDTHH:MM:SSZ` because both
   widgets re-filter at render time (macOS adds a timeline entry and refresh at
   the earliest expiry; Android sets an inexact redraw alarm). Ids are limited
-  to the app's `balance://projects/<id>` grammar.
+  to the app's project id grammar. Project rows are labels, never links: a click
+  on one opens the app like the rest of the widget.
 
 Keep `items`, `itemDepths`, and `itemTimes` exactly aligned after filtering and
 truncation. Progress counts cover every non-empty task, including completed

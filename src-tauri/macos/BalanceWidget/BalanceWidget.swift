@@ -130,10 +130,6 @@ private struct ActiveProject: Codable, Identifiable {
         return projectDateFormatter.date(from: activeUntil)
             ?? fractionalProjectDateFormatter.date(from: activeUntil)
     }
-
-    var url: URL {
-        URL(string: "balance://projects/\(id)") ?? URL(string: "balance://projects")!
-    }
 }
 
 private struct BalanceSnapshot: Codable {
@@ -527,21 +523,19 @@ private struct BalanceWidgetView: View {
         if !projects.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(projects) { project in
-                    Link(destination: project.url) {
-                        HStack(alignment: .center, spacing: 6) {
-                            palette.markerShape
-                                .fill(project.tint ?? palette.accent)
-                                .frame(width: 7, height: 7)
-                            Text(project.name)
-                                .font(palette.font(.body, fallback: .caption.weight(.medium)))
-                                .fontDesign(palette.textDesign)
-                                .foregroundStyle(palette.ink)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                    HStack(alignment: .center, spacing: 6) {
+                        palette.markerShape
+                            .fill(project.tint ?? palette.accent)
+                            .frame(width: 7, height: 7)
+                        Text(project.name)
+                            .font(palette.font(.body, fallback: .caption.weight(.medium)))
+                            .fontDesign(palette.textDesign)
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(project.name), active project")
                     .privacySensitive()
                 }
