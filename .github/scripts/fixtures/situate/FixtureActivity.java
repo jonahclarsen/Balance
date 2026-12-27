@@ -12,6 +12,7 @@ import android.widget.TextView;
 
 /** Empty CI-only apps. No storage, permissions, network, or personal data. */
 public class FixtureActivity extends Activity {
+    private EditText keyboardTarget;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout layout = new LinearLayout(this);
@@ -34,8 +35,14 @@ public class FixtureActivity extends Activity {
         }, 1000);
         if (getIntent().getBooleanExtra("keyboard", false)) {
             edit.requestFocus();
-            edit.postDelayed(() -> ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT), 400);
+            keyboardTarget = edit;
         }
+    }
+    // Android ignores a keyboard request while another window, such as a gate
+    // that is still closing, holds focus.
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && keyboardTarget != null) keyboardTarget.postDelayed(() -> ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(keyboardTarget, InputMethodManager.SHOW_IMPLICIT), 400);
     }
     @Override public void onStop() {
         super.onStop();
