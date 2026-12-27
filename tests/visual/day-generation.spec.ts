@@ -1,5 +1,23 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openView, showPrimaryNavigation, skipCalendarCheck } from '../helpers/navigation'
+
+declare global {
+  interface Window { testPlannerStore?: any }
+}
+
+// Chromium can garbage-collect an evaluate call that is still waiting on a promise,
+// and Playwright then reports "Execution context was destroyed". Load the store once
+// per page load, so the calls that use it can return at once.
+async function loadStore(page: Page) {
+  await page.evaluate(() => {
+    const path = '/src/lib/store.ts'
+    void import(/* @vite-ignore */ path).then(async ({ plannerStore }) => {
+      await plannerStore.ready
+      window.testPlannerStore = plannerStore
+    })
+  })
+  await page.waitForFunction(() => Boolean(window.testPlannerStore))
+}
 
 test.beforeEach(({ page }) => skipCalendarCheck(page))
 
@@ -10,10 +28,9 @@ test('past days can be generated once but existing past plans are kept', async (
   await page.locator('.date-input').fill('2026-09-16')
   await expect(page.locator('.empty-state').getByRole('group', { name: 'Day template' }).getByRole('button').first()).toBeVisible()
 
-  const generate = async (date: string, replaceExisting = false) => page.evaluate(async ({ date, replaceExisting }) => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
-    await plannerStore.ready
+  await loadStore(page)
+  const generate = async (date: string, replaceExisting = false) => page.evaluate(({ date, replaceExisting }) => {
+    const plannerStore = window.testPlannerStore
     let state: any
     const stop = plannerStore.subscribe((value: any) => { state = value })
     const before = JSON.stringify(state)
@@ -42,11 +59,10 @@ test('past days can be generated once but existing past plans are kept', async (
   await expect(page.locator('[data-plan-text-input]:visible').first()).toBeVisible()
 })
 
-async function emptyDayAction(page: import('@playwright/test').Page, action: 'delete' | 'undo', date: string) {
+async function emptyDayAction(page: Page, action: 'delete' | 'undo', date: string) {
+  await loadStore(page)
   await page.evaluate(async ({ action, date }) => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
-    await plannerStore.ready
+    const plannerStore = window.testPlannerStore
     let state: any
     const stop = plannerStore.subscribe((value: any) => { state = value })
     const plan = state.plans.find((candidate: any) => candidate.date === date)
@@ -56,7 +72,7 @@ async function emptyDayAction(page: import('@playwright/test').Page, action: 'de
   }, { action, date })
 }
 
-const storedPlanDates = (page: import('@playwright/test').Page) => page.evaluate(() =>
+const storedPlanDates = (page: Page) => page.evaluate(() =>
   JSON.parse(localStorage.getItem('balance.appState.v1') || '{}').plans?.map((plan: { date: string }) => plan.date))
 
 test('a day emptied of its items looks ungenerated until undo or generation fills it', async ({ page }) => {
@@ -180,17 +196,15 @@ test('generating a day puts a linked process-unchecked-tasks row above everythin
   await page.clock.setFixedTime(new Date('2026-09-17T12:00:00'))
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
-  const rows = () => page.evaluate(async () => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
+  await loadStore(page)
+  const rows = () => page.evaluate(() => {
+    const plannerStore = window.testPlannerStore
     let state: any
     plannerStore.subscribe((value: any) => { state = value })()
     return state.plans.find((plan: any) => plan.date === '2026-09-17').items.map((item: any) => item.text)
   })
-  await page.evaluate(async () => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
-    await plannerStore.ready
+  await page.evaluate(() => {
+    const plannerStore = window.testPlannerStore
     let state: any
     plannerStore.subscribe((value: any) => { state = value })()
     plannerStore.generatePlan(state.templates[0].id, '2026-09-16', false)
@@ -202,9 +216,8 @@ test('generating a day puts a linked process-unchecked-tasks row above everythin
   })
   expect((await rows())[0]).toBe('Process unchecked tasks from September 16')
 
-  await page.evaluate(async () => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
+  await page.evaluate(() => {
+    const plannerStore = window.testPlannerStore
     let state: any
     plannerStore.subscribe((value: any) => { state = value })()
     const today = state.plans.find((plan: any) => plan.date === '2026-09-17')
@@ -215,9 +228,8 @@ test('generating a day puts a linked process-unchecked-tasks row above everythin
   expect(regenerated.filter((text: string) => text.startsWith('Process unchecked tasks'))).toHaveLength(1)
 
   // A row the user touched is kept, not duplicated.
-  await page.evaluate(async () => {
-    const path = '/src/lib/store.ts'
-    const { plannerStore } = await import(/* @vite-ignore */ path)
+  await page.evaluate(() => {
+    const plannerStore = window.testPlannerStore
     let state: any
     plannerStore.subscribe((value: any) => { state = value })()
     const today = state.plans.find((plan: any) => plan.date === '2026-09-17')

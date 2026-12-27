@@ -34,7 +34,7 @@ const scrollTo = (page: Page, fraction: number) => page.evaluate((fraction) => {
 }, fraction)
 
 for (const nested of [false, true]) {
-  test(`a large Backlog of ${nested ? 'subtasks' : 'ideas'} mounts only nearby rows`, async ({ page }, testInfo) => {
+  test(`a large Backlog of ${nested ? 'subtasks' : 'ideas'} mounts only nearby rows`, async ({ page }) => {
     await openLargeBacklog(page, nested)
     expect(await rows(page).count()).toBeLessThan(80)
 
@@ -51,10 +51,16 @@ for (const nested of [false, true]) {
       await scrollTo(page, 1)
       await expect(row(page, `Idea ${TOTAL} with a few more words to fill the line`)).toBeInViewport({ timeout: 500 })
     }).toPass()
+  })
 
-    if (testInfo.project.name === 'mobile') return
+  test(`a large Backlog of ${nested ? 'subtasks' : 'ideas'} edits rows far down the list`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'mobile', 'Uses the desktop keyboard')
+    await openLargeBacklog(page, nested)
+    await expect(async () => {
+      await scrollTo(page, 1)
+      await expect(row(page, `Idea ${TOTAL} with a few more words to fill the line`)).toBeInViewport({ timeout: 500 })
+    }).toPass()
 
-    // Editing continues normally far down the list.
     const last = row(page, `Idea ${TOTAL} with a few more words to fill the line`)
     await last.click()
     // The row can wrap, so End would stop at the end of its first line.
@@ -74,8 +80,11 @@ for (const nested of [false, true]) {
     await scrollTo(page, 0)
     await expect(row(page, 'Idea 1 with a few more words to fill the line')).toBeInViewport()
     await expect(row(page, `Idea ${TOTAL - 1} with a few more words to fill the line`)).toBeFocused()
+  })
 
-    // Find reaches rows that aren't mounted, and stays on its result.
+  test(`Find reaches rows that aren't mounted in a large Backlog of ${nested ? 'subtasks' : 'ideas'}, and stays on its result`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'mobile', 'Uses the desktop keyboard')
+    await openLargeBacklog(page, nested)
     const middle = row(page, 'Idea 1000 with a few more words to fill the line')
     await expect(middle).toHaveCount(0)
     await page.keyboard.press('ControlOrMeta+f')
