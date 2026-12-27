@@ -1093,8 +1093,9 @@ test.describe('host integration', () => {
     await harness.boot({ select: 'Long note' })
     const note = harness.noteByTitle('Long note')
     const toolbar = harness.page.getByRole('toolbar', { name: 'Note formatting' })
-    // P-51: once scrolled, the toolbar stays pinned 8–48 px (CSS, before
-    // zoom) below the note scroller's top edge.
+    // P-51: once scrolled, the toolbar stays pinned right below the pinned
+    // title rows, which stay at the top of the note scroller.
+    const titleRows = harness.page.locator('.note-document-top').first()
     const scroller = harness.page.locator('.note-document').first()
     await harness.block(flatten(note.items)[60].id).scrollIntoViewIfNeeded()
     await harness.page.waitForTimeout(100)
@@ -1102,8 +1103,10 @@ test.describe('host integration', () => {
     await harness.block(flatten(note.items)[120].id).scrollIntoViewIfNeeded()
     await harness.page.waitForTimeout(100)
     const later = (await toolbar.boundingBox())!.y - (await scroller.boundingBox())!.y
-    expect(pinned).toBeGreaterThanOrEqual(0)
-    expect(pinned).toBeLessThanOrEqual(60)
+    const rows = (await titleRows.boundingBox())!
+    const rowsBottom = rows.y + rows.height - (await scroller.boundingBox())!.y
+    expect(rowsBottom).toBeGreaterThan(0)
+    expect(Math.abs(pinned - rowsBottom)).toBeLessThanOrEqual(1)
     expect(Math.abs(later - pinned)).toBeLessThanOrEqual(1)
     await expect(toolbar).toBeInViewport()
     const count = await harness.page.locator('[data-note-item-id]').count()
