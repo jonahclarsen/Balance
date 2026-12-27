@@ -92,8 +92,10 @@ export async function generateDay(page: Page) {
     const check = calendarCheck(page)
     if (await check.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
       await check.getByRole('button', { name: 'Done' }).click()
-      await expect(check).toBeHidden()
     }
+    // On a slow machine the wait can time out while the handler is still
+    // closing the check, so make sure it is gone before any typing starts.
+    await expect(check).toBeHidden({ timeout: 15_000 })
   }
 }
 
