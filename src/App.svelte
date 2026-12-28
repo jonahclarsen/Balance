@@ -3965,7 +3965,7 @@ return rows`
     if (!generation) return
     plannerStore.setActivePlanDate(generation.id)
     view = 'today'
-    void generateDayFromTemplate(generation.templateId, generation.id)
+    void generateDayFromTemplate(generation.templateId, generation.id, { resume: true })
   }
 
   $: if ($plannerStore.dayGenerations.length > 0 && dayTemplateSelectionReady && !$databaseLoadPending) resumeDayGeneration()
@@ -3987,7 +3987,7 @@ return rows`
     void transcribeClips(pending, plannerStore.applyVoiceTranscript)
   }
 
-  async function generateDayFromTemplate(templateId: Id, date = $plannerStore.activePlanDate || todayISO()) {
+  async function generateDayFromTemplate(templateId: Id, date = $plannerStore.activePlanDate || todayISO(), { resume = false } = {}) {
     const template = templates.find((candidate) => candidate.id === templateId)
     if (!template) return
 
@@ -4011,7 +4011,7 @@ return rows`
     view = 'today'
     if (listOverlayView === 'today') listOverlay = null
     metricOverlay = null
-    plannerStore.startDayGeneration(date, template.id)
+    plannerStore.startDayGeneration(date, template.id, { resume })
     let generated = false
     try {
       generated = await runDayGeneration(template, date, replaceExisting)
@@ -4029,7 +4029,7 @@ return rows`
     // Ideas pasted here join Proposition Party and are sorted next.
     // Backdating a day before one already generated skips the calendar check.
     const backdating = $plannerStore.plans.some((plan) => plan.date > date && plan.generatedFromTemplateId !== null && plan.items.length > 0)
-    // Answered once per generation; resuming it doesn't ask again.
+    // Only automatic recovery carries over a previous calendar answer.
     const answered = $plannerStore.dayGenerations.find(({ id }) => id === date)?.calendarAnswer
     const addCalendarTask = backdating ? false : answered ?? await askCalendarCheck(date)
     if (addCalendarTask === null) return false

@@ -2611,13 +2611,15 @@ function createPlannerStore() {
 
     // Remembers the template chosen for a date while its dialogs are open.
     // Earlier days' unfinished generations are dropped.
-    startDayGeneration(date: string, templateId: Id) {
+    startDayGeneration(date: string, templateId: Id, { resume = false } = {}) {
       commitEntities('start_day_generation', { date, templateId }, (state) => {
         const today = todayISO()
         const existing = state.dayGenerations.find(({ id }) => id === date)
         const stale = state.dayGenerations.some(({ id }) => id !== date && id < today)
-        if (existing?.templateId === templateId && existing.open && !stale) return state
-        const record = existing ? { ...existing, templateId, open: true } : { id: date, templateId, open: true, shownIdeaIds: [] }
+        if (resume && existing?.templateId === templateId && existing.open && !stale) return state
+        const record = resume && existing
+          ? { ...existing, templateId, open: true }
+          : { id: date, templateId, open: true, shownIdeaIds: existing?.shownIdeaIds ?? [] }
         const kept = state.dayGenerations.filter(({ id }) => id !== date && id >= today)
         return { ...state, dayGenerations: [...kept, record] }
       }, { undoable: false })

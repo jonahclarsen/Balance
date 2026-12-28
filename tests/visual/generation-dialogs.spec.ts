@@ -89,8 +89,9 @@ test('Option+Q/W leave a waiting note, which pauses the day after five minutes a
   await expect(check(page)).toBeHidden()
   await expect(note(page)).toBeHidden()
 
-  // Generating again resumes past the answered check.
+  // Each explicit restart asks for a fresh calendar check.
   await generateDay(page)
+  await check(page).getByRole('button', { name: 'Done' }).click()
   await expect(note(page)).toBeVisible()
   await page.keyboard.press('Alt+KeyW')
   await expect(note(page)).toBeHidden()
@@ -99,5 +100,6 @@ test('Option+Q/W leave a waiting note, which pauses the day after five minutes a
   await expect(page.getByRole('region', { name: 'Daily plan' })).toBeVisible()
   await expect(note(page)).toBeHidden()
   await generateDay(page)
+  await check(page).getByRole('button', { name: 'Done' }).click()
   await expect(note(page)).toBeVisible()
 })
