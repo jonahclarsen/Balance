@@ -251,6 +251,20 @@ test('find restores editor caret, selects the query on reopen and cleans up high
   expect(await highlightedText(page, 'balance-document-find-all')).toEqual([])
 })
 
+test('Escape closes find before anything opened over it', async ({ page }) => {
+  await seedTemplates(page)
+  const find = page.getByLabel('Find text', { exact: true })
+  const quickAdd = page.getByRole('dialog', { name: /add idea/i })
+  await page.keyboard.press('Alt+a')
+  await expect(quickAdd).toBeVisible()
+  await expect(find).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(find).toHaveCount(0)
+  await expect(quickAdd).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(quickAdd).toHaveCount(0)
+})
+
 test('find navigation reuses matches, supports standard shortcuts and leaves IME Enter alone', async ({ page }) => {
   await seedTemplates(page)
   const input = page.getByLabel('Find text', { exact: true })

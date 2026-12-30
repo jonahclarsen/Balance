@@ -49,6 +49,7 @@
         { keys: ['shift', 'enter'], label: 'Previous match (in Find)' },
         { keys: ['mod', 'G'], label: 'Next find match (while Find is open)', alt: ['F3'] },
         { keys: ['mod', 'shift', 'G'], label: 'Previous find match (while Find is open)', alt: ['shift', 'F3'] },
+        { keys: ['esc'], label: 'Close Find' },
         { keys: ['mod', 'Z'], label: 'Undo and reveal change (undoes typing in unsaved fields)' },
         { keys: ['mod', 'shift', 'Z'], label: 'Redo and reveal change (redoes typing in unsaved fields)', alt: ['mod', 'shift', 'C'] },
         { keys: ['mod', 'shift', 'P'], label: 'Open recovery panel' },

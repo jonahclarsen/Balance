@@ -4456,6 +4456,14 @@ return rows`
   function handleGlobalKeydown(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key === 'Escape') stopKeyboardScroll()
     if (document.querySelector('dialog[data-image-dialog][open]')) return
+    // Find closes before anything else that Escape would dismiss.
+    if (documentFindOpen && !event.isComposing && event.key === 'Escape') {
+      event.preventDefault()
+      // Other window capture listeners (the Notes drawer) must not see it too.
+      event.stopImmediatePropagation()
+      documentFindBar?.close()
+      return
+    }
     if ($selectedImage && event.target === $selectedImage.editor && (event.key === 'Backspace' || event.key === 'Delete' || event.key === 'Escape' || event.key.startsWith('Arrow'))) return
     // The native store begins with a disposable bootstrap state. Do not let a
     // shortcut mutate it while SQLCipher is still opening the real database.
@@ -4615,13 +4623,6 @@ return rows`
       event.preventDefault()
       event.stopPropagation()
       documentFindBar?.find(event.shiftKey)
-      return
-    }
-
-    if (documentFindOpen && !event.isComposing && event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      documentFindBar?.close()
       return
     }
 
