@@ -118,8 +118,7 @@ uses generated preset-specific RemoteViews resources because older RemoteViews
 APIs cannot reliably tint every rounded drawable at runtime. Unknown and legacy
 theme values must render with the `violet` preset.
 
-Treat the macOS widget as the reference design and preserve visual parity in the
-Android home widget wherever both platforms can express the same design. When a
+Treat the macOS widget as the reference for content and palette. When a
 shared element changes on either platform, compare its content order, typography,
 spacing, palette, task-row treatment, progress presentation, and empty state on
 the other platform in the same change. Neither widget has a refresh button or
@@ -127,12 +126,23 @@ says "today". Only Android has a plus button. Android's generated `layout-night`
 stay aligned with the macOS dark palettes as well as the default resources with
 the light palettes.
 
-The populated Android widget mirrors macOS by placing the plain muted daily
-quote above the progress bar, rendering task rows inside a rounded bordered
-surface with dividers, showing visible time ranges in accent capsules, and using
-an explicit accent-colored `All done` state when no incomplete tasks remain.
-Keep generator tests for these structural relationships so a preview-only layout
-change cannot silently make the platforms drift.
+The Android card themes deliberately depart from the macOS layout: the day's
+title heads the widget in the app's heading color, with `Balance` only when there
+is no title; the quote, projects and Situate pills follow; the progress bar
+carries its count; and tasks use the app's square checkboxes and light bordered
+time chips (`--accent-strong`, `--line-strong`, `--time-bg`, `--time-border`).
+Retro themes keep the macOS window structure.
+
+RemoteViews clip whatever overflows, so `fit` in the generated Kotlin lays the
+widget out at each size the launcher reports, keeps only the task rows that fit
+whole, and says how many are left. The quote, projects, pills and progress give
+way, in that order, until three tasks fit. Anything added to the layout must be
+measured there too.
+
+See the result before finishing: dispatch `android-widget-preview.yml` on the
+branch. It draws every theme and state in light and dark from synthetic plans in
+about two minutes and uploads PNG sheets. A shape tinted at runtime needs an
+explicit fill, even a transparent one, or Android paints it solid.
 
 For macOS task rows, preserve `.privacySensitive()`. Clamp visual indentation so
 deep trees do not consume the full widget. For Android, use non-breaking spaces
@@ -370,8 +380,8 @@ The Android plus button opens `balance://add-idea`, which shows Add idea and
 starts recording like the app's mobile plus button. Android redelivers a task's
 original link when it recreates the activity, so the generated `onCreate` drops
 links from Recents or saved state; otherwise recording could start unasked.
-Preserve a minimum 48dp touch target around the plus even when its visible
-treatment is smaller.
+Preserve a minimum 48dp touch target around the plus and the Situate pills even
+though they draw smaller.
 
 Run only the generator test locally:
 

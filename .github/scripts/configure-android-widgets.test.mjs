@@ -84,11 +84,11 @@ class BalanceSyncWorker {
       '<stale-reminder-background />',
     )
     await write(
-      join(root, 'res/drawable/balance_widget_violet_task_circle.xml'),
+      join(root, 'res/drawable/balance_widget_violet_task_checkbox.xml'),
       '<stale-task-circle />',
     )
     await write(
-      join(root, 'res/drawable-night/balance_widget_violet_task_circle.xml'),
+      join(root, 'res/drawable-night/balance_widget_violet_task_checkbox.xml'),
       '<stale-dark-task-circle />',
     )
     await write(
@@ -160,27 +160,21 @@ class BalanceSyncWorker {
     assert.match(kotlin, /R\.layout\.balance_home_widget_ocean/)
     assert.match(kotlin, /else -> R\.layout\.balance_home_widget_violet/)
     assert.match(kotlin, /setViewPadding/)
-    assert.match(kotlin, /depth \* 12 \* density/)
+    assert.match(kotlin, /depth \* 16 \* density/)
     assert.match(kotlin, /setProgressBar/)
-    assert.match(
-      kotlin,
-      /R\.id\.widget_progress,[\s\S]*?if \(snapshot\.hasPlan \|\| snapshot\.unavailable\) View\.VISIBLE else View\.GONE/,
-    )
-    assert.match(
-      kotlin,
-      /R\.id\.widget_progress_glow,[\s\S]*?if \(showProgress\) View\.VISIBLE else View\.GONE/,
-    )
+    // Each size keeps only the task rows that fit whole.
+    assert.match(kotlin, /OPTION_APPWIDGET_SIZES/)
+    assert.match(kotlin, /override fun onAppWidgetOptionsChanged/)
+    assert.match(kotlin, /if \(view\.measuredHeight <= available \|\| rows == 1\) break/)
+    assert.match(kotlin, /setTextViewText\(R\.id\.widget_more, "\$more more"\)/)
+    assert.match(kotlin, /!snapshot\.hasPlan -> "No plan yet"/)
     assert.doesNotMatch(kotlin, /Start today/)
     // An unplanned, locked or untitled day shows no title.
-    assert.match(
-      kotlin,
-      /R\.id\.widget_title,\s*if \(snapshot\.hasPlan && !snapshot\.unavailable && snapshot\.title\.isNotBlank\(\)\) View\.VISIBLE else View\.GONE/,
-    )
+    assert.match(kotlin, /val showTitle = hasDay && snapshot\.title\.isNotBlank\(\)/)
     assert.doesNotMatch(kotlin, /widget_situate_controls/)
     assert.match(kotlin, /R\.id\.widget_task_surface/)
     assert.match(kotlin, /R\.id\.widget_all_done/)
     assert.match(kotlin, /R\.id\.widget_item_time_10/)
-    assert.match(kotlin, /snapshot\.items\.isEmpty\(\)/)
     assert.match(kotlin, /val activeProjects: List<BalanceWidgetProject> = emptyList\(\)/)
     assert.match(kotlin, /json\.optJSONArray\("activeProjects"\) \?: return emptyList\(\)/)
     // Picks without an expiry stay active; only legacy timed picks run out.
@@ -189,7 +183,7 @@ class BalanceSyncWorker {
     // Project rows are labels; tapping one opens the app like the rest of the widget.
     assert.doesNotMatch(kotlin, /balance:\/\/projects/)
     assert.match(kotlin, /setInt\(dots\[index\], "setColorFilter", color\)/)
-    assert.match(kotlin, /R\.id\.widget_projects, if \(projects\.isEmpty\(\)\) View\.GONE else View\.VISIBLE/)
+    assert.match(kotlin, /R\.id\.widget_projects, if \(projects\.isEmpty\(\) \|\| !fit\.showProjects\) View\.GONE else View\.VISIBLE/)
     assert.match(kotlin, /alarm\.set\(AlarmManager\.RTC, next, pending\)/)
     // Situate pills count down the hour before a mode turns on or off.
     assert.match(kotlin, /mode\.optLong\("changeAt", 0L\)/)
@@ -208,33 +202,25 @@ class BalanceSyncWorker {
     )
     assert.match(violetLayout, /@\+id\/widget_item_10/)
     assert.match(violetLayout, /@\+id\/widget_progress_bar/)
-    assert.match(violetLayout, /#7355A2/)
-    assert.match(violetLayout, /@drawable\/balance_widget_violet_task_circle/)
+    assert.match(violetLayout, /#593D83/)
+    assert.match(violetLayout, /@drawable\/balance_widget_violet_task_checkbox/)
     assert.match(
       violetLayout,
       /android:id="@\+id\/widget_item_row_1"[\s\S]*?android:gravity="center_vertical"/,
     )
     assert.match(violetLayout, /@drawable\/balance_widget_violet_task_surface/)
     assert.match(violetLayout, /@drawable\/balance_widget_violet_time_pill/)
-    assert.match(violetLayout, /android:id="@\+id\/widget_situate_upcoming_1" android:background="@drawable\/balance_widget_violet_pill_upcoming"/)
+    assert.match(violetLayout, /android:id="@\+id\/widget_situate_upcoming_1"[\s\S]*?android:background="@drawable\/balance_widget_violet_pill_upcoming"/)
     assert.match(
       await readFile(join(root, 'res/drawable/balance_widget_violet_pill_upcoming.xml'), 'utf8'),
       /android:dashWidth/,
     )
-    assert.match(
-      violetLayout,
-      /android:id="@\+id\/widget_item_time_1"[\s\S]*?android:fontFamily="sans-serif"[\s\S]*?android:textSize="9sp"/,
-    )
     assert.match(violetLayout, /@\+id\/widget_all_done/)
-    assert.match(
-      violetLayout,
-      /android:id="@\+id\/widget_brand"[\s\S]*?android:fontFamily="sans-serif-rounded"[\s\S]*?android:text="Balance"[\s\S]*?android:textColor="#292332"[\s\S]*?android:textStyle="bold"/,
-    )
     assert.doesNotMatch(violetLayout, /today/i)
     assert.doesNotMatch(violetLayout, /android:text="Situate"/)
-    // Active projects sit at the top, under the brand, and stay hidden until rendered.
+    // Active projects sit under the day's title and stay hidden until rendered.
     assert.ok(violetLayout.indexOf('@+id/widget_brand') < violetLayout.indexOf('@+id/widget_projects'))
-    assert.ok(violetLayout.indexOf('@+id/widget_projects') < violetLayout.indexOf('@+id/widget_title'))
+    assert.ok(violetLayout.indexOf('@+id/widget_title') < violetLayout.indexOf('@+id/widget_projects'))
     assert.match(violetLayout, /android:id="@\+id\/widget_projects"[\s\S]*?android:visibility="gone"/)
     assert.match(violetLayout, /@\+id\/widget_project_row_3/)
     assert.match(
@@ -245,26 +231,18 @@ class BalanceSyncWorker {
     assert.doesNotMatch(violetLayout, /refresh/i)
     assert.match(
       violetLayout,
-      /android:id="@\+id\/widget_add_touch_target"[\s\S]*?android:layout_width="56dp"[\s\S]*?android:layout_height="56dp"/,
+      /android:id="@\+id\/widget_add_touch_target"[\s\S]*?android:layout_width="48dp"[\s\S]*?android:layout_height="48dp"/,
     )
     assert.match(
       violetLayout,
-      /<ImageView[\s\S]*?android:id="@\+id\/widget_add"[\s\S]*?android:layout_width="32dp"[\s\S]*?android:layout_height="32dp"[\s\S]*?android:layout_gravity="center"[\s\S]*?android:src="@drawable\/balance_widget_violet_add_plus"/,
+      /<ImageView[\s\S]*?android:id="@\+id\/widget_add"[\s\S]*?android:src="@drawable\/balance_widget_violet_add_plus"/,
     )
     const addPlus = await readFile(
       join(root, 'res/drawable/balance_widget_violet_add_plus.xml'),
       'utf8',
     )
     assert.match(addPlus, /<vector/)
-    assert.match(addPlus, /android:fillColor="#7355A2"/)
-    assert.match(
-      violetLayout,
-      /android:id="@\+id\/widget_progress_glow"[\s\S]*?android:layout_height="8dp"[\s\S]*?android:background="@drawable\/balance_widget_violet_progress_glow"[\s\S]*?android:padding="2dp"/,
-    )
-    assert.match(
-      violetLayout,
-      /android:id="@\+id\/widget_progress_bar"[\s\S]*?android:layout_height="match_parent"/,
-    )
+    assert.match(addPlus, /android:fillColor="#593D83"/)
     assert.ok(
       violetLayout.indexOf('@+id/widget_reminder') <
         violetLayout.indexOf('@+id/widget_progress_bar'),
@@ -279,7 +257,7 @@ class BalanceSyncWorker {
       join(root, 'res/layout/balance_home_widget_ocean.xml'),
       'utf8',
     )
-    assert.match(oceanLayout, /#276A9F/)
+    assert.match(oceanLayout, /#1F527C/)
     assert.match(oceanLayout, /#172733/)
 
     const iridescentLayout = await readFile(
@@ -291,16 +269,8 @@ class BalanceSyncWorker {
       iridescentLayout,
       /android:id="@\+id\/widget_brand"[\s\S]*?android:textColor="#A13C91"/,
     )
-    assert.match(iridescentLayout, /#7B5BD6/)
     assert.match(iridescentLayout, /#282134/)
     assert.match(iridescentLayout, /#28A987/)
-    assert.match(iridescentLayout, /android:textColor="#FFFFFF"/)
-    for (let index = 1; index <= 4; index += 1) {
-      assert.match(
-        iridescentLayout,
-        new RegExp(`@drawable/balance_widget_iridescent_time_pill_${index}`),
-      )
-    }
     const iridescentBackground = await readFile(
       join(root, 'res/drawable/balance_widget_iridescent_background.xml'),
       'utf8',
@@ -314,28 +284,13 @@ class BalanceSyncWorker {
       join(root, 'res/drawable/balance_widget_iridescent_time_pill.xml'),
       'utf8',
     )
-    assert.match(iridescentTimePill, /<solid android:color="#52798A"/)
-    assert.doesNotMatch(iridescentTimePill, /<gradient/)
+    assert.match(iridescentTimePill, /<solid android:color="#E7F3F6"/)
 
-    const iridescentTimePillGradients = await Promise.all(
-      Array.from({ length: 4 }, (_, index) =>
-        readFile(
-          join(root, `res/drawable/balance_widget_iridescent_time_pill_${index + 1}.xml`),
-          'utf8',
-        ),
-      ),
-    )
-    assert.match(iridescentTimePillGradients[0], /android:startColor="#4257A8"/)
-    assert.match(iridescentTimePillGradients[0], /android:endColor="#6655A7"/)
-    assert.match(iridescentTimePillGradients[1], /android:startColor="#6B4F92"/)
-    assert.match(iridescentTimePillGradients[2], /android:startColor="#34726F"/)
-    assert.match(iridescentTimePillGradients[3], /android:startColor="#825A4B"/)
-
-    const iridescentTaskCircle = await readFile(
-      join(root, 'res/drawable/balance_widget_iridescent_task_circle.xml'),
+    const iridescentTaskCheckbox = await readFile(
+      join(root, 'res/drawable/balance_widget_iridescent_task_checkbox.xml'),
       'utf8',
     )
-    assert.match(iridescentTaskCircle, /#B37B5BD6/)
+    assert.match(iridescentTaskCheckbox, /#BEAED0/)
 
     const iridescentProgress = await readFile(
       join(root, 'res/drawable/balance_widget_iridescent_progress.xml'),
@@ -350,9 +305,8 @@ class BalanceSyncWorker {
       join(root, 'res/layout/balance_home_widget_graphite.xml'),
       'utf8',
     )
-    assert.match(graphiteLayout, /#3A3A38/)
     assert.match(graphiteLayout, /#191918/)
-    assert.doesNotMatch(graphiteLayout, /#7355A2/)
+    assert.doesNotMatch(graphiteLayout, /#593D83/)
 
     // Retro themes draw a window. The provider sets views by ID, so the window
     // layouts must keep every ID and only reference resources that are generated.
@@ -387,15 +341,13 @@ class BalanceSyncWorker {
     for (const theme of ['iridescent', 'forest', 'ocean', 'violet', 'orange', 'earth', 'crimson', 'banana', 'pink', 'midnight', 'graphite', 'windows98', 'system1', 'windowsxp', 'windowsvista', 'wiisports']) {
       await readFile(join(root, `res/layout/balance_home_widget_${theme}.xml`), 'utf8')
       await readFile(join(root, `res/drawable/balance_widget_${theme}_progress.xml`), 'utf8')
-      await readFile(join(root, `res/drawable/balance_widget_${theme}_progress_glow.xml`), 'utf8')
-      await readFile(join(root, `res/drawable/balance_widget_${theme}_task_circle.xml`), 'utf8')
+      await readFile(join(root, `res/drawable/balance_widget_${theme}_task_checkbox.xml`), 'utf8')
       await readFile(join(root, `res/drawable/balance_widget_${theme}_project_dot.xml`), 'utf8')
       await readFile(join(root, `res/drawable-night/balance_widget_${theme}_project_dot.xml`), 'utf8')
       await readFile(join(root, `res/drawable/balance_widget_${theme}_task_surface.xml`), 'utf8')
       await readFile(join(root, `res/drawable/balance_widget_${theme}_time_pill.xml`), 'utf8')
       await readFile(join(root, `res/layout-night/balance_home_widget_${theme}.xml`), 'utf8')
       await readFile(join(root, `res/drawable-night/balance_widget_${theme}_progress.xml`), 'utf8')
-      await readFile(join(root, `res/drawable-night/balance_widget_${theme}_progress_glow.xml`), 'utf8')
       await assert.rejects(
         readFile(join(root, `res/drawable/balance_widget_${theme}_progress_fill.xml`), 'utf8'),
         { code: 'ENOENT' },
@@ -408,7 +360,7 @@ class BalanceSyncWorker {
         { code: 'ENOENT' },
       )
       await readFile(
-        join(root, `res/drawable-night/balance_widget_${theme}_task_circle.xml`),
+        join(root, `res/drawable-night/balance_widget_${theme}_task_checkbox.xml`),
         'utf8',
       )
     }
@@ -420,12 +372,6 @@ class BalanceSyncWorker {
     assert.match(violetProgress, /<solid android:color="#DAD2E2"/)
     assert.match(violetProgress, /<solid android:color="#7355A2"/)
     assert.doesNotMatch(violetProgress, /progress_fill|<gradient/)
-    const violetProgressGlow = await readFile(
-      join(root, 'res/drawable/balance_widget_violet_progress_glow.xml'),
-      'utf8',
-    )
-    assert.match(violetProgressGlow, /android:color="#1F7355A2"/)
-
     const darkVioletLayout = await readFile(
       join(root, 'res/layout-night/balance_home_widget_violet.xml'),
       'utf8',
@@ -470,44 +416,12 @@ class BalanceSyncWorker {
       darkIridescentLayout,
       /android:id="@\+id\/widget_brand"[\s\S]*?android:textColor="#EF77BC"/,
     )
-    assert.match(darkIridescentLayout, /#B79AF2/)
     assert.match(darkIridescentLayout, /#65CFAA/)
-    assert.match(darkIridescentLayout, /android:textColor="#FFFFFF"/)
-    for (let index = 1; index <= 4; index += 1) {
-      assert.match(
-        darkIridescentLayout,
-        new RegExp(`@drawable/balance_widget_iridescent_time_pill_${index}`),
-      )
-    }
-
-    const darkIridescentTimePill = await readFile(
-      join(root, 'res/drawable-night/balance_widget_iridescent_time_pill.xml'),
-      'utf8',
-    )
-    assert.match(darkIridescentTimePill, /<solid android:color="#4C6877"/)
-    assert.doesNotMatch(darkIridescentTimePill, /<gradient/)
-
-    const darkIridescentTimePillGradients = await Promise.all(
-      Array.from({ length: 4 }, (_, index) =>
-        readFile(
-          join(root, `res/drawable-night/balance_widget_iridescent_time_pill_${index + 1}.xml`),
-          'utf8',
-        ),
-      ),
-    )
-    assert.match(darkIridescentTimePillGradients[0], /android:startColor="#4A5E91"/)
-    assert.match(darkIridescentTimePillGradients[0], /android:endColor="#645586"/)
-    assert.match(darkIridescentTimePillGradients[1], /android:startColor="#654F80"/)
-    assert.match(darkIridescentTimePillGradients[2], /android:startColor="#3F706B"/)
-    assert.match(darkIridescentTimePillGradients[3], /android:startColor="#7B594C"/)
-
     const darkGraphiteLayout = await readFile(
       join(root, 'res/layout-night/balance_home_widget_graphite.xml'),
       'utf8',
     )
-    assert.match(darkGraphiteLayout, /#70706E/)
     assert.match(darkGraphiteLayout, /#F0F0ED/)
-    assert.match(darkGraphiteLayout, /android:textColor="#FFFFFF"/)
     assert.doesNotMatch(darkGraphiteLayout, /#B69ADB/)
     const darkGraphiteBackground = await readFile(
       join(root, 'res/drawable-night/balance_widget_graphite_background.xml'),

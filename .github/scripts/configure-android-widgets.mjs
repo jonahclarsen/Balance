@@ -277,15 +277,18 @@ object BalanceWidgets {
         val withoutProjects = withoutQuote.copy(showProjects = false)
         val withoutModes = withoutProjects.copy(showModes = false)
         for (extras in listOf(best, withoutQuote, withoutProjects, withoutModes, withoutModes.copy(showProgress = false))) {
-            for (rows in snapshot.items.size.coerceIn(1, 10) downTo 1) {
-                best = extras.copy(rows = rows)
-                val view = renderHome(context, snapshot, best).apply(context, FrameLayout(context))
+            var rows = snapshot.items.size.coerceIn(1, 10)
+            val view = renderHome(context, snapshot, extras.copy(rows = rows)).apply(context, FrameLayout(context))
+            while (true) {
                 view.measure(width, unlimited)
-                if (view.measuredHeight <= available) {
-                    if (rows >= minOf(3, snapshot.items.size)) return best
-                    break
-                }
+                best = extras.copy(rows = rows)
+                if (view.measuredHeight <= available || rows == 1) break
+                rows -= 1
+                view.findViewById<View>(ROW_IDS[rows]).visibility = View.GONE
+                view.findViewById<View>(DIVIDER_IDS[rows]).visibility = View.GONE
+                view.findViewById<View>(R.id.widget_more).visibility = View.VISIBLE
             }
+            if (view.measuredHeight <= available && rows >= minOf(3, snapshot.items.size)) return best
         }
         return best
     }
@@ -361,18 +364,6 @@ object BalanceWidgets {
             if (hasDay && fit.showReminder && snapshot.reminder.isNotBlank()) View.VISIBLE else View.GONE,
         )
 
-        val rows = intArrayOf(
-            R.id.widget_item_row_1,
-            R.id.widget_item_row_2,
-            R.id.widget_item_row_3,
-            R.id.widget_item_row_4,
-            R.id.widget_item_row_5,
-            R.id.widget_item_row_6,
-            R.id.widget_item_row_7,
-            R.id.widget_item_row_8,
-            R.id.widget_item_row_9,
-            R.id.widget_item_row_10,
-        )
         val taskViews = intArrayOf(
             R.id.widget_item_1,
             R.id.widget_item_2,
@@ -397,21 +388,9 @@ object BalanceWidgets {
             R.id.widget_item_time_9,
             R.id.widget_item_time_10,
         )
-        val dividers = intArrayOf(
-            R.id.widget_item_divider_1,
-            R.id.widget_item_divider_2,
-            R.id.widget_item_divider_3,
-            R.id.widget_item_divider_4,
-            R.id.widget_item_divider_5,
-            R.id.widget_item_divider_6,
-            R.id.widget_item_divider_7,
-            R.id.widget_item_divider_8,
-            R.id.widget_item_divider_9,
-            R.id.widget_item_divider_10,
-        )
         val density = context.resources.displayMetrics.density
         val verticalPadding = (7 * density).roundToInt()
-        for (index in rows.indices) {
+        for (index in ROW_IDS.indices) {
             val text = snapshot.items.getOrNull(index)?.takeIf { index < fit.rows }
             val depth = snapshot.itemDepths.getOrNull(index)?.coerceIn(0, 4) ?: 0
             val time = snapshot.itemTimes.getOrNull(index).orEmpty()
@@ -425,15 +404,15 @@ object BalanceWidgets {
                 if (text != null && time.isNotEmpty() && !inlineTime) View.VISIBLE else View.GONE,
             )
             views.setViewPadding(
-                rows[index],
+                ROW_IDS[index],
                 (depth * 16 * density).roundToInt(),
                 verticalPadding,
                 0,
                 verticalPadding,
             )
-            views.setViewVisibility(rows[index], if (text == null) View.GONE else View.VISIBLE)
+            views.setViewVisibility(ROW_IDS[index], if (text == null) View.GONE else View.VISIBLE)
             views.setViewVisibility(
-                dividers[index],
+                DIVIDER_IDS[index],
                 if (index > 0 && text != null) View.VISIBLE else View.GONE,
             )
         }
@@ -475,6 +454,30 @@ object BalanceWidgets {
         views.setViewVisibility(R.id.widget_projects, if (projects.isEmpty() || !fit.showProjects) View.GONE else View.VISIBLE)
     }
 
+    private val ROW_IDS = intArrayOf(
+        R.id.widget_item_row_1,
+        R.id.widget_item_row_2,
+        R.id.widget_item_row_3,
+        R.id.widget_item_row_4,
+        R.id.widget_item_row_5,
+        R.id.widget_item_row_6,
+        R.id.widget_item_row_7,
+        R.id.widget_item_row_8,
+        R.id.widget_item_row_9,
+        R.id.widget_item_row_10,
+    )
+    private val DIVIDER_IDS = intArrayOf(
+        R.id.widget_item_divider_1,
+        R.id.widget_item_divider_2,
+        R.id.widget_item_divider_3,
+        R.id.widget_item_divider_4,
+        R.id.widget_item_divider_5,
+        R.id.widget_item_divider_6,
+        R.id.widget_item_divider_7,
+        R.id.widget_item_divider_8,
+        R.id.widget_item_divider_9,
+        R.id.widget_item_divider_10,
+    )
     private val WINDOW_THEMES = setOf("windows98", "system1", "windowsxp", "windowsvista", "wiisports")
 
     private fun timedText(time: String, text: String): CharSequence = SpannableString("\$time  \$text").apply {
@@ -1041,7 +1044,7 @@ function planBody(theme) {
         android:drawablePadding="8dp"
         android:drawableStart="@drawable/balance_widget_${theme.id}_done"`)}
 
-    ${status('widget_message', theme.muted, '', 4)}
+    ${status('widget_message', theme.muted, '', 10)}
 
     <LinearLayout
         android:id="@+id/widget_task_surface"

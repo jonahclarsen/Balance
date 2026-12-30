@@ -3,7 +3,7 @@
 name: Android widget preview
 on:
   push:
-    branches: [android-widget-design]
+    branches: [android-widget-design] # TEMP
   workflow_dispatch:
 permissions:
   contents: read
