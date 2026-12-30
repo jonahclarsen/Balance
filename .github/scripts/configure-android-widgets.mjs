@@ -20,7 +20,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.SpannableString
@@ -28,7 +32,9 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.util.Log
+import android.util.SizeF
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.RemoteViews
 import java.io.File
 import java.text.SimpleDateFormat
@@ -60,6 +66,13 @@ data class BalanceWidgetProject(
     val color: String,
     // Null until the user ends the pick; only legacy timed picks expire.
     val activeUntilMs: Long?,
+)
+
+// What a widget of one size has room for.
+data class BalanceWidgetFit(
+    val rows: Int = 10,
+    val showReminder: Boolean = true,
+    val showProjects: Boolean = true,
 )
 
 object BalanceWidgets {
@@ -115,7 +128,7 @@ object BalanceWidgets {
         if (ids.isEmpty()) return
         val snapshot = loadSnapshot(context)
         for (id in ids) {
-            manager.updateAppWidget(id, renderHome(context, snapshot))
+            manager.updateAppWidget(id, renderForSizes(context, manager.getAppWidgetOptions(id), snapshot))
         }
         scheduleRedraw(context, snapshot)
     }
@@ -221,7 +234,57 @@ object BalanceWidgets {
         )
     }
 
-    private fun renderHome(context: Context, snapshot: BalanceWidgetSnapshot): RemoteViews {
+    private fun renderForSizes(context: Context, options: Bundle, snapshot: BalanceWidgetSnapshot): RemoteViews {
+        if (Build.VERSION.SDK_INT >= 31) {
+            @Suppress("DEPRECATION")
+            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+            if (!sizes.isNullOrEmpty()) {
+                return RemoteViews(sizes.distinct().associateWith { renderFitted(context, snapshot, it.width, it.height) })
+            }
+        }
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+        val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        if (minOf(minWidth, maxWidth, minHeight, maxHeight) <= 0) return renderHome(context, snapshot)
+        // Launchers report the portrait size as min width by max height.
+        return RemoteViews(
+            renderFitted(context, snapshot, maxWidth.toFloat(), minHeight.toFloat()),
+            renderFitted(context, snapshot, minWidth.toFloat(), maxHeight.toFloat()),
+        )
+    }
+
+    fun renderFitted(context: Context, snapshot: BalanceWidgetSnapshot, widthDp: Float, heightDp: Float): RemoteViews =
+        renderHome(context, snapshot, fit(context, snapshot, widthDp, heightDp))
+
+    // RemoteViews clips whatever overflows, which would cut a task in half. Lay
+    // the widget out here first, and keep only the rows that fit whole. Tasks
+    // matter most, so the quote and then the projects make way for them.
+    private fun fit(context: Context, snapshot: BalanceWidgetSnapshot, widthDp: Float, heightDp: Float): BalanceWidgetFit {
+        val density = context.resources.displayMetrics.density
+        val width = View.MeasureSpec.makeMeasureSpec((widthDp * density).toInt(), View.MeasureSpec.EXACTLY)
+        val unlimited = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val available = (heightDp * density).toInt()
+        var best = BalanceWidgetFit()
+        for (extras in listOf(best, best.copy(showReminder = false), best.copy(showReminder = false, showProjects = false))) {
+            for (rows in snapshot.items.size.coerceIn(1, 10) downTo 1) {
+                best = extras.copy(rows = rows)
+                val view = renderHome(context, snapshot, best).apply(context, FrameLayout(context))
+                view.measure(width, unlimited)
+                if (view.measuredHeight <= available) {
+                    if (rows >= minOf(3, snapshot.items.size)) return best
+                    break
+                }
+            }
+        }
+        return best
+    }
+
+    private fun renderHome(
+        context: Context,
+        snapshot: BalanceWidgetSnapshot,
+        fit: BalanceWidgetFit = BalanceWidgetFit(),
+    ): RemoteViews {
         val views = RemoteViews(context.packageName, themeLayout(snapshot.themeId))
         views.setTextViewText(R.id.widget_brand, brandText(context, snapshot.themeId))
         val now = System.currentTimeMillis()
@@ -243,41 +306,46 @@ object BalanceWidgets {
             if (pill != null) {
                 val (mode, on, change) = pill
                 views.setTextViewText(viewId, situateLabel(mode.optString("name"), on, change, now))
+                val color = parseColor(mode.optString("color"))
+                if (color != null && Build.VERSION.SDK_INT >= 31) {
+                    // The tint keeps the pill's own fill and border opacity.
+                    views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(color))
+                    if (on) views.setTextColor(viewId, readable(context, color))
+                }
                 val intent = Intent(context, MainActivity::class.java).setData(android.net.Uri.parse("balance://situate?mode=" + android.net.Uri.encode(mode.optString("id")) + "&widget=1"))
                 views.setOnClickPendingIntent(viewId, PendingIntent.getActivity(context, 6700 + index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             }
         }
-        renderProjects(context, views, snapshot)
+        views.setViewVisibility(
+            R.id.widget_situate,
+            if (pills.isEmpty()) View.GONE else View.VISIBLE,
+        )
+        renderProjects(views, snapshot, fit)
+        val hasDay = snapshot.hasPlan && !snapshot.unavailable
+        val showTitle = hasDay && snapshot.title.isNotBlank()
         views.setTextViewText(R.id.widget_title, snapshot.title)
+        views.setViewVisibility(R.id.widget_title, if (showTitle) View.VISIBLE else View.GONE)
+        // A retro window always has its caption. Elsewhere the day's own title
+        // heads the widget, as in the app, and Balance stands in without one.
         views.setViewVisibility(
-            R.id.widget_title,
-            if (snapshot.hasPlan && !snapshot.unavailable && snapshot.title.isNotBlank()) View.VISIBLE else View.GONE,
+            R.id.widget_brand,
+            if (showTitle && snapshot.themeId !in WINDOW_THEMES) View.GONE else View.VISIBLE,
         )
-        views.setTextViewText(R.id.widget_progress, compactStatus(snapshot))
-        views.setContentDescription(R.id.widget_progress, status(snapshot))
-        views.setViewVisibility(
-            R.id.widget_progress,
-            if (snapshot.hasPlan || snapshot.unavailable) View.VISIBLE else View.GONE,
-        )
-        val showProgress = snapshot.hasPlan && !snapshot.unavailable && snapshot.total > 0
+        val showProgress = hasDay && snapshot.total > 0
+        views.setTextViewText(R.id.widget_progress, "\${snapshot.done}/\${snapshot.total}")
+        views.setContentDescription(R.id.widget_progress, "\${snapshot.done} of \${snapshot.total} tasks complete")
+        views.setViewVisibility(R.id.widget_progress, if (showProgress) View.VISIBLE else View.GONE)
         views.setProgressBar(
             R.id.widget_progress_bar,
             snapshot.total.coerceAtLeast(1),
             snapshot.done.coerceIn(0, snapshot.total.coerceAtLeast(1)),
             false,
         )
-        views.setViewVisibility(
-            R.id.widget_progress_glow,
-            if (showProgress) View.VISIBLE else View.GONE,
-        )
+        views.setViewVisibility(R.id.widget_progress_row, if (showProgress) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.widget_reminder, snapshot.reminder)
         views.setViewVisibility(
             R.id.widget_reminder,
-            if (snapshot.reminder.isBlank() || !snapshot.hasPlan || snapshot.unavailable) {
-                View.GONE
-            } else {
-                View.VISIBLE
-            },
+            if (hasDay && fit.showReminder && snapshot.reminder.isNotBlank()) View.VISIBLE else View.GONE,
         )
 
         val rows = intArrayOf(
@@ -329,9 +397,9 @@ object BalanceWidgets {
             R.id.widget_item_divider_10,
         )
         val density = context.resources.displayMetrics.density
-        val verticalPadding = (5 * density).roundToInt()
+        val verticalPadding = (7 * density).roundToInt()
         for (index in rows.indices) {
-            val text = snapshot.items.getOrNull(index)
+            val text = snapshot.items.getOrNull(index)?.takeIf { index < fit.rows }
             val depth = snapshot.itemDepths.getOrNull(index)?.coerceIn(0, 4) ?: 0
             val time = snapshot.itemTimes.getOrNull(index).orEmpty()
             views.setTextViewText(taskViews[index], text.orEmpty())
@@ -342,7 +410,7 @@ object BalanceWidgets {
             )
             views.setViewPadding(
                 rows[index],
-                (depth * 12 * density).roundToInt(),
+                (depth * 16 * density).roundToInt(),
                 verticalPadding,
                 0,
                 verticalPadding,
@@ -353,15 +421,26 @@ object BalanceWidgets {
                 if (index > 0 && text != null) View.VISIBLE else View.GONE,
             )
         }
-        val showTasks = snapshot.hasPlan && !snapshot.unavailable && snapshot.items.isNotEmpty()
-        val showAllDone = snapshot.hasPlan && !snapshot.unavailable && snapshot.items.isEmpty()
+        val showTasks = hasDay && snapshot.items.isNotEmpty()
+        // The snapshot stops at ten tasks, so count what is left from the totals.
+        val more = snapshot.total - snapshot.done - minOf(snapshot.items.size, fit.rows)
+        views.setTextViewText(R.id.widget_more, "\$more more")
+        views.setViewVisibility(R.id.widget_more, if (showTasks && more > 0) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_task_surface, if (showTasks) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.widget_all_done, if (showAllDone) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_all_done, if (showProgress && !showTasks) View.VISIBLE else View.GONE)
+        val message = when {
+            snapshot.unavailable -> "Open Balance to update your plan"
+            !snapshot.hasPlan -> "No plan yet"
+            snapshot.total == 0 -> "No tasks yet"
+            else -> ""
+        }
+        views.setTextViewText(R.id.widget_message, message)
+        views.setViewVisibility(R.id.widget_message, if (message.isEmpty()) View.GONE else View.VISIBLE)
         attachActions(context, views)
         return views
     }
 
-    private fun renderProjects(context: Context, views: RemoteViews, snapshot: BalanceWidgetSnapshot) {
+    private fun renderProjects(views: RemoteViews, snapshot: BalanceWidgetSnapshot, fit: BalanceWidgetFit) {
         val now = System.currentTimeMillis()
         val projects = snapshot.activeProjects.filter { it.activeUntilMs == null || it.activeUntilMs > now }
         val rows = intArrayOf(R.id.widget_project_row_1, R.id.widget_project_row_2, R.id.widget_project_row_3)
@@ -374,21 +453,30 @@ object BalanceWidgets {
             views.setTextViewText(names[index], project.name.ifBlank { "Untitled project" })
             views.setContentDescription(rows[index], project.name + ", active project")
             // The generated dot already uses the theme accent; tint only valid colors.
-            val color = if (Regex("#[0-9A-Fa-f]{6}").matches(project.color)) {
-                android.graphics.Color.parseColor(project.color)
-            } else {
-                null
-            }
+            val color = parseColor(project.color)
             if (color != null) views.setInt(dots[index], "setColorFilter", color)
         }
-        views.setViewVisibility(R.id.widget_projects, if (projects.isEmpty()) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.widget_projects, if (projects.isEmpty() || !fit.showProjects) View.GONE else View.VISIBLE)
+    }
+
+    private val WINDOW_THEMES = setOf("windows98", "system1", "windowsxp", "windowsvista", "wiisports")
+
+    private fun parseColor(value: String): Int? =
+        if (Regex("#[0-9A-Fa-f]{6}").matches(value)) Color.parseColor(value) else null
+
+    private fun isDark(context: Context) =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    // Moves a mode's color toward the text color, like the app's pills.
+    private fun readable(context: Context, color: Int): Int {
+        val ink = if (isDark(context)) 255 else 0
+        fun mix(channel: Int) = (channel * 0.68f + ink * 0.32f).roundToInt()
+        return Color.rgb(mix(Color.red(color)), mix(Color.green(color)), mix(Color.blue(color)))
     }
 
     private fun brandText(context: Context, themeId: String): CharSequence {
         if (themeId != "iridescent") return "Balance"
-        val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
-        val colors = if (dark) {
+        val colors = if (isDark(context)) {
             intArrayOf(
                 0xFFEF77BC.toInt(),
                 0xFFC184DB.toInt(),
@@ -438,21 +526,6 @@ object BalanceWidgets {
         "pink" -> R.layout.balance_home_widget_pink
         "midnight" -> R.layout.balance_home_widget_midnight
         else -> R.layout.balance_home_widget_violet
-    }
-
-    private fun status(snapshot: BalanceWidgetSnapshot): String = when {
-        snapshot.unavailable -> "Unlock and open Balance to refresh"
-        !snapshot.hasPlan -> "Open Balance to make a plan"
-        snapshot.total == 0 -> "No tasks yet"
-        snapshot.done == snapshot.total -> "All \${snapshot.total} tasks complete"
-        else -> "\${snapshot.done} of \${snapshot.total} complete"
-    }
-
-    private fun compactStatus(snapshot: BalanceWidgetSnapshot): String = when {
-        snapshot.unavailable -> "Open Balance"
-        snapshot.total == 0 -> "No tasks"
-        snapshot.done == snapshot.total -> "Done"
-        else -> "\${snapshot.done}/\${snapshot.total}"
     }
 
     private fun attachActions(context: Context, views: RemoteViews) {
@@ -508,8 +581,11 @@ object BalanceWidgets {
                 check(home.initialLayout != 0) { "home initial layout is missing" }
                 val picks = JSONObject("""{"activeProjects":[{"id":"open"},{"id":"timed","activeUntil":"2026-01-01T00:00:00Z"}]}""")
                 check(parseProjects(picks).map { it.activeUntilMs } == listOf(null, 1_767_225_600_000L)) { "active projects were dropped" }
+                // Measuring runs on this background thread, as in a real update.
+                val fitted = renderFitted(context, snapshot, 320f, 320f)
                 Handler(Looper.getMainLooper()).post {
                     try {
+                        check(fitted.apply(context, null) != null)
                         check(renderHome(context, snapshot).apply(context, null) != null)
                         Log.i(
                             "BalanceWidgets",
@@ -535,6 +611,11 @@ class BalanceHomeWidgetProvider : AppWidgetProvider() {
         BalanceWidgets.updateAsync(context, manager, ids) { pending.finish() }
     }
 
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        val pending = goAsync()
+        BalanceWidgets.updateAsync(context, manager, intArrayOf(id)) { pending.finish() }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == BalanceWidgets.ACTION_REDRAW) {
             val pending = goAsync()
@@ -549,41 +630,41 @@ class BalanceHomeWidgetProvider : AppWidgetProvider() {
 // Historical days may reference every shipped theme forever. Never delete a
 // palette; retire the theme from current selection and Random mode instead.
 const widgetThemes = [
-  { id: 'iridescent', paper: '#FFFDFE', surface: '#FFFFFF', ink: '#282134', muted: '#736B80', line: '#DDD3E6', accent: '#A13C91', brand: '#A13C91', statusAccent: '#7B5BD6', taskAccent: '#7B5BD6', doneAccent: '#28A987', progressAccent: '#7B5BD6', progressColors: ['#4257C9', '#C85FB0', '#F9A94F'], timePill: '#52798A', timePillGradients: [['#4257A8', '#6655A7'], ['#6B4F92', '#87527F'], ['#34726F', '#466C91'], ['#825A4B', '#7E526C']], timePillInk: '#FFFFFF', backgroundColors: ['#F8F3FB', '#F2F8FA', '#FAF6EF'] },
-  { id: 'forest', paper: '#FFFDF8', surface: '#FFFFFF', ink: '#1D2428', muted: '#687276', line: '#D8D4CA', accent: '#2F6F68' },
-  { id: 'ocean', paper: '#F9FCFF', surface: '#FFFFFF', ink: '#172733', muted: '#637581', line: '#CCD9E1', accent: '#276A9F' },
-  { id: 'violet', paper: '#FCFAFF', surface: '#FFFFFF', ink: '#292332', muted: '#756C7F', line: '#DAD2E2', accent: '#7355A2' },
-  { id: 'orange', paper: '#FFFDF9', surface: '#FFFFFF', ink: '#30271F', muted: '#796D61', line: '#E4D8CA', accent: '#B96F25' },
-  { id: 'earth', paper: '#FCFAF6', surface: '#FFFFFF', ink: '#2D2924', muted: '#756E65', line: '#DED7CD', accent: '#796451' },
-  { id: 'crimson', paper: '#FFFAFB', surface: '#FFFFFF', ink: '#321F23', muted: '#78666A', line: '#E1CFD3', accent: '#A92F42' },
-  { id: 'banana', paper: '#FFFDF8', surface: '#FFFFFF', ink: '#302D24', muted: '#777164', line: '#E2DED0', accent: '#827136' },
-  { id: 'pink', paper: '#FFF9FC', surface: '#FFFFFF', ink: '#31232B', muted: '#7D6A74', line: '#E6D0DC', accent: '#C33F7A' },
-  { id: 'midnight', paper: '#FAFBFE', surface: '#FFFFFF', ink: '#202738', muted: '#687083', line: '#D1D6E2', accent: '#425B9B' },
-  { id: 'graphite', paper: '#F9F9F7', surface: '#FFFFFF', ink: '#191918', muted: '#6D6D69', line: '#D1D1CD', accent: '#3A3A38' },
-  { id: 'windows98', paper: '#FFFFFF', surface: '#C0C0C0', ink: '#000000', muted: '#404040', line: '#808080', accent: '#000080', taskAccent: '#000080', doneAccent: '#006060', timePill: '#DFDFDF', timePillInk: '#000080' },
-  { id: 'system1', paper: '#FFFFFF', surface: '#FFFFFF', ink: '#000000', muted: '#404040', line: '#000000', accent: '#000000', taskAccent: '#000000', doneAccent: '#404040', timePill: '#FFFFFF', timePillInk: '#000000' },
-  { id: 'windowsxp', paper: '#FFFFFF', surface: '#ECE9D8', ink: '#000000', muted: '#454339', line: '#ACA899', accent: '#0055B8', taskAccent: '#0055B8', doneAccent: '#347B2A', timePill: '#F5F3E9', timePillInk: '#003B82' },
-  { id: 'windowsvista', paper: '#FFFFFF', surface: '#EFF7FB', ink: '#14232D', muted: '#455E6D', line: '#7E9DAD', accent: '#176B98', taskAccent: '#176B98', doneAccent: '#277B50', timePill: '#E4F1F9', timePillInk: '#174F70' },
-  { id: 'wiisports', paper: '#FFFFFF', surface: '#F8F9F9', ink: '#101518', muted: '#55636A', line: '#CFD6D8', accent: '#0A7890', taskAccent: '#0A7890', doneAccent: '#1F8A4C', timePill: '#FFFFFF', timePillInk: '#075E70' },
+  { id: 'iridescent', paper: '#FFFDFE', surface: '#FFFFFF', ink: '#282134', muted: '#736B80', line: '#DDD3E6', accent: '#A13C91', brand: '#A13C91', doneAccent: '#28A987', progressAccent: '#7B5BD6', progressColors: ['#4257C9', '#C85FB0', '#F9A94F'], backgroundColors: ['#F8F3FB', '#F2F8FA', '#FAF6EF'], accentStrong: '#71328B', lineStrong: '#BEAED0', timeFill: '#E7F3F6', timeLine: '#B8CFE1' },
+  { id: 'forest', paper: '#FFFDF8', surface: '#FFFFFF', ink: '#1D2428', muted: '#687276', line: '#D8D4CA', accent: '#2F6F68', accentStrong: '#245A54', lineStrong: '#C3BDB0', timeFill: '#EEF7F3', timeLine: '#C6D6D1' },
+  { id: 'ocean', paper: '#F9FCFF', surface: '#FFFFFF', ink: '#172733', muted: '#637581', line: '#CCD9E1', accent: '#276A9F', accentStrong: '#1F527C', lineStrong: '#AFC1CC', timeFill: '#EAF5FB', timeLine: '#BDD4E1' },
+  { id: 'violet', paper: '#FCFAFF', surface: '#FFFFFF', ink: '#292332', muted: '#756C7F', line: '#DAD2E2', accent: '#7355A2', accentStrong: '#593D83', lineStrong: '#C1B4CE', timeFill: '#F3EDF9', timeLine: '#D2C5DF' },
+  { id: 'orange', paper: '#FFFDF9', surface: '#FFFFFF', ink: '#30271F', muted: '#796D61', line: '#E4D8CA', accent: '#B96F25', accentStrong: '#8B4F13', lineStrong: '#CABAA6', timeFill: '#F7EAD8', timeLine: '#DFC7AA' },
+  { id: 'earth', paper: '#FCFAF6', surface: '#FFFFFF', ink: '#2D2924', muted: '#756E65', line: '#DED7CD', accent: '#796451', accentStrong: '#574638', lineStrong: '#C4B9AB', timeFill: '#F3EDE6', timeLine: '#D0C1AF' },
+  { id: 'crimson', paper: '#FFFAFB', surface: '#FFFFFF', ink: '#321F23', muted: '#78666A', line: '#E1CFD3', accent: '#A92F42', accentStrong: '#812333', lineStrong: '#C9AFB5', timeFill: '#FAE8EB', timeLine: '#DDBEC5' },
+  { id: 'banana', paper: '#FFFDF8', surface: '#FFFFFF', ink: '#302D24', muted: '#777164', line: '#E2DED0', accent: '#827136', accentStrong: '#605326', lineStrong: '#C8C1AE', timeFill: '#F3EFE3', timeLine: '#D4CBB3' },
+  { id: 'pink', paper: '#FFF9FC', surface: '#FFFFFF', ink: '#31232B', muted: '#7D6A74', line: '#E6D0DC', accent: '#C33F7A', accentStrong: '#932956', lineStrong: '#CFAEBE', timeFill: '#FBE7F0', timeLine: '#E3BFD0' },
+  { id: 'midnight', paper: '#FAFBFE', surface: '#FFFFFF', ink: '#202738', muted: '#687083', line: '#D1D6E2', accent: '#425B9B', accentStrong: '#304477', lineStrong: '#B3BBCC', timeFill: '#EAF0FA', timeLine: '#BDC7DF' },
+  { id: 'graphite', paper: '#F9F9F7', surface: '#FFFFFF', ink: '#191918', muted: '#6D6D69', line: '#D1D1CD', accent: '#3A3A38', accentStrong: '#151515', lineStrong: '#B1B1B1', timeFill: '#E8E8E8', timeLine: '#C0C0C0' },
+  { id: 'windows98', paper: '#FFFFFF', surface: '#C0C0C0', ink: '#000000', muted: '#404040', line: '#808080', accent: '#000080', doneAccent: '#006060', timePill: '#DFDFDF', timePillInk: '#000080' },
+  { id: 'system1', paper: '#FFFFFF', surface: '#FFFFFF', ink: '#000000', muted: '#404040', line: '#000000', accent: '#000000', doneAccent: '#404040', timePill: '#FFFFFF', timePillInk: '#000000' },
+  { id: 'windowsxp', paper: '#FFFFFF', surface: '#ECE9D8', ink: '#000000', muted: '#454339', line: '#ACA899', accent: '#0055B8', doneAccent: '#347B2A', timePill: '#F5F3E9', timePillInk: '#003B82' },
+  { id: 'windowsvista', paper: '#FFFFFF', surface: '#EFF7FB', ink: '#14232D', muted: '#455E6D', line: '#7E9DAD', accent: '#176B98', doneAccent: '#277B50', timePill: '#E4F1F9', timePillInk: '#174F70' },
+  { id: 'wiisports', paper: '#FFFFFF', surface: '#F8F9F9', ink: '#101518', muted: '#55636A', line: '#CFD6D8', accent: '#0A7890', doneAccent: '#1F8A4C', timePill: '#FFFFFF', timePillInk: '#075E70' },
 ]
 
 const darkWidgetThemes = [
-  { id: 'iridescent', paper: '#1F1926', surface: '#2A2232', ink: '#F4EDF6', muted: '#B5A6BD', line: '#493B54', accent: '#F5B8E3', brand: '#EF77BC', statusAccent: '#B79AF2', taskAccent: '#B79AF2', doneAccent: '#65CFAA', progressAccent: '#B79AF2', progressColors: ['#4257C9', '#C85FB0', '#F9A94F'], timePill: '#4C6877', timePillGradients: [['#4A5E91', '#645586'], ['#654F80', '#80536F'], ['#3F706B', '#4B6684'], ['#7B594C', '#78526A']], timePillInk: '#FFFFFF', backgroundColors: ['#3D2B39', '#274144', '#493D2E'] },
-  { id: 'forest', paper: '#1B201F', surface: '#232A28', ink: '#E7ECE8', muted: '#9BA8A3', line: '#34403C', accent: '#79B9AE' },
-  { id: 'ocean', paper: '#18222B', surface: '#202D38', ink: '#E8F0F6', muted: '#9FB0BD', line: '#30414E', accent: '#73B7E6' },
-  { id: 'violet', paper: '#201C25', surface: '#29232F', ink: '#EEE9F2', muted: '#AFA3B8', line: '#42384B', accent: '#B69ADB' },
-  { id: 'orange', paper: '#231F1A', surface: '#2D2821', ink: '#F2ECE5', muted: '#B7AA9D', line: '#473E34', accent: '#DFA15F' },
-  { id: 'earth', paper: '#201B17', surface: '#2A231E', ink: '#F0EBE5', muted: '#AFA49A', line: '#40362E', accent: '#BDA58F' },
-  { id: 'crimson', paper: '#24181B', surface: '#2E2023', ink: '#F2E8EA', muted: '#BAA4A9', line: '#4B3439', accent: '#E67F8E' },
-  { id: 'banana', paper: '#211F18', surface: '#2B2920', ink: '#EEEADE', muted: '#AAA38F', line: '#403C30', accent: '#C3B574' },
-  { id: 'pink', paper: '#261A20', surface: '#312229', ink: '#F4E8EE', muted: '#BAA3AF', line: '#4D3541', accent: '#F08DB8' },
-  { id: 'midnight', paper: '#181C29', surface: '#212638', ink: '#E9ECF5', muted: '#A1A9BD', line: '#343B52', accent: '#91A7E4' },
-  { id: 'graphite', paper: '#161617', surface: '#202022', ink: '#F0F0ED', muted: '#A1A19D', line: '#343436', accent: '#70706E', timePillInk: '#FFFFFF' },
-  { id: 'windows98', paper: '#202020', surface: '#303030', ink: '#F2F2F2', muted: '#C0C0C0', line: '#808080', accent: '#80D0D0', taskAccent: '#80D0D0', doneAccent: '#80C0B0', timePill: '#303030', timePillInk: '#80D0D0' },
-  { id: 'system1', paper: '#101010', surface: '#181818', ink: '#FFFFFF', muted: '#BDBDBD', line: '#BDBDBD', accent: '#FFFFFF', taskAccent: '#FFFFFF', doneAccent: '#BDBDBD', timePill: '#181818', timePillInk: '#FFFFFF' },
-  { id: 'windowsxp', paper: '#202631', surface: '#303846', ink: '#F4F4EF', muted: '#C1C7D2', line: '#727E91', accent: '#8ABEFF', taskAccent: '#8ABEFF', doneAccent: '#9ACB82', timePill: '#303846', timePillInk: '#C5DEFF' },
-  { id: 'windowsvista', paper: '#17242C', surface: '#20343E', ink: '#F1F7FA', muted: '#BED0D9', line: '#658B9E', accent: '#99D9FA', taskAccent: '#99D9FA', doneAccent: '#94DAB0', timePill: '#203E4F', timePillInk: '#C5ECFF' },
-  { id: 'wiisports', paper: '#132C40', surface: '#0E2334', ink: '#EAF5F9', muted: '#A3BFCB', line: '#27465A', accent: '#5FD3E6', taskAccent: '#5FD3E6', doneAccent: '#3FBF73', timePill: '#0C1E2D', timePillInk: '#A4ECF6' },
+  { id: 'iridescent', paper: '#1F1926', surface: '#2A2232', ink: '#F4EDF6', muted: '#B5A6BD', line: '#493B54', accent: '#F5B8E3', brand: '#EF77BC', doneAccent: '#65CFAA', progressAccent: '#B79AF2', progressColors: ['#4257C9', '#C85FB0', '#F9A94F'], backgroundColors: ['#3D2B39', '#274144', '#493D2E'], accentStrong: '#F5B8E3', lineStrong: '#695676', timeFill: '#203840', timeLine: '#4C6877' },
+  { id: 'forest', paper: '#1B201F', surface: '#232A28', ink: '#E7ECE8', muted: '#9BA8A3', line: '#34403C', accent: '#79B9AE', accentStrong: '#A5D8CF', lineStrong: '#4A5A55', timeFill: '#20362F', timeLine: '#40665E' },
+  { id: 'ocean', paper: '#18222B', surface: '#202D38', ink: '#E8F0F6', muted: '#9FB0BD', line: '#30414E', accent: '#73B7E6', accentStrong: '#ABD8F4', lineStrong: '#465C6C', timeFill: '#1B3442', timeLine: '#365C70' },
+  { id: 'violet', paper: '#201C25', surface: '#29232F', ink: '#EEE9F2', muted: '#AFA3B8', line: '#42384B', accent: '#B69ADB', accentStrong: '#D8C5EF', lineStrong: '#5C4C68', timeFill: '#30263B', timeLine: '#5B4A6B' },
+  { id: 'orange', paper: '#231F1A', surface: '#2D2821', ink: '#F2ECE5', muted: '#B7AA9D', line: '#473E34', accent: '#DFA15F', accentStrong: '#F1C28D', lineStrong: '#625446', timeFill: '#382B1D', timeLine: '#665038' },
+  { id: 'earth', paper: '#201B17', surface: '#2A231E', ink: '#F0EBE5', muted: '#AFA49A', line: '#40362E', accent: '#BDA58F', accentStrong: '#E0CBB8', lineStrong: '#5C4D41', timeFill: '#332922', timeLine: '#604E40' },
+  { id: 'crimson', paper: '#24181B', surface: '#2E2023', ink: '#F2E8EA', muted: '#BAA4A9', line: '#4B3439', accent: '#E67F8E', accentStrong: '#F2AEBA', lineStrong: '#67474E', timeFill: '#3C2228', timeLine: '#6B3F49' },
+  { id: 'banana', paper: '#211F18', surface: '#2B2920', ink: '#EEEADE', muted: '#AAA38F', line: '#403C30', accent: '#C3B574', accentStrong: '#E0D69F', lineStrong: '#595442', timeFill: '#302D1E', timeLine: '#5B5436' },
+  { id: 'pink', paper: '#261A20', surface: '#312229', ink: '#F4E8EE', muted: '#BAA3AF', line: '#4D3541', accent: '#F08DB8', accentStrong: '#FFC0D9', lineStrong: '#684857', timeFill: '#3F2632', timeLine: '#704456' },
+  { id: 'midnight', paper: '#181C29', surface: '#212638', ink: '#E9ECF5', muted: '#A1A9BD', line: '#343B52', accent: '#91A7E4', accentStrong: '#C1CDF3', lineStrong: '#4B5572', timeFill: '#232E48', timeLine: '#4C5F8A' },
+  { id: 'graphite', paper: '#161617', surface: '#202022', ink: '#F0F0ED', muted: '#A1A19D', line: '#343436', accent: '#70706E', accentStrong: '#E3E3E3', lineStrong: '#515151', timeFill: '#282828', timeLine: '#535353' },
+  { id: 'windows98', paper: '#202020', surface: '#303030', ink: '#F2F2F2', muted: '#C0C0C0', line: '#808080', accent: '#80D0D0', doneAccent: '#80C0B0', timePill: '#303030', timePillInk: '#80D0D0' },
+  { id: 'system1', paper: '#101010', surface: '#181818', ink: '#FFFFFF', muted: '#BDBDBD', line: '#BDBDBD', accent: '#FFFFFF', doneAccent: '#BDBDBD', timePill: '#181818', timePillInk: '#FFFFFF' },
+  { id: 'windowsxp', paper: '#202631', surface: '#303846', ink: '#F4F4EF', muted: '#C1C7D2', line: '#727E91', accent: '#8ABEFF', doneAccent: '#9ACB82', timePill: '#303846', timePillInk: '#C5DEFF' },
+  { id: 'windowsvista', paper: '#17242C', surface: '#20343E', ink: '#F1F7FA', muted: '#BED0D9', line: '#658B9E', accent: '#99D9FA', doneAccent: '#94DAB0', timePill: '#203E4F', timePillInk: '#C5ECFF' },
+  { id: 'wiisports', paper: '#132C40', surface: '#0E2334', ink: '#EAF5F9', muted: '#A3BFCB', line: '#27465A', accent: '#5FD3E6', doneAccent: '#3FBF73', timePill: '#0C1E2D', timePillInk: '#A4ECF6' },
 ]
 
 const alphaColor = (hex, alpha) => `#${alpha}${hex.slice(1)}`
@@ -616,7 +697,7 @@ const retroWindows = {
     progressRadius: 3,
     progressBlocks: ['#ACEDAD', '#7BE47D', '#4CDA50', '#2ED330', '#42D845', '#76E275', '#8FE791'],
     fonts: { caption: 'sans-serif-medium', status: 'sans-serif', title: 'sans-serif-medium', body: 'sans-serif', time: 'sans-serif' },
-    sizes: { caption: 15, status: 13, title: 16, body: 13, time: 10, marker: 13 },
+    sizes: { caption: 15, status: 13, title: 16, body: 14, time: 11, marker: 13 },
   }),
   windowsvista: (dark) => ({
     corners: 7,
@@ -683,7 +764,7 @@ const retroWindows = {
     progressRadius: 6,
     progressFill: ['#6FDBE6', '#55CBDB'],
     fonts: { caption: '@font/balance_mplus', status: '@font/balance_mplus', title: '@font/balance_mplus', body: '@font/balance_mplus', time: '@font/balance_mplus' },
-    sizes: { caption: 14, status: 14, title: 15, body: 13, time: 10, marker: 14 },
+    sizes: { caption: 14, status: 14, title: 15, body: 13, time: 11, marker: 14 },
   }),
 }
 const withRetroWindow = (theme, dark) => ({ ...theme, window: retroWindows[theme.id]?.(dark) })
@@ -747,9 +828,6 @@ function taskRows(theme) {
     const visibility = preview[index] ? '' : '\n        android:visibility="gone"'
     const dividerVisibility = index > 0 && preview[index] ? '' : '\n        android:visibility="gone"'
     const time = index === 1 ? '\n            android:text="9am–10am"' : '\n            android:visibility="gone"'
-    const timePillVariant = theme.timePillGradients
-      ? `_${(index % theme.timePillGradients.length) + 1}`
-      : ''
     return `    <TextView
         android:id="@+id/widget_item_divider_${item}"
         android:layout_width="match_parent"
@@ -762,31 +840,32 @@ function taskRows(theme) {
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="5dp"
-        android:paddingTop="5dp"${visibility}>
+        android:paddingBottom="7dp"
+        android:paddingTop="7dp"${visibility}>
 
         <ImageView
-            android:layout_width="${textSize(theme, 'marker', 11)}dp"
-            android:layout_height="${textSize(theme, 'marker', 11)}dp"
-            android:layout_marginEnd="8dp"
+            android:layout_width="${textSize(theme, 'marker', 16)}dp"
+            android:layout_height="${textSize(theme, 'marker', 16)}dp"
+            android:layout_marginEnd="10dp"
             android:contentDescription="@null"
             android:importantForAccessibility="no"
-            android:src="@drawable/balance_widget_${theme.id}_task_circle" />
+            android:src="@drawable/balance_widget_${theme.id}_task_checkbox" />
 
         <TextView
             android:id="@+id/widget_item_time_${item}"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/balance_widget_${theme.id}_time_pill${timePillVariant}"
-            android:fontFamily="${fontName(theme, 'time', 'sans-serif')}"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/balance_widget_${theme.id}_time_pill"
+            android:fontFamily="${fontName(theme, 'time', 'sans-serif-medium')}"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:paddingBottom="2dp"
             android:paddingEnd="6dp"
             android:paddingStart="6dp"
             android:paddingTop="2dp"
-            android:textColor="${theme.timePillInk ?? theme.paper}"
-            android:textSize="${textSize(theme, 'time', 9)}sp"${time} />
+            android:textColor="${theme.timePillInk ?? theme.accentStrong}"
+            android:textSize="${textSize(theme, 'time', 11)}sp"${time} />
 
         <TextView
             android:id="@+id/widget_item_${item}"
@@ -798,101 +877,175 @@ function taskRows(theme) {
   }).join('\n')
 }
 
-function projectRows(theme) {
-  return Array.from({ length: 3 }, (_, index) => {
+// Side by side, so three projects cost one line instead of three.
+function projectRow(theme) {
+  const projects = Array.from({ length: 3 }, (_, index) => {
     const item = index + 1
-    return `                <LinearLayout
-                    android:id="@+id/widget_project_row_${item}"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:minHeight="32dp"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-                    <ImageView
-                        android:id="@+id/widget_project_dot_${item}"
-                        android:layout_width="7dp"
-                        android:layout_height="7dp"
-                        android:layout_marginEnd="6dp"
-                        android:contentDescription="@null"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/balance_widget_${theme.id}_project_dot" />
-                    <TextView
-                        android:id="@+id/widget_project_${item}"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:fontFamily="${fontName(theme, 'body', 'sans-serif-medium')}"
-                        android:maxLines="1"
-                        android:textColor="${theme.ink}"
-                        android:textSize="${textSize(theme, 'body', 12)}sp" />
-                </LinearLayout>`
+    return `        <LinearLayout
+            android:id="@+id/widget_project_row_${item}"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <ImageView
+                android:id="@+id/widget_project_dot_${item}"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="7dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/balance_widget_${theme.id}_project_dot" />
+            <TextView
+                android:id="@+id/widget_project_${item}"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="${fontName(theme, 'body', 'sans-serif-medium')}"
+                android:maxLines="1"
+                android:textColor="${theme.ink}"
+                android:textSize="${textSize(theme, 'body', 13)}sp" />
+        </LinearLayout>`
   }).join('\n')
+  return `<LinearLayout
+        android:id="@+id/widget_projects"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:visibility="gone">
+${projects}
+    </LinearLayout>`
 }
 
+// Each pill draws 28dp tall inside a 48dp touch target.
 function situateRow(theme) {
-  return `<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-        ${[1,2,3].map(index => [
-          `<TextView android:id="@+id/widget_situate_${index}" android:background="@drawable/balance_widget_${theme.id}_pill" android:layout_marginEnd="6dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:paddingHorizontal="8dp" android:maxLines="1" android:textSize="12sp" android:textColor="${theme.accent}" android:visibility="gone" />`,
-          `<TextView android:id="@+id/widget_situate_upcoming_${index}" android:background="@drawable/balance_widget_${theme.id}_pill_upcoming" android:layout_marginEnd="6dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:paddingHorizontal="8dp" android:maxLines="1" android:textSize="12sp" android:textColor="${theme.muted}" android:visibility="gone" />`,
-        ].join('\n')).join('\n')}
+  const pill = (id, drawable, color) => `        <TextView
+            android:id="@+id/${id}"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/balance_widget_${theme.id}_${drawable}"
+            android:ellipsize="end"
+            android:fontFamily="${fontName(theme, 'body', 'sans-serif-medium')}"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingEnd="10dp"
+            android:paddingStart="10dp"
+            android:textColor="${color}"
+            android:textSize="${textSize(theme, 'pill', 12)}sp"
+            android:visibility="gone" />`
+  const pills = [1, 2, 3].flatMap((index) => [
+    pill(`widget_situate_${index}`, 'pill', theme.accentStrong ?? theme.accent),
+    pill(`widget_situate_upcoming_${index}`, 'pill_upcoming', theme.muted),
+  ]).join('\n')
+  return `<LinearLayout
+        android:id="@+id/widget_situate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:visibility="gone">
+${pills}
+    </LinearLayout>`
+}
+
+function progressRow(theme) {
+  // A retro window counts tasks in its caption.
+  const count = theme.window ? '' : `
+        <TextView
+            android:id="@+id/widget_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:text="2/6"
+            android:textColor="${theme.muted}"
+            android:textSize="12sp" />`
+  return `<LinearLayout
+        android:id="@+id/widget_progress_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ProgressBar
+            android:id="@+id/widget_progress_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp"
+            android:layout_height="${theme.window ? 12 : 6}dp"
+            android:layout_weight="1"
+            android:indeterminate="false"
+            android:max="6"
+            android:minHeight="0dp"
+            android:progress="2"
+            android:progressDrawable="@drawable/balance_widget_${theme.id}_progress" />${count}
     </LinearLayout>`
 }
 
 function planBody(theme) {
-  const block = theme.window ? 12 : 8
-  const inset = theme.window ? 0 : 2
+  const status = (id, color, text, extra = '') => `<TextView
+        android:id="@+id/${id}"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"${extra}
+        android:fontFamily="${fontName(theme, 'title', 'sans-serif-medium')}"
+        android:gravity="center_vertical"
+        android:text="${text}"
+        android:textColor="${color}"
+        android:textSize="${textSize(theme, 'body', 14)}sp"
+        android:visibility="gone" />`
   return `<TextView
         android:id="@+id/widget_reminder"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="9dp"
+        android:layout_height="wrap_content"${theme.window ? '\n        android:layout_marginTop="4dp"' : ''}
         android:ellipsize="end"${fontAttribute(theme, 'body')}
         android:maxLines="2"
         android:text="This shouldn’t be aspirational"
         android:textColor="${theme.muted}"
-        android:textSize="${textSize(theme, 'body', 12)}sp" />
+        android:textSize="${textSize(theme, 'body', 13)}sp" />
 
-    <FrameLayout
-        android:id="@+id/widget_progress_glow"
-        android:layout_width="match_parent"
-        android:layout_height="${block}dp"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/balance_widget_${theme.id}_progress_glow"
-        android:padding="${inset}dp">
-        <ProgressBar
-            android:id="@+id/widget_progress_bar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:indeterminate="false"
-            android:progress="33"
-            android:progressDrawable="@drawable/balance_widget_${theme.id}_progress" />
-    </FrameLayout>
+    ${projectRow(theme)}
 
-    <TextView
-        android:id="@+id/widget_all_done"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="9dp"
-        android:fontFamily="${fontName(theme, 'title', 'sans-serif-medium')}"
-        android:text="✓  All done"
-        android:textColor="${theme.doneAccent ?? theme.accent}"
-        android:textSize="14sp"
-        android:visibility="gone" />
+    ${situateRow(theme)}
+
+    ${progressRow(theme)}
+
+    ${status('widget_all_done', theme.doneAccent ?? theme.accentStrong, 'All done', `
+        android:drawablePadding="8dp"
+        android:drawableStart="@drawable/balance_widget_${theme.id}_done"`)}
+
+    ${status('widget_message', theme.muted, '')}
 
     <LinearLayout
         android:id="@+id/widget_task_surface"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="9dp"
+        android:layout_marginTop="10dp"
         android:background="@drawable/balance_widget_${theme.id}_task_surface"
         android:orientation="vertical"
-        android:paddingEnd="10dp"
-        android:paddingStart="10dp">
+        android:paddingEnd="12dp"
+        android:paddingStart="12dp">
 
 ${taskRows(theme)}
+
+        <TextView
+            android:id="@+id/widget_more"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="${fontName(theme, 'body', 'sans-serif')}"
+            android:maxLines="1"
+            android:paddingBottom="8dp"
+            android:paddingStart="${textSize(theme, 'marker', 16) + 10}dp"
+            android:paddingTop="1dp"
+            android:textColor="${theme.muted}"
+            android:textSize="${textSize(theme, 'time', 12)}sp"
+            android:visibility="gone" />
     </LinearLayout>`
 }
 
@@ -1015,15 +1168,6 @@ function retroHomeLayout(theme) {
         android:orientation="vertical"
         android:padding="12dp">
 
-    <LinearLayout
-        android:id="@+id/widget_projects"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:visibility="gone">
-${projectRows(theme)}
-    </LinearLayout>
-
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
@@ -1034,8 +1178,6 @@ ${projectRows(theme)}
         android:text="Monday"
         android:textColor="${win.titleInk ?? theme.ink}"
         android:textSize="${win.sizes.title}sp" />
-
-    ${situateRow(theme)}
 
     ${planBody(theme)}
     </LinearLayout>
@@ -1064,6 +1206,20 @@ ${projectRows(theme)}
 
 function homeLayout(theme) {
   if (theme.window) return retroHomeLayout(theme)
+  const heading = (id, text, color, lines) => `<TextView
+            android:id="@+id/${id}"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="-0.01"
+            android:maxLines="${lines}"
+            android:text="${text}"
+            android:textColor="${color}"
+            android:textSize="20sp"`
+  // The 48dp header centers the title and a 36dp button, which lines up with
+  // the task panel's edge.
   return `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
@@ -1072,87 +1228,39 @@ function homeLayout(theme) {
     android:background="@drawable/balance_widget_${theme.id}_background"
     android:clickable="true"
     android:orientation="vertical"
-    android:padding="18dp">
+    android:paddingBottom="16dp"
+    android:paddingEnd="16dp"
+    android:paddingStart="16dp"
+    android:paddingTop="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="top"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
         android:orientation="horizontal">
 
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/widget_brand"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-rounded"
-                android:text="Balance"
-                android:textColor="${theme.brand ?? theme.ink}"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-            <LinearLayout
-                android:id="@+id/widget_projects"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-${projectRows(theme)}
-            </LinearLayout>
-            <TextView
-                android:id="@+id/widget_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="2"
-                android:text="Monday"
-                android:textColor="${theme.ink}"
-                android:textSize="18sp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/widget_progress"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginTop="1dp"
-            android:background="@drawable/balance_widget_${theme.id}_pill"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingBottom="5dp"
-            android:paddingEnd="9dp"
-            android:paddingStart="9dp"
-            android:paddingTop="5dp"
-            android:text="2/6"
-            android:textColor="${theme.statusAccent ?? theme.accent}"
-            android:textSize="11sp" />
+        ${heading('widget_brand', 'Balance', theme.brand ?? theme.accentStrong, 1)}
+            android:visibility="gone" />
+        ${heading('widget_title', 'Monday', theme.accentStrong, 2)} />
 
         <FrameLayout
             android:id="@+id/widget_add_touch_target"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_marginStart="2dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:contentDescription="Add idea">
             <ImageView
                 android:id="@+id/widget_add"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_gravity="center"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center_vertical|end"
                 android:background="@drawable/balance_widget_${theme.id}_add_background"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
-                android:padding="7dp"
+                android:padding="8dp"
                 android:src="@drawable/balance_widget_${theme.id}_add_plus" />
         </FrameLayout>
     </LinearLayout>
-
-    ${situateRow(theme)}
 
     ${planBody(theme)}
 </LinearLayout>
@@ -1171,7 +1279,7 @@ const styles = `<?xml version="1.0" encoding="utf-8"?>
         <item name="android:gravity">top</item>
         <item name="android:lineSpacingExtra">1dp</item>
         <item name="android:maxLines">2</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">14sp</item>
     </style>
 </resources>
 `
@@ -1344,32 +1452,23 @@ function background(theme) {
   return `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     ${fill}
-    <corners android:radius="24dp" />
-    <stroke android:width="1dp" android:color="${theme.line}" />
+    <corners android:radius="@dimen/balance_widget_radius" />
 </shape>
 `
 }
 
-function pill(theme) {
-  const accent = theme.statusAccent ?? theme.accent
-  return `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="${alphaColor(accent, '1F')}" />
-    <corners android:radius="${theme.window?.controlRadius ?? 999}dp" />
-    <stroke android:width="1dp" android:color="${alphaColor(accent, '33')}" />
-</shape>
+const insetPill = (body) => `<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetBottom="10dp" android:insetTop="10dp">
+    <shape android:shape="rectangle">
+        ${body}
+    </shape>
+</inset>
 `
-}
-
-function upcomingPill(theme) {
-  const accent = theme.statusAccent ?? theme.accent
-  return `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <corners android:radius="${theme.window?.controlRadius ?? 999}dp" />
-    <stroke android:width="1dp" android:color="${alphaColor(accent, '59')}" android:dashWidth="3dp" android:dashGap="2dp" />
-</shape>
-`
-}
+const pill = (theme) => insetPill(`<solid android:color="${alphaColor(theme.accent, '24')}" />
+        <corners android:radius="${theme.window?.controlRadius ?? 999}dp" />
+        <stroke android:width="1dp" android:color="${alphaColor(theme.accent, '8C')}" />`)
+const upcomingPill = (theme) => insetPill(`<corners android:radius="${theme.window?.controlRadius ?? 999}dp" />
+        <stroke android:width="1dp" android:color="${alphaColor(theme.accent, '80')}" android:dashWidth="3dp" android:dashGap="2dp" />`)
 
 function addBackground(theme) {
   if (theme.window) {
@@ -1377,8 +1476,7 @@ function addBackground(theme) {
   }
   return `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="${alphaColor(theme.accent, '1F')}" />
-    <stroke android:width="1dp" android:color="${alphaColor(theme.accent, '33')}" />
+    <solid android:color="${alphaColor(theme.accentStrong, '1F')}" />
 </shape>
 `
 }
@@ -1391,7 +1489,7 @@ function addPlus(theme) {
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="${theme.window ? captionInk(theme) : theme.accent}"
+        android:fillColor="${theme.window ? captionInk(theme) : theme.accentStrong}"
         android:pathData="M11,4h2v7h7v2h-7v7h-2v-7H4v-2h7z" />
 </vector>
 `
@@ -1406,26 +1504,19 @@ function taskSurface(theme) {
   return `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="${theme.surface}" />
-    <corners android:radius="10dp" />
-    <stroke android:width="1dp" android:color="${alphaColor(theme.line, 'CC')}" />
+    <corners android:radius="12dp" />
+    <stroke android:width="1dp" android:color="${theme.line}" />
 </shape>
 `
 }
 
-function timePill(theme, colors) {
-  const fill = colors
-    ? `<gradient android:angle="0" android:startColor="${colors[0]}" android:endColor="${colors[1]}" />`
-    : `<solid android:color="${theme.timePill ?? theme.accent}" />`
-  return `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    ${fill}
-    <corners android:radius="${theme.window?.controlRadius ?? 999}dp" />${theme.window ? `
-    <stroke android:width="1dp" android:color="${theme.window.controlLine ?? theme.line}" />` : ''}
-</shape>
-`
+function timePill(theme) {
+  return shapeFile(`<solid android:color="${theme.timePill ?? theme.timeFill}" />
+    <corners android:radius="${theme.window?.controlRadius ?? 6}dp" />
+    <stroke android:width="1dp" android:color="${theme.timeLine ?? theme.window.controlLine ?? theme.line}" />`)
 }
 
-function taskCircle(theme) {
+function taskCheckbox(theme) {
   if (theme.window) {
     const face = theme.window.markerFace
       ? `<gradient android:angle="315" android:startColor="${theme.window.markerFace[0]}" android:endColor="${theme.window.markerFace[1]}" />`
@@ -1436,12 +1527,26 @@ function taskCircle(theme) {
     <corners android:radius="${theme.window.markerRadius ?? 0}dp" />
     <stroke android:width="1dp" android:color="${border}" />`)
   }
+  return shapeFile(`<size android:width="16dp" android:height="16dp" />
+    <solid android:color="${theme.surface}" />
+    <corners android:radius="4dp" />
+    <stroke android:width="1.5dp" android:color="${theme.lineStrong}" />`)
+}
+
+function doneIcon(theme) {
   return `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <size android:width="11dp" android:height="11dp" />
-    <solid android:color="@android:color/transparent" />
-    <stroke android:width="1.5dp" android:color="${alphaColor(theme.taskAccent ?? theme.accent, 'B3')}" />
-</shape>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4,12.5l5.5,5.5L20,7"
+        android:strokeColor="${theme.doneAccent ?? theme.accentStrong}"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+</vector>
 `
 }
 
@@ -1463,29 +1568,19 @@ function progress(theme) {
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <corners android:radius="4dp" />
+            <corners android:radius="3dp" />
             <solid android:color="${theme.line}" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
-        <clip>
+        <scale android:scaleGravity="start" android:scaleWidth="100%">
             <shape android:shape="rectangle">
-                <corners android:radius="4dp" />
+                <corners android:radius="3dp" />
                 ${fill}
             </shape>
-        </clip>
+        </scale>
     </item>
 </layer-list>
-`
-}
-
-function progressGlow(theme) {
-  if (theme.window) return transparentShape
-  return `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="${alphaColor(theme.progressAccent ?? theme.accent, '1F')}" />
-    <corners android:radius="999dp" />
-</shape>
 `
 }
 
@@ -1499,12 +1594,12 @@ const strings = `<?xml version="1.0" encoding="utf-8"?>
 const homeInfo = `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/balance_home_widget_description"
-    android:initialLayout="@layout/balance_home_widget_violet"
+    android:initialLayout="@layout/balance_home_widget_loading"
     android:minHeight="180dp"
     android:minResizeHeight="120dp"
     android:minResizeWidth="180dp"
     android:minWidth="250dp"
-    android:previewLayout="@layout/balance_home_widget_violet"
+    android:previewLayout="@layout/balance_home_widget_iridescent"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="4"
     android:targetCellWidth="4"
@@ -1512,7 +1607,26 @@ const homeInfo = `<?xml version="1.0" encoding="utf-8"?>
     android:widgetCategory="home_screen" />
 `
 
+// Shown until the first update, so it holds no sample tasks.
+const loadingLayout = `<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/balance_widget_iridescent_background" />
+`
+
+const dimens = (radius) => `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="balance_widget_radius">${radius}</dimen>
+</resources>
+`
+
 const files = new Map([
+  [join(resPath, 'layout/balance_home_widget_loading.xml'), loadingLayout],
+  [join(resPath, 'values/balance_widget_dimens.xml'), dimens('24dp')],
+  // Android 12 launchers clip widgets to their own radius.
+  [join(resPath, 'values-v31/balance_widget_dimens.xml'), dimens('@android:dimen/system_app_widget_background_radius')],
   [sourcePath, source],
   [join(resPath, 'values/balance_widget_styles.xml'), styles],
   [join(resPath, 'values/balance_widget_strings.xml'), strings],
@@ -1540,15 +1654,9 @@ function addThemeFiles(theme, layoutDirectory, drawableDirectory) {
     join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_time_pill.xml`),
     timePill(theme),
   )
-  theme.timePillGradients?.forEach((colors, index) => {
-    files.set(
-      join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_time_pill_${index + 1}.xml`),
-      timePill(theme, colors),
-    )
-  })
   files.set(
-    join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_task_circle.xml`),
-    taskCircle(theme),
+    join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_task_checkbox.xml`),
+    taskCheckbox(theme),
   )
   files.set(
     join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_project_dot.xml`),
@@ -1558,10 +1666,7 @@ function addThemeFiles(theme, layoutDirectory, drawableDirectory) {
     join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_progress.xml`),
     progress(theme),
   )
-  files.set(
-    join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_progress_glow.xml`),
-    progressGlow(theme),
-  )
+  files.set(join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_done.xml`), doneIcon(theme))
   if (!theme.window) return
   const drawable = (name) => join(resPath, `${drawableDirectory}/balance_widget_${theme.id}_${name}.xml`)
   const tile = (name) => join(resPath, `${drawableDirectory}-nodpi/balance_widget_${theme.id}_${name}.png`)

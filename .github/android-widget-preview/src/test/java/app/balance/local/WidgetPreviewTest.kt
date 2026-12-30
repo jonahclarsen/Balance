@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.RemoteViews
 import java.io.File
 import org.json.JSONObject
 import org.junit.Test
@@ -110,8 +109,7 @@ class WidgetPreviewTest {
                 """{"modes":[]}"""
             },
         )
-        val render = BalanceWidgets::class.java.getDeclaredMethod("renderHome", Context::class.java, BalanceWidgetSnapshot::class.java).apply { isAccessible = true }
-        val views = render.invoke(BalanceWidgets, context, sample.snapshot) as RemoteViews
+        val views = BalanceWidgets.renderFitted(context, sample.snapshot, sample.width.toFloat(), sample.height.toFloat())
         return views.apply(context, FrameLayout(context))
     }
 }
