@@ -376,7 +376,7 @@ class BalanceSyncWorker {
       join(root, 'res/layout-night/balance_home_widget_violet.xml'),
       'utf8',
     )
-    assert.match(darkVioletLayout, /#201C25/)
+    assert.match(darkVioletLayout, /#D8C5EF/)
     assert.match(darkVioletLayout, /#EEE9F2/)
     assert.match(darkVioletLayout, /android:id="@\+id\/widget_project_1"[\s\S]*?android:textColor="#EEE9F2"/)
     const violetProjectDot = await readFile(
@@ -453,7 +453,7 @@ class BalanceSyncWorker {
       'utf8',
     )
     assert.match(homeInfo, /widgetCategory="home_screen"/)
-    assert.match(homeInfo, /@layout\/balance_home_widget_violet/)
+    assert.match(homeInfo, /initialLayout="@layout\/balance_home_widget_loading"/)
     await assert.rejects(
       readFile(join(root, 'res/layout/balance_home_widget.xml'), 'utf8'),
       { code: 'ENOENT' },

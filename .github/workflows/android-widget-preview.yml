@@ -2,8 +2,6 @@
 # emulator. Download the PNG sheets from the run's artifact.
 name: Android widget preview
 on:
-  push:
-    branches: [android-widget-design] # TEMP
   workflow_dispatch:
 permissions:
   contents: read
