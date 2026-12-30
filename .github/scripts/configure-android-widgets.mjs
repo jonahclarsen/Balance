@@ -23,6 +23,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -31,8 +32,10 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.util.Log
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
@@ -73,12 +76,16 @@ data class BalanceWidgetFit(
     val rows: Int = 10,
     val showReminder: Boolean = true,
     val showProjects: Boolean = true,
+    val showModes: Boolean = true,
+    val showProgress: Boolean = true,
+    val narrow: Boolean = false,
 )
 
 object BalanceWidgets {
     const val ACTION_REDRAW = "app.balance.local.action.REDRAW_WIDGETS"
     private const val SELF_TEST_DELAY_MS = 15_000L
     private const val DAY_ROLLOVER_HOUR = 5
+    private const val NARROW_WIDTH_DP = 240f
     private val executor = Executors.newSingleThreadExecutor()
 
     init { System.loadLibrary("balance_lib") }
@@ -259,14 +266,17 @@ object BalanceWidgets {
 
     // RemoteViews clips whatever overflows, which would cut a task in half. Lay
     // the widget out here first, and keep only the rows that fit whole. Tasks
-    // matter most, so the quote and then the projects make way for them.
+    // matter most, so everything else makes way until three of them fit.
     private fun fit(context: Context, snapshot: BalanceWidgetSnapshot, widthDp: Float, heightDp: Float): BalanceWidgetFit {
         val density = context.resources.displayMetrics.density
         val width = View.MeasureSpec.makeMeasureSpec((widthDp * density).toInt(), View.MeasureSpec.EXACTLY)
         val unlimited = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         val available = (heightDp * density).toInt()
-        var best = BalanceWidgetFit()
-        for (extras in listOf(best, best.copy(showReminder = false), best.copy(showReminder = false, showProjects = false))) {
+        var best = BalanceWidgetFit(narrow = widthDp < NARROW_WIDTH_DP)
+        val withoutQuote = best.copy(showReminder = false)
+        val withoutProjects = withoutQuote.copy(showProjects = false)
+        val withoutModes = withoutProjects.copy(showModes = false)
+        for (extras in listOf(best, withoutQuote, withoutProjects, withoutModes, withoutModes.copy(showProgress = false))) {
             for (rows in snapshot.items.size.coerceIn(1, 10) downTo 1) {
                 best = extras.copy(rows = rows)
                 val view = renderHome(context, snapshot, best).apply(context, FrameLayout(context))
@@ -318,13 +328,16 @@ object BalanceWidgets {
         }
         views.setViewVisibility(
             R.id.widget_situate,
-            if (pills.isEmpty()) View.GONE else View.VISIBLE,
+            if (pills.isEmpty() || !fit.showModes) View.GONE else View.VISIBLE,
         )
         renderProjects(views, snapshot, fit)
         val hasDay = snapshot.hasPlan && !snapshot.unavailable
         val showTitle = hasDay && snapshot.title.isNotBlank()
         views.setTextViewText(R.id.widget_title, snapshot.title)
         views.setViewVisibility(R.id.widget_title, if (showTitle) View.VISIBLE else View.GONE)
+        if (fit.narrow && snapshot.themeId !in WINDOW_THEMES) {
+            views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 17f)
+        }
         // A retro window always has its caption. Elsewhere the day's own title
         // heads the widget, as in the app, and Balance stands in without one.
         views.setViewVisibility(
@@ -341,7 +354,7 @@ object BalanceWidgets {
             snapshot.done.coerceIn(0, snapshot.total.coerceAtLeast(1)),
             false,
         )
-        views.setViewVisibility(R.id.widget_progress_row, if (showProgress) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_progress_row, if (showProgress && fit.showProgress) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.widget_reminder, snapshot.reminder)
         views.setViewVisibility(
             R.id.widget_reminder,
@@ -402,11 +415,14 @@ object BalanceWidgets {
             val text = snapshot.items.getOrNull(index)?.takeIf { index < fit.rows }
             val depth = snapshot.itemDepths.getOrNull(index)?.coerceIn(0, 4) ?: 0
             val time = snapshot.itemTimes.getOrNull(index).orEmpty()
-            views.setTextViewText(taskViews[index], text.orEmpty())
+            // A narrow widget has no room for a pill beside the task, so the
+            // time leads its text and wraps with it.
+            val inlineTime = fit.narrow && time.isNotEmpty()
+            views.setTextViewText(taskViews[index], if (inlineTime) timedText(time, text.orEmpty()) else text.orEmpty())
             views.setTextViewText(timeViews[index], time)
             views.setViewVisibility(
                 timeViews[index],
-                if (text != null && time.isNotEmpty()) View.VISIBLE else View.GONE,
+                if (text != null && time.isNotEmpty() && !inlineTime) View.VISIBLE else View.GONE,
             )
             views.setViewPadding(
                 rows[index],
@@ -460,6 +476,10 @@ object BalanceWidgets {
     }
 
     private val WINDOW_THEMES = setOf("windows98", "system1", "windowsxp", "windowsvista", "wiisports")
+
+    private fun timedText(time: String, text: String): CharSequence = SpannableString("\$time  \$text").apply {
+        setSpan(StyleSpan(Typeface.BOLD), 0, time.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
 
     private fun parseColor(value: String): Int? =
         if (Regex("#[0-9A-Fa-f]{6}").matches(value)) Color.parseColor(value) else null
@@ -735,7 +755,7 @@ const retroWindows = {
     captionPaddingStart: 6,
     progressRadius: 0,
     fonts: { caption: '@font/balance_chicago', status: '@font/balance_chicago', title: '@font/balance_chicago', body: '@font/balance_geneva', time: '@font/balance_geneva' },
-    sizes: { caption: 16, status: 16, title: 16, body: 16, time: 14, marker: 12 },
+    sizes: { caption: 16, status: 16, title: 16, body: 16, time: 14, pill: 14, marker: 12 },
   }),
   // A menu screen rather than a window: the white bar with its grey caption tab,
   // the blue field, and the white message window. Colors are the app theme's.
@@ -947,6 +967,7 @@ function situateRow(theme) {
         android:id="@+id/widget_situate"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="-8dp"
         android:orientation="horizontal"
         android:visibility="gone">
 ${pills}
@@ -989,11 +1010,11 @@ function progressRow(theme) {
 }
 
 function planBody(theme) {
-  const status = (id, color, text, extra = '') => `<TextView
+  const status = (id, color, text, margin, extra = '') => `<TextView
         android:id="@+id/${id}"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"${extra}
+        android:layout_marginTop="${margin}dp"${extra}
         android:fontFamily="${fontName(theme, 'title', 'sans-serif-medium')}"
         android:gravity="center_vertical"
         android:text="${text}"
@@ -1016,17 +1037,17 @@ function planBody(theme) {
 
     ${progressRow(theme)}
 
-    ${status('widget_all_done', theme.doneAccent ?? theme.accentStrong, 'All done', `
+    ${status('widget_all_done', theme.doneAccent ?? theme.accentStrong, 'All done', 12, `
         android:drawablePadding="8dp"
         android:drawableStart="@drawable/balance_widget_${theme.id}_done"`)}
 
-    ${status('widget_message', theme.muted, '')}
+    ${status('widget_message', theme.muted, '', 4)}
 
     <LinearLayout
         android:id="@+id/widget_task_surface"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:background="@drawable/balance_widget_${theme.id}_task_surface"
         android:orientation="vertical"
         android:paddingEnd="12dp"
@@ -1040,7 +1061,7 @@ ${taskRows(theme)}
             android:layout_height="wrap_content"
             android:fontFamily="${fontName(theme, 'body', 'sans-serif')}"
             android:maxLines="1"
-            android:paddingBottom="8dp"
+            android:paddingBottom="7dp"
             android:paddingStart="${textSize(theme, 'marker', 16) + 10}dp"
             android:paddingTop="1dp"
             android:textColor="${theme.muted}"
@@ -1467,7 +1488,9 @@ const insetPill = (body) => `<?xml version="1.0" encoding="utf-8"?>
 const pill = (theme) => insetPill(`<solid android:color="${alphaColor(theme.accent, '24')}" />
         <corners android:radius="${theme.window?.controlRadius ?? 999}dp" />
         <stroke android:width="1dp" android:color="${alphaColor(theme.accent, '8C')}" />`)
-const upcomingPill = (theme) => insetPill(`<corners android:radius="${theme.window?.controlRadius ?? 999}dp" />
+// Android fills a tinted shape that has no fill of its own.
+const upcomingPill = (theme) => insetPill(`<solid android:color="#00FFFFFF" />
+        <corners android:radius="${theme.window?.controlRadius ?? 999}dp" />
         <stroke android:width="1dp" android:color="${alphaColor(theme.accent, '80')}" android:dashWidth="3dp" android:dashGap="2dp" />`)
 
 function addBackground(theme) {
