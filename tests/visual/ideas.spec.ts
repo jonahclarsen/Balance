@@ -632,6 +632,54 @@ test('X and mod+X cut selected ideas to Trash and the clipboard; mod+C copies th
   expect((await groups(page)).proposition).toEqual([])
 })
 
+test('a project name and task copied from project details paste at the idea being edited', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard flow is covered on desktop')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page)
+  await storeCall(page, `
+    plannerStore.addIdea('Synthetic last')
+    plannerStore.addIdea('Synthetic target')
+    plannerStore.addIdea('Synthetic first')
+    const id = plannerStore.addProject('Synthetic project')
+    const task = plannerStore.projectTasks.addRootPlanItem(id)
+    plannerStore.projectTasks.patchPlanItem(id, task, { text: 'Synthetic project task', html: 'Synthetic project task' })
+  `)
+  await openView(page, 'Projects')
+  await page.locator('.project-card', { hasText: 'Synthetic project' }).click()
+  const details = page.locator('.project-details')
+  await details.locator('[data-plan-text-input]').first().click()
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(details.locator('[data-plan-item-id].selected')).toHaveCount(2)
+  await page.keyboard.press('ControlOrMeta+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('<balance>')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(details).toBeHidden()
+
+  await openView(page, 'Ideas')
+  const order = () => rows(page, 'proposition').allTextContents()
+  const pasted = ['Synthetic project', 'Synthetic project task']
+  await rows(page, 'proposition').filter({ hasText: 'Synthetic target' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(order).toEqual(['Synthetic first', 'Synthetic target', ...pasted, 'Synthetic last'])
+  await expect(selectedRows(page, 'proposition').first()).toContainText('Synthetic project')
+
+  // With rows selected, the paste follows them.
+  await pane(page, 'proposition').getByRole('listitem', { name: 'Plan item: Synthetic last', exact: true })
+    .getByRole('button', { name: 'Select item' }).click()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(order).toEqual(['Synthetic first', 'Synthetic target', ...pasted, 'Synthetic last', ...pasted])
+
+  // An empty idea gives way to the paste.
+  await rows(page, 'proposition').filter({ hasText: 'Synthetic first' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect.poll(order).toEqual(['Synthetic first', '', 'Synthetic target', ...pasted, 'Synthetic last', ...pasted])
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(order).toEqual(['Synthetic first', ...pasted, 'Synthetic target', ...pasted, 'Synthetic last', ...pasted])
+})
+
 test('the sorter stays with its page and cuts ideas to Trash and the clipboard', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'The sidebar is a drawer on phones')
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])

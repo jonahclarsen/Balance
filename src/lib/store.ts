@@ -2902,7 +2902,7 @@ function createPlannerStore() {
       return item.id
     },
 
-    pasteIdeaItems(groupId: Id, itemsToPaste: PlanItem[], targetId: Id, placement: 'before' | 'after') {
+    pasteIdeaItems(groupId: Id, itemsToPaste: PlanItem[], targetId: Id, placement: 'before' | 'after' | 'replace') {
       if (itemsToPaste.length === 0) return []
       const pasted: IdeaItem[] = clonePlanItemsForPaste(itemsToPaste).map((item) => ({ ...item, bucketedAt: nowISO() }))
       commitEntities('paste_idea_items', { groupId, targetId, placement, itemIds: pasted.map((item) => item.id) }, (state) =>

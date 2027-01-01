@@ -6298,12 +6298,22 @@ return rows`
       !isFormFieldActive() && !hasActiveRichTextSelection()
   }
 
+  // Like on Today, copied rows land at the idea being edited or selected.
   async function pasteIdeasSystemClipboard(contents?: ClipboardContents) {
     const kind = activeIdeaGroup
+    // Read before the clipboard request, which can briefly disturb the caret.
+    const target = ideasPanel?.pasteTarget(planItemIdWithCaretAtStart()) ?? null
     const clipboard = contents ?? await readSystemClipboard()
     const source = parsePlanItemClipboard(clipboard.structuredPayload) ?? plainPlanItemClipboard(clipboard.plainText)
-    if (source) plannerStore.importIdeas(source.items, kind)
-    else pastePlainClipboardIntoActiveEditor(clipboard)
+    if (!source) {
+      pastePlainClipboardIntoActiveEditor(clipboard)
+      return
+    }
+    const pastedIds = target
+      ? plannerStore.pasteIdeaItems(target.groupId, source.items, target.itemId, target.placement)
+      : plannerStore.importIdeas(source.items, kind)
+    await tick()
+    if (view === 'ideas' && activeIdeaGroup === kind) ideasPanel?.selectPasted(pastedIds)
   }
 
   function isQuickAddEditorActive() {

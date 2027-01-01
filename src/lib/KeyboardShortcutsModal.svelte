@@ -133,7 +133,7 @@
     {
       title: 'Ideas',
       shortcuts: [
-        { keys: ['mod', 'V'], label: 'Paste copied items into the open bucket' },
+        { keys: ['mod', 'V'], label: 'Paste copied items at the focused or selected idea, else into the open bucket' },
         { keys: ['G / P / A / T / U / B'], label: 'Move the selected ideas to Genuinely / Possibly / Afterlife / Trash / Proposition Party / Backlog' },
         { keys: ['mod', 'shift', 'A'], label: 'Select the focused idea or subidea, then all' },
         { keys: ['up'], label: 'Select the previous / next idea', alt: ['down'] },

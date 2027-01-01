@@ -406,6 +406,25 @@
     return row?.dataset.planItemId ?? null
   }
 
+  // Where pasted rows go: at the idea being edited, else after the selection.
+  // An empty idea is replaced, unless it holds a recording.
+  export function pasteTarget(caretAtStartId: Id | null): { groupId: Id; itemId: Id; placement: 'before' | 'after' | 'replace' } | null {
+    const groupId = activeGroupRecord.id
+    const editedId = focusedIdeaId()
+    const edited = editedId ? findPlanItem(activeItems, editedId) : null
+    if (!edited) {
+      const itemId = topmostSelectedIds().at(-1)
+      return itemId ? { groupId, itemId, placement: 'after' } : null
+    }
+    const empty = !edited.text.trim() && !edited.html.trim() && edited.children.length === 0 && !clipForIdea.has(edited.id)
+    return { groupId, itemId: edited.id, placement: empty ? 'replace' : edited.id === caretAtStartId ? 'before' : 'after' }
+  }
+
+  export function selectPasted(itemIds: Id[]) {
+    setSelection(itemIds)
+    if (selectedItemIds[0]) void revealSelection(selectedItemIds[0])
+  }
+
   let pointer: { x: number; y: number } | null = null
 
   function caretAt(x: number, y: number): { node: Node; offset: number } | null {
