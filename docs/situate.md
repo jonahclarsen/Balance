@@ -200,6 +200,8 @@ bodies are written to SQLite, synced, backed up, or sent to integrations. Receip
 and local-open timestamps and blocked flags are unencrypted indexes. OS-delivered
 notification text may already be redacted. Android 15+ hides one-time codes from
 listeners; Situate lets those notifications through and does not archive them.
+It also keeps the summary of any group containing one, because cancelling a summary
+removes the whole group.
 Android may not let a listener cancel every persistent/system notification.
 
 After passing a mode's quiz on Android, Balance offers the notifications that mode

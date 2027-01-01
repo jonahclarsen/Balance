@@ -271,7 +271,7 @@ class SituateNotifications : NotificationListenerService() {
                 targeted = BalanceSituate.blocked(status, appContext, sbn.packageName, false).map { it.getString("id") }
                 if (targeted.isNotEmpty()) {
                     val modes = BalanceSituate.blocked(status, appContext, sbn.packageName).map { it.getString("id") }
-                    if (modes.isNotEmpty()) {
+                    if (modes.isNotEmpty() && !SituateRedaction.holdsCode(sbn) { activeNotifications ?: emptyArray() }) {
                         cancelNotification(sbn.key)
                         blocked = modes
                         SituateCodeNotices.post(appContext, sbn, status)
@@ -295,12 +295,15 @@ class SituateNotifications : NotificationListenerService() {
             if (tracing) android.util.Log.i("BalanceSituate", "Notification sweep")
             val active = activeNotifications ?: return
             val readable = active.filter { !SituateRedaction.redacted(it.notification) }
-            val blocked = readable.filter { BalanceSituate.blocked(status, applicationContext, it.packageName).isNotEmpty() }
+            val blocked = readable.filter {
+                BalanceSituate.blocked(status, applicationContext, it.packageName).isNotEmpty() && !SituateRedaction.holdsCode(it) { active }
+            }
             if (blocked.isNotEmpty()) cancelNotifications(blocked.map { it.key }.toTypedArray())
             if (catchUp.getAndSet(false)) {
                 fun modes(sbn: StatusBarNotification, activeOnly: Boolean) =
                     BalanceSituate.blocked(status, applicationContext, sbn.packageName, activeOnly).map { it.getString("id") }
-                archive(readable.map { Archived(it, modes(it, true), modes(it, false)) }) {
+                val silenced = blocked.map { it.key }.toSet()
+                archive(readable.map { Archived(it, if (it.key in silenced) modes(it, true) else emptyList(), modes(it, false)) }) {
                     if (tracing) android.util.Log.i("BalanceSituate", "Notification catch-up: ${readable.size}")
                 }
             }
@@ -333,6 +336,10 @@ object SituateRedaction {
         val hidden = setOf(placeholder(), FALLBACK)
         return texts.any { it in hidden }
     }
+    /** Cancelling a group's summary removes its children, so keep one that still holds a hidden code. */
+    fun holdsCode(sbn: StatusBarNotification, active: () -> Array<StatusBarNotification>): Boolean =
+        sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 &&
+            active().any { it.key != sbn.key && it.groupKey == sbn.groupKey && redacted(it.notification) }
 }
 
 object SituateCodes {

@@ -340,6 +340,29 @@ wait_for notification_absent situate-ci-missed-code
 wait_for code_notice_present 582914
 wait_for notification_absent situate-ci-missed
 notification_absent situate-ci-code
+# Android groups several notifications from one app under a summary. Cancelling
+# that summary would remove the codes Android hid from the listener with it.
+hidden_codes_present() {
+  local index
+  for index in 1 2 3 4 5; do notification_present "situate-ci-hidden-$index" || return 1; done
+}
+shell_summary_present() { adb shell dumpsys notification --noredact | grep 'NotificationRecord(' | grep 'pkg=com.android.shell ' | grep -E 'ranker_group|Aggregate_|id=2147483647' >/dev/null; }
+for index in 1 2 3 4 5; do
+  adb shell "cmd notification post -t Situate-hidden situate-ci-hidden-$index 'Sensitive notification content hidden'"
+done
+wait_for shell_summary_present
+sleep 3
+hidden_codes_present
+# A sweep keeps them too, while ordinary messages in the group stay blocked.
+sweeps_before=$(notification_sweeps)
+swept() { (( $(notification_sweeps) > sweeps_before )); }
+rules on
+wait_for swept
+adb shell cmd notification post -t Situate-grouped situate-ci-grouped SYNTHETIC_BLOCKED
+wait_for notification_absent situate-ci-grouped
+sleep 2
+hidden_codes_present
+shell_summary_present
 rules off
 assert_allowed
 adb shell cmd notification post -t Situate-after-pass situate-ci-after-pass SYNTHETIC_ALLOWED
