@@ -7205,6 +7205,42 @@ textarea.note-title {
   position: relative;
 }
 
+/* Large coloured answers set the question apart from the group choices after it. */
+.idea-sort-answers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.idea-sort-answers button {
+  --answer: var(--muted);
+  justify-content: center;
+  min-height: 92px;
+  border: 2px solid var(--answer);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--answer) 20%, var(--paper-strong));
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.idea-sort-answers button:nth-child(2) {
+  --answer: var(--danger);
+}
+
+.idea-sort-answers button:nth-child(3) {
+  --answer: var(--theme-done);
+}
+
+.idea-sort-answers button:hover:not(:disabled) {
+  border-color: var(--answer);
+  background: color-mix(in srgb, var(--answer) 32%, var(--paper-strong));
+  color: var(--ink);
+}
+
+.idea-sort-answers .nav-shortcut {
+  color: inherit;
+}
+
 .idea-sort .paste-review-hint {
   text-align: center;
 }
@@ -7276,6 +7312,11 @@ textarea.note-title {
 
   .idea-sort .paste-review-list {
     padding: 3px;
+  }
+
+  .idea-sort-answers button {
+    min-height: 64px;
+    font-size: 20px;
   }
 
   .idea-sort .paste-review-card {
