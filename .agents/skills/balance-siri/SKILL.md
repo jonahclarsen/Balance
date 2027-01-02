@@ -5,9 +5,6 @@ description: Develop, debug, test, or document Balance voice capture through mac
 
 # Balance Siri
 
-Build and diagnose Balance's voice-capture path without claiming platform
-capabilities that macOS does not provide.
-
 ## Start with the macOS boundary
 
 Apple's current platform guidance says App Shortcuts are not supported on
@@ -90,8 +87,8 @@ reactivate it when appending a new task.
 
 ## Preserve privacy and fidelity
 
-- Never retrieve a database key or open, decrypt, export, or inspect the user's
-  database. Use generated test databases and synthetic task trees.
+- Never touch the user's database or its key. Use generated test databases and
+  synthetic task trees.
 - Never log task text, URL query contents, decrypted widget snapshots, or keys
   while diagnosing Siri or App Intents lifecycle events.
 - Treat the recognized action input as verbatim. Trimming is allowed only for
@@ -142,4 +139,3 @@ registration alone are insufficient. A raw bundle replacement may not notify
 ExtensionKit until the host is launched. If the intents extension is absent
 from `pluginkit`, use a safe pre-database registration path; do not launch the
 production host solely to register it when that would open the user's database.
-Follow the repository's worktree and commit/push rules.

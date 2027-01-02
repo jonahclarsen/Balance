@@ -6,9 +6,8 @@ description: Run, interpret, debug, or modify Balance's opt-in Android backgroun
 # Profile Android sync catch-up
 
 Use the committed profiler to exercise the real Android debug APK, WorkManager
-registration, encrypted relay batches, and a synthetic SQLCipher database. Never
-run or build Android locally, and never substitute an installed or personal
-database, recovery key, relay credential, or application data.
+registration, encrypted relay batches, and a synthetic SQLCipher database. The
+Android and personal-data rules in the repository `AGENTS.md` apply.
 
 ## Run the profile
 
@@ -71,7 +70,7 @@ GitHub-hosted emulator timings vary between runs.
 - Seed the fixture in one database session, but stage one encrypted relay batch
   per synthetic operation. Per-operation database reopening makes setup swamp
   the measurement.
-- Keep the batch count above `MAX_BACKGROUND_DOWNLOAD_CHUNKS`. If the budget
+- Keep the batch count above `BACKGROUND_MAX_DOWNLOAD_CHUNKS`. If the budget
   changes, update the fixture and expected remainder together.
 
 ## Respect Android lifecycle traps
@@ -110,7 +109,3 @@ Check evidence in this order:
    WebView, SQLCipher, and Rust failures.
 5. The GitHub Actions step log: distinguish emulator timeout, app readiness,
    DevTools reconnection, and assertion failures.
-
-When changing the harness, validate JavaScript and shell syntax locally without
-building Android, push the branch, and use this CI profile for actual Android
-verification.

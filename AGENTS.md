@@ -5,29 +5,20 @@
 Before changing any code or project files, create a dedicated Git worktree and
 make the complete change there. The main checkout is often running Balance in
 development mode for normal use, so incomplete edits there cause disruptive
-rebuilds and visible UI churn. Test and finish the work in the worktree first;
-only then bring the completed change onto `main`, resolve any integration issues,
-and push it. Once the change is integrated and pushed, completely remove the
-dedicated worktree and delete its temporary branch so no worktree directory or
-stale Git worktree metadata is left behind. Do not use the main checkout as a
-live editing workspace.
+rebuilds. Only bring finished, tested work onto `main`, then push it, remove the
+worktree and delete its temporary branch.
 
 After creating a worktree, run pnpm install --frozen-lockfile --offline.
 
-Exception: if a change is genuinely trivial and can be completed with a single
-edit tool call, make it directly on `main` instead of creating a worktree. If it
-requires a second edit or expands in scope, move the work to a dedicated
-worktree before continuing.
+Exception: make a trivial change that takes a single edit tool call directly on
+`main`. If it needs a second edit, move it to a worktree.
 
 ## This is a public repo — never commit secrets
 
-Balance is open source and the remote is public. Never commit API keys, tokens,
-passwords, private keys, sync/relay credentials, or personal data — anything
-pushed here is world-readable and stays in the git history even after removal.
-Keep secrets in untracked local files (`.env*`, gitignored) or the OS keychain,
-and reference them via environment variables. In CI, use GitHub Actions secrets.
-Before committing, check the diff for anything credential-shaped; if a secret
-does get pushed, treat it as compromised and rotate it.
+Never commit API keys, tokens, passwords, private keys, sync/relay credentials
+or personal data. Keep secrets in gitignored `.env*` files, the OS keychain or
+GitHub Actions secrets. Check the diff before committing; if a secret does get
+pushed, treat it as compromised and rotate it.
 
 ## Never decrypt or inspect the user's database
 
@@ -55,19 +46,15 @@ gates with disposable synthetic fixtures, never installed user data.
 
 ## Always commit and push after making changes
 
-After completing a code change, always commit it and push to the remote — don't
-leave work uncommitted. Use a clear commit message describing the change.
-
-Watch out for changes and commits happening while you are working, be sure to
-keep commits separate.
+After completing a code change, always commit it and push to the remote. Other
+changes and commits may land while you work, so keep commits separate.
 
 ## Keep the keyboard-shortcuts reference in sync
 
 Keyboard shortcuts live in `handleGlobalKeydown` in `src/App.svelte`, and the
 user-facing reference is a hand-maintained list in
-`src/lib/KeyboardShortcutsModal.svelte` (opened with `?`). These can drift.
-Whenever you add, remove, or change a shortcut in `handleGlobalKeydown`, update
-`KeyboardShortcutsModal.svelte` in the same change so the modal stays accurate.
+`src/lib/KeyboardShortcutsModal.svelte` (opened with `?`). Update both in the
+same change.
 
 ## Build every modal with OverlayModal
 
@@ -112,29 +99,12 @@ change touches on the desktop project, for example
 `pnpm test:visual tests/visual/foo.spec.ts --project=desktop`. Local Playwright
 configs already default to one worker; don't raise it.
 
-Set `PLAYWRIGHT_PORT` when running a browser spec from a worktree so Playwright
-starts a server for that checkout. This Bash command draws a temporary port
-from 20000–44999, retries occupied ports, and runs one desktop test.
+From a worktree, set `PLAYWRIGHT_PORT` to a free port. Playwright otherwise
+reuses whatever server already runs on 5123, which can be another checkout's:
 
 ```bash
-PLAYWRIGHT_PORT=$(python3 - <<'PY'
-import errno
-import secrets
-import socket
-
-while True:
-    port = 20000 + secrets.randbelow(25000)
-    with socket.socket() as probe:
-        try:
-            probe.bind(("127.0.0.1", port))
-        except OSError as error:
-            if error.errno != errno.EADDRINUSE:
-                raise
-        else:
-            print(port)
-            break
-PY
-) && PLAYWRIGHT_PORT="$PLAYWRIGHT_PORT" pnpm test:visual tests/visual/projects.spec.ts --project=desktop --grep 'active projects lead the list and sidebar'
+PLAYWRIGHT_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])') \
+  pnpm test:visual tests/visual/projects.spec.ts --project=desktop --grep 'active projects lead the list and sidebar'
 ```
 
 Never run the full `pnpm test:visual` suite, the `mobile` or `webkit-*`
@@ -171,10 +141,8 @@ commit. Never delete, migrate away or compact out that data, and keep the native
 
 ## Android: CI only — never build locally
 
-Do **not** build, link, or run anything Android locally (no `tauri android build`,
-no `tauri android init`, no Android SDK/NDK/gradle/emulator installs). The local
-dev box doesn't have the toolchain and the disk is tight; attempting it wastes
-time and risks the environment.
+Do not build, link, or run anything Android locally: no `tauri android build` or
+`init`, no Android SDK, NDK, Gradle or emulator installs.
 
 All Android verification happens in CI. Branch pushes do not start Android builds:
 push the branch, then dispatch `android.yml` with `gh workflow run android.yml
@@ -182,6 +150,17 @@ push the branch, then dispatch `android.yml` with `gh workflow run android.yml
 and `minify_release=true` when verifying the signed arm64 release APK. Situate's
 optimized blocking and failure-recovery matrices are in `android-lifecycle-tests.yml`:
 use `scenario=situate` or `scenario=situate-stress`, respectively.
+
+## Area guides
+
+Read the matching skill in `.agents/skills/` before touching its area. Only
+`balance-widgets` is linked for Claude Code to discover by itself.
+
+- `balance-themes`: themes, including removing or renaming one
+- `balance-sync`: sync engine, pairing, relay and background scheduling
+- `balance-widgets`: macOS and Android widgets, installing the macOS app
+- `balance-siri`: Siri, Shortcuts, App Intents and `balance://` capture
+- `profile-android-sync-catchup`: the Android background sync profiler
 
 ## Preserve operation compatibility
 
@@ -210,42 +189,8 @@ deploys by hand if a build fails.
 
 When working in a Herdr tab on the user's computer, if you fully solved the
 request as asked and the user doesn't need to reply at all, end your final
-message (after everything is committed and pushed) with this banner, exactly
-as below and in a code block, so the user can see at a glance that the tab is
-safe to close without reading. Don't close the tab yourself. Never show it when
-the user needs to read, decide, verify, or answer something.
-
-```
-✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                                     ---:-=-                ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                                   .-::.....::.:--:         ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                                 .::-=++--::...:-:..:       ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                                --=*#%%%%%%%#+:..::::       ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                               *+*#############+:.:::       ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                              ==+***#%%#######**=:--.       ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                             =*+#*++##@%%##*##**:.-:        ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                             @*#%##*+****++##+++::-:        ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                            =##%@#*#%****####==-::=         ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                            -*%%##*###*#%###+--+#%          ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                             #@%+=+**##%%%#+-:*@@*          ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                             *@%%%##++#%%#*+:+@%            ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                              +%@@@%%%%%#*=-=               ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                             :-=****++++--+*:               ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                             =+#*++====+*##=                ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                         -+*+++#%%########*--=              ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                       +#*==++*##########*+***              ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                    =+=+=+*#*+**######*++++++==:            ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅                 -**++==-*******##*==----==--===+-          ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅      #@#       ++++==---***++++==-=====----===+==+-        ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅     =@@       ++++===---+*+++======================+=      ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅ #%%%@@#     :++=+===----*#*+==========================+    ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅*@%%%%%%-    ++=======---++====================++++=====+   ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅+%%%%%%+.   ========-------==================-===++======+  ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅.%##%#+-   +=-===============================-=======-=++*+ ✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
-✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅✅
-```
-
-The figure is converted from a photo by PattayaPatrol
-(https://www.flickr.com/photos/194424926@N05/54263179086, CC BY-SA 2.0).
+message (after everything is committed and pushed) with the banner in
+`docs/finished-banner.txt`, copied exactly into a code block, so the user can see
+at a glance that the tab is safe to close without reading. Don't close the tab
+yourself. Never show it when the user needs to read, decide, verify, or answer
+something.
