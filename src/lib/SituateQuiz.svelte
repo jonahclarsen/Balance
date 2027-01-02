@@ -51,6 +51,8 @@
       // A focused button in the quiz keeps its own Enter; one behind it must not be pressed.
       if (event.target instanceof HTMLButtonElement && root?.closest('[role="dialog"]')?.contains(event.target)) return
       event.preventDefault()
+      if (!event.repeat && !error && progress.denied) quizRequest.set(null)
+      return
     }
     // A held key answers one question, not every question after it.
     if (event.repeat || busy) return
@@ -78,7 +80,7 @@
       {#if error}<p role="alert">{error}</p>
       {:else if progress.denied}
         <h2>Keep this boundary for now.</h2><p class="muted">You can come back when you’ve done what you intended.</p>
-        <button class="done" type="button" on:click={() => quizRequest.set(null)}>Okay</button>
+        <button class="done" type="button" aria-keyshortcuts="Enter" on:click={() => quizRequest.set(null)}>Okay</button>
       {:else if choosing}
         <div in:fade={{ duration: 140 }}>
           <p class="muted" aria-hidden="true">&nbsp;</p>

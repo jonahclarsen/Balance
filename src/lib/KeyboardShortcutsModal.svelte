@@ -165,6 +165,7 @@
         { keys: ['Y / N'], label: 'Yes / No' },
         { keys: ['1 / 2 / 3'], label: 'Pass for 5 / 15 / 60 minutes' },
         { keys: ['4'], label: 'Pass until the mode turns back on / with no limit' },
+        { keys: ['enter'], label: 'Okay, after the quiz is not passed' },
       ],
     },
     {
