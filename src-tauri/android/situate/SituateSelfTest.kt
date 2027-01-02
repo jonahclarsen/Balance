@@ -23,6 +23,9 @@ object SituateSelfTest {
             for (text in listOf("See you at 5", "Call 123", "Order 123456789", "No code here", "+1 416-555-1234", "(416) 555 1234", "416.555.1234", "Sent you $2500", "Up 1500%")) check(SituateCodes.extract(text) == null) { "False code match" }
             for (text in listOf("Back in 2024", "Plans for 2026", "By 2032")) check(SituateCodes.extract(text, 2026) == null) { "Year read as a code" }
             for (text in listOf("Code 2023", "Code 2033", "Code 12026", "Code 0202")) check(SituateCodes.extract(text, 2026) != null) { "Code read as a year" }
+            for (text in listOf("Meet at 1130pm", "Meet at 1130 AM", "Doors 0730 a.m.", "Doors 1045 P.M.", "1234 Queen Street West", "at 1234 N. Main St.", "1234 Old Mill Road", "1234 5th rd")) check(SituateCodes.extract(text) == null) { "Time or address read as a code" }
+            for (text in listOf("4821 is your Main Street code", "Use 4821 for King Road", "4821 amount due", "Code 482913 pm", "Code 4821. Main Street Bank")) check(SituateCodes.extract(text) != null) { "Code read as a time or address" }
+            check(SituateCodes.extract("Code 4821 for 1234 Queen Street at 1130pm") == "4821") { "Time or address forwarded with a code" }
             // Real Android notification shapes: stale conversation codes must not
             // exempt later ordinary messages copied into expanded text/lines.
             fun message(text: String) = android.os.Bundle().apply { putCharSequence("text", text) }

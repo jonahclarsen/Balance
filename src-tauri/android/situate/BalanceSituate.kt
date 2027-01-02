@@ -345,12 +345,19 @@ object SituateRedaction {
 object SituateCodes {
     // Phone numbers ("416-555-1234") and amounts ("$2500") are not codes.
     private val digits = Regex("(?<![\\d+\$€£¥])(?<!\\d[-.\\s/,])\\d{4,8}(?![\\d%])(?![-.\\s/,]\\d)")
+    // After four digits: a time ("1130 p.m.") or an address ("1234 Queen Street"). Joining
+    // words keep "4821 is your Main Street Bank code" a code.
+    private val timeOrAddress = Regex(
+        "^(?:\\s?(?:[ap]m|[ap]\\.\\s?m)\\b|" +
+            "(?:[ \\t]+(?!(?:is|as|for|to|at|on|in|from|with|and|or|your|the|if|by)\\b)[\\p{L}\\d'’.-]+){1,3}[ \\t]+(?:street|st|road|rd)\\b)",
+        RegexOption.IGNORE_CASE)
     private val phrase = Regex("verification\\s+code", RegexOption.IGNORE_CASE)
     // A lone 4-digit number near the current year reads as a year, not a code.
     fun extract(text: String, year: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)): String? {
-        val codes = digits.findAll(text).map { it.value }.filter {
-            it.length != 4 || it.toInt() !in year - 2..year + 6
-        }.distinct().take(8).toList()
+        val codes = digits.findAll(text).filter {
+            it.value.length != 4 || (it.value.toInt() !in year - 2..year + 6 &&
+                !timeOrAddress.containsMatchIn(text.substring(it.range.last + 1)))
+        }.map { it.value }.distinct().take(8).toList()
         return if (codes.isNotEmpty()) codes.joinToString(" · ") else if (phrase.containsMatchIn(text)) "" else null
     }
     fun extract(notification: Notification): String? {

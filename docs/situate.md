@@ -148,7 +148,8 @@ separate sleeping-app setting that Android cannot report.
 Grant notification access for logging/silencing and accessibility access for app
 blocking. Notifications from blocked apps are cancelled, including messages containing codes.
 A 4–8 digit number (other than a year from two years ago to six years ahead,
-part of a phone number, or an amount), or the words “verification code”, produces
+part of a phone number, an amount, a four-digit time such as “1130 p.m.”, or a
+four-digit Street/Road address), or the words “verification code”, produces
 a Balance **Sign-in code received** notification instead, unless that app's
 **Codes** toggle in the blocked list is off (it is off by default for Discord and Signal). It shows only the extracted
 number(s) and app name, with no sender or message text. If the phrase is present
