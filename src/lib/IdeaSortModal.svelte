@@ -629,7 +629,7 @@
       {/if}
     </div>
 
-    <div class="paste-review-actions idea-sort-actions">
+    <div class="paste-review-actions idea-sort-actions" class:idea-sort-answers={step === 'question' && !editing}>
       {#if editing}
         <button class="primary shortcut-button" type="button" aria-keyshortcuts="Escape" on:click={() => (editing = false)}><span>Save</span><kbd class="nav-shortcut" aria-hidden="true">Esc</kbd></button>
         <button type="button" on:click={cancelEdit}>Cancel</button>
