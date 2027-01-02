@@ -5,9 +5,7 @@ description: Design or change Balance persisted actions, replicated record colle
 
 # Balance operations and compatibility
 
-Read the repository AGENTS.md. Use generated databases and test-only keys;
-Android builds and emulator verification run only in CI. See
-[balance-sync](../balance-sync/SKILL.md) for relay and scheduling work.
+See [balance-sync](../balance-sync/SKILL.md) for relay and scheduling work.
 
 ## Choose a storage contract, then an action name
 

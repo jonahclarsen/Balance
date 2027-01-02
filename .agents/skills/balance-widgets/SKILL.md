@@ -5,33 +5,20 @@ description: Develop, debug, secure, build, install, or test Balance's macOS Wid
 
 # Balance widgets
 
-Work on Balance's macOS and Android widgets without weakening database security,
-breaking dev mode, or repeating the installation and registration mistakes that
-make a valid-looking widget disappear from the system gallery.
-
 ## Start with the invariants
 
-- Read and obey the repository `AGENTS.md`, especially the rules against
-  inspecting the user's database or recovery key and against local Android
-  builds.
-- Never retrieve, print, export, or use the user's database recovery key.
-- Never open or decrypt the user's installed database as part of a test. Use
-  Rust unit tests with synthetic JSON or generated encrypted test databases.
+- Follow the repository `AGENTS.md`: never touch the user's database or recovery
+  key, never build Android locally. Test with synthetic JSON or generated
+  encrypted databases in Rust unit tests.
 - Never add a plaintext widget cache. Task text, reminders, times, and hierarchy
   are private plan data even if the widget displays them.
 - Keep the macOS widget-private key inside the widget's Keychain access group and
   device. Do not share it with the host app, store it in preferences, or replace
   it with the database key.
 - Keep Android widget task and reminder text confined to the home screen.
-- Do not build, initialize, link, emulate, or install Android locally. Test the
-  generator locally, then use `.github/workflows/android.yml` in CI.
-- Use `pnpm`, not `npm`.
-- Update this skill only when widget work produces durable, verified knowledge
-  that is not obvious from reading the code or from general engineering
-  knowledge, and whose absence could plausibly cause a future agent to make a
-  mistake. Treat that update as part of finishing the widget work. Do not record
-  implementation details that a future agent can easily recover from the code,
-  unverified guesses, or one-off machine state.
+- Test the Android generator locally, then use `.github/workflows/android.yml`.
+- Update this skill as part of widget work when it produced verified knowledge
+  that the code does not show and whose absence could cause a mistake.
 
 ## Know the architecture
 
@@ -46,10 +33,11 @@ Read only the files relevant to the requested change:
 - `src-tauri/build.rs`: compiles the host Swift bridge and links AppKit, Security,
   and WidgetKit into the Rust app.
 - `src-tauri/macos/BalanceWidget/BalanceWidget.swift`: WidgetKit timeline,
-  decryption, backward-compatible decoding, privacy marking, rendering, and the
-  macOS 15+ Add to Balance App Intent exposed to Siri and Shortcuts.
+  decryption, backward-compatible decoding, privacy marking and rendering. The
+  Add to Balance App Intent lives in a separate extension (`balance-siri`).
 - `src-tauri/macos/BalanceWidget.xcodeproj`: the real WidgetKit extension target.
-- `scripts/build-macos-widget.mjs`: universal Xcode build and extension signing.
+- `scripts/build-macos-widget.mjs`: universal Xcode build and signing of
+  the widget and intents extensions.
 - `scripts/macos-tauri-cargo.sh`: macOS Cargo pass-through that injects the dev
   process runner only for `cargo run`.
 - `scripts/run-macos-dev-app.sh`,
@@ -57,7 +45,8 @@ Read only the files relevant to the requested change:
   `src-tauri/macos/BalanceWidgetDevBridgeInfo.plist`: compile and supervise the
   persistent, zero-payload WidgetKit reload bridge used by the raw dev host.
 - `src-tauri/tauri.macos.conf.json`: selects the macOS dev runner and copies the
-  built `.appex` into production apps at `Contents/PlugIns`.
+  built `BalanceWidget.appex` into production apps at `Contents/PlugIns` (and
+  `BalanceIntents.appex` at `Contents/Extensions`).
 - `src-tauri/src/android_widget.rs`: JNI entry point that reads SQLCipher directly
   and returns the shared snapshot without persisting a second copy.
 - `.github/scripts/configure-android-widgets.mjs`: generates the provider, layouts,
@@ -74,6 +63,7 @@ The serialized snapshot currently contains:
 - `itemDepths`: an index-aligned depth for each item;
 - `itemTimes`: an index-aligned visible time-range label for each item;
 - `themeId`: the active replicated color preset, with `violet` as the fallback;
+- `situateModes`: Situate modes, drawn as pills;
 - `activeProjects`: up to three `{ id, name, color, activeUntil }` projects in
   stored order that are unarchived, uncompleted, and active. `activeUntil` is
   omitted for picks that stay active until the user ends them, so renderers
@@ -211,24 +201,18 @@ need the extension.
 
 ## Use the persistent macOS dev reload bridge
 
-The raw Tauri dev host cannot reliably call `WidgetCenter` itself. A synthetic
-minimal app shell can enumerate configured `BalanceToday` widgets and reload
-them, but that result does not transfer to the real Balance binary. Unified logs
-show the actual Tauri process returning `ChronoCoreErrorDomain` code 27 for every
-reload request even when all of the following are tested:
+The raw Tauri dev host cannot call `WidgetCenter`: every reload returns
+`ChronoCoreErrorDomain` code 27. Putting the host in an app shell was tested and
+does not help, whether by hard link or APFS clone, with any signing, or with the
+extension absent, symlinked or copied in. A minimal synthetic app can enumerate
+and reload widgets, so enumeration proves nothing about the real host.
 
-- a hard link or APFS clone inside a correctly identified `.app`;
-- an unsigned, ad-hoc-signed, or Developer-ID-signed outer app;
-- no extension, a symlink to the installed extension, or a physical signed copy
-  of the extension inside the shell.
-
-Do not use configuration enumeration as proof that the real host can invalidate
-a timeline, and do not return to the dev app-shell design. The working boundary
-is a tiny Swift executable that is the declared main executable of its own
-`BalanceWidgetDevBridge.app`. It has the production container bundle identifier
-but no URL schemes and no embedded extension. For widget reloads it listens for the
-zero-payload distributed notification `app.balance.local.widget.reload` and
-calls `reloadTimelines(ofKind: "BalanceToday")`.
+The working boundary is a tiny Swift executable that is the declared main
+executable of its own `BalanceWidgetDevBridge.app`. It has the production
+container bundle identifier but no URL schemes and no embedded extension. It
+listens for the zero-payload distributed notification
+`app.balance.local.widget.reload` and calls
+`reloadTimelines(ofKind: "BalanceToday")`.
 
 The helper also registers dev-mode task notifications: the raw Tauri executable
 cannot acquire `UNUserNotificationCenter` (it raises an Objective-C exception,
@@ -240,20 +224,11 @@ widget notification or a plaintext cache. Compile the helper with
 `node scripts/test-macos-task-notifications.mjs`, which creates a synthetic app
 identity and never opens planner data or asks for notification permission.
 
-Normal `pnpm tauri dev` uses the macOS-only Cargo runner. On each Rust process
-start, `scripts/run-macos-dev-app.sh`:
-
-1. compiles the bridge only when its ignored target binary is absent or stale;
-2. launches it with the soon-to-be dev process PID and waits for its ready file;
-3. `exec`s the raw `target/debug/Balance` process;
-4. relies on the bridge's parent-PID monitor to exit after that dev process dies.
-
-The host publishes encrypted ciphertext first, then posts the notification. No
-task data, key material, or ciphertext crosses that notification, and no process
-is launched per task change. A widget task change only posts the reload
-notification; reminder reconciliation uses the existing socket. Re-profile
-helper startup if the bridge or runner changes materially, using a synthetic app
-identity so the measurement cannot touch the installed planner or widget data.
+`scripts/run-macos-dev-app.sh` compiles the bridge when stale, starts it with the
+dev process PID, waits for its ready file, unregisters it from Launch Services,
+then `exec`s the raw host. The bridge exits when that PID dies. The host
+publishes ciphertext first, then posts the notification, which carries no data.
+If you re-profile helper startup, use a synthetic app identity.
 
 Keep `/Applications/Balance.app` as the sole installed extension container and
 `balance://` handler. The dev bridge intentionally declares neither an extension
@@ -262,16 +237,10 @@ logs, exactly one `pluginkit` result rooted under `/Applications/Balance.app`,
 and Launch Services URL resolution to `/Applications/Balance.app`. Never print
 widget payloads during those checks.
 
-Voice capture shares the installed extension and URL handoff machinery. Use the
-`balance-siri` skill for its platform limits, privacy boundary, planner behavior,
-and App Intents verification; keep this skill focused on WidgetKit concerns.
-
 ## Install and register macOS correctly
 
-`tauri dev` does not install a WidgetKit extension. Opening
-`src-tauri/target/release/bundle/macos` merely opens a directory; it does not
-install or launch the app. Launching the build-tree `.app` is also not a durable
-substitute for installing the bundle under `/Applications`.
+`tauri dev` does not install a WidgetKit extension, and launching the build-tree
+`.app` is not a substitute for installing it under `/Applications`.
 
 Use this sequence, adapting explicit paths after read-only checks:
 
@@ -285,8 +254,8 @@ Use this sequence, adapting explicit paths after read-only checks:
 5. Copy the new `Balance.app` itself to `/Applications`, for example with
    `ditto`. Do not copy or open the containing `bundle/macos` directory.
 6. Force-register `/Applications/Balance.app` with Launch Services and register
-   only `/Applications/Balance.app/Contents/PlugIns/BalanceWidget.appex` with
-   `pluginkit`.
+   its `Contents/PlugIns/BalanceWidget.appex` and
+   `Contents/Extensions/BalanceIntents.appex` with `pluginkit`, only from there.
 7. Unregister any extension automatically registered from a build-tree app.
 8. Restart `BalanceWidget` and `chronod`; macOS will relaunch them.
 9. Verify registration with:
@@ -303,11 +272,10 @@ Extension Swift changes require a signed rebuild, reinstall, re-registration,
 and WidgetKit process restart. Rust host changes can rebuild during `tauri dev`,
 but the installed extension itself is not hot-reloaded.
 
-Never ask the user to evaluate a macOS widget change after only compiling the
-extension or app. Before handoff, replace the installed app, re-register and
-restart the extension, and compare the installed widget executable hash with the
-new signed build. A successful build does not prove that WidgetKit is running
-that build.
+Before asking the user to look at a macOS widget change, replace the installed
+app, re-register and restart the extension, and compare the installed widget
+executable's hash with the new signed build. A successful build does not prove
+that WidgetKit is running that build.
 
 This user normally runs Balance through `tauri dev`. After installing a new
 extension, also force one production-host refresh before handoff:
@@ -356,9 +324,6 @@ installed release was already running before dev mode started, stop that exact
 installed process first so the startup preflight can run; do not kill the debug
 process.
 
-If the project changes its target directory or binary name, update the path
-matcher and its verification procedure together.
-
 ## Keep Android secure and generated
 
 The Android home widget does not use a plaintext snapshot. Its provider calls
@@ -389,10 +354,6 @@ Run only the generator test locally:
 node --test .github/scripts/configure-android-widgets.test.mjs
 ```
 
-After committing and pushing an Android widget change, dispatch or monitor the
-Android workflow on the pushed ref as appropriate. Do not substitute a local
-Gradle, NDK, emulator, or `tauri android` run.
-
 ## Validation workflow
 
 Choose checks proportional to the change, but use the full set before handing
@@ -420,5 +381,4 @@ Before committing:
 - confirm no legacy plaintext cache was reintroduced;
 - confirm new snapshot fields degrade safely with older payloads;
 - confirm macOS private content remains privacy-sensitive;
-- confirm Android widget content remains home-screen-only;
-- follow the repository's amend-versus-new-commit and push rules.
+- confirm Android widget content remains home-screen-only.

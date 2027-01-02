@@ -5,25 +5,15 @@ description: Develop, debug, deploy, or test Balance's multi-device sync and rel
 
 # Balance sync
 
-Work on Balance's multi-device sync without weakening encryption, exposing relay
-credentials, inspecting personal application data, or breaking protocol
-compatibility.
-
 ## Start with the invariants
 
-- Read and obey the repository `AGENTS.md`, especially the public-repository,
-  database privacy, worktree, and Android CI rules.
-- Never retrieve or use the user's database recovery key, and never open or
-  decrypt the user's installed database or a backup. Use generated databases,
-  synthetic data, and test-only keys.
+- Follow the repository `AGENTS.md`: test with generated databases and test-only
+  keys, never the user's, and verify Android only in
+  `.github/workflows/android.yml` after pushing.
 - Keep relay secrets out of tracked files. Use environment variables, Wrangler
   secrets, or another gitignored secret store.
-- Do not build, initialize, link, emulate, or install Android locally. Exercise
-  the generator locally, then verify Android behavior through
-  `.github/workflows/android.yml` after pushing.
-- Use `pnpm`, not `npm`. Run Cloudflare Wrangler with Node 22 on this machine;
-  Node 24.2.0 fails OAuth and API requests with `internalConnectMultiple` or
-  `EBADF`.
+- Run Cloudflare Wrangler with Node 22. On the user's Mac, Node 24.2.0 failed
+  OAuth and API requests with `internalConnectMultiple` or `EBADF`.
 
 ## Know the architecture
 
@@ -40,8 +30,9 @@ cross-compiles the vendored OpenSSL linked by SQLCipher.
 
 The app syncs after persisted edits with a two-second debounce and at launch,
 resume, focus, and online events. Visible polling runs every two seconds after
-recent changes and every eight seconds when quiet; hidden polling is every five
-minutes. Android additionally runs network-constrained one-time WorkManager passes at
+recent changes and every eight seconds when quiet. Hidden polling is every 30
+seconds on desktop, so Situate mode changes arrive soon, and every five minutes
+on phones. Android additionally runs network-constrained one-time WorkManager passes at
 a best-effort five-minute cadence, because periodic WorkManager requests have a
 15-minute minimum. Successful passes append the next delayed request. An
 allow-while-idle alarm provides an additional expedited wakeup, and boot/package
@@ -52,14 +43,13 @@ that a job/alarm was registered: the Android smoke test must complete successive
 passes across cached-process death without reopening the activity.
 Each pass records its outcome in `background-sync-status.json` beside the
 database, which the Android Sync panel shows. The CI-only generator is
-`.github/scripts/configure-android-background-sync.mjs`; never generate or build
-that Android project locally.
+`.github/scripts/configure-android-background-sync.mjs`.
 
 For new persisted actions or record schemas, read
-[balance-operations](../balance-operations/SKILL.md). Version 6 envelopes carry
-generic record patches and preserve unfamiliar collections in checkpoints;
-versions 4 and 5 remain readable for upgrades. Protocol 8 adds durable day
-identity and observed template regeneration; protocols 6 and 7 remain readable.
+[balance-operations](../balance-operations/SKILL.md). The current protocol is 8,
+which added durable day identity and observed template regeneration. Versions 4
+to 7 remain readable. Version 6 introduced generic record patches, which keep
+unfamiliar collections in checkpoints.
 See [day regeneration](../../../docs/day-regeneration-sync.md) for the rollout
 and retained-history recovery contract.
 
@@ -163,8 +153,6 @@ The manifest's `features` list (`assets`, `checkpointHeaders`,
 `scripts/relay-server.mjs` in step with the Worker; both have tests in
 `pnpm test:relay`.
 
-From `relay-worker/`, run Wrangler through Node 22, for example:
-
-```sh
-pnpm dlx node@22 node_modules/wrangler/bin/wrangler.js deploy
-```
+Deploy from `relay-worker/` with Wrangler under Node 22. The directory has no
+`package.json`, so Wrangler is not installed there by default. `wrangler.toml`
+leaves out the account ID on purpose; set `CLOUDFLARE_ACCOUNT_ID`.
